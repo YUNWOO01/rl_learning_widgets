@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mathematical Meaning of Max and Argmax · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="이차함수 그래프로 max(최대 출력값)와 argmax(최대를 만드는 입력값)의 차이를 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+    .pair .stat__value { font-size: var(--fs-xl); }
+    .pair .stat__sub { font-size: var(--fs-xs); color: var(--fg-muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 05</div>
+      <h1>Mathematical Meaning of Max and Argmax</h1>
+      <p class="lead standalone-only">함수 그래프에서 <b>max</b>는 세로축(출력값), <b>argmax</b>는 가로축(입력값)에 있는 값이라는 점을 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="max and argmax on a function widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Function</div>
+        <div class="eq-block">
+          <div class="eq" id="eq-f"></div>
+          <div class="eq" id="eq-fx"></div>
+        </div>
+      </div>
+
+      <div class="pair" id="pair" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="a"><span class="name"><var>a</var> (꼭짓점의 가로 위치)</span><span class="hint">−1 – 7</span></label>
+              <div class="control__row"><input type="range" id="a" min="-1" max="7" step="0.5" value="3"><input type="number" data-for="a" step="0.5" aria-label="a 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="b"><span class="name"><var>b</var> (꼭짓점의 높이)</span><span class="hint">−5 – 10</span></label>
+              <div class="control__row"><input type="range" id="b" min="-5" max="10" step="0.5" value="5"><input type="number" data-for="b" step="0.5" aria-label="b 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="x"><span class="name">현재 입력 <var>x</var></span><span class="hint">−2 – 8</span></label>
+              <div class="control__row"><input type="range" id="x" min="-2" max="8" step="0.1" value="1"><input type="number" data-for="x" step="0.1" aria-label="x 값"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="to-argmax">x를 argmax로 이동</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Graph</div>
+          <svg class="viz" id="chart" role="img" aria-label="f(x) 그래프와 최댓값 위치"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-green">● <span class="muted">최댓값 (argmax, max)</span></span>
+            <span class="legend__item t-orange">● <span class="muted">현재 입력 (x, f(x))</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 정리</h2>
+      <ul>
+        <li><b>max</b><sub><var>x</var></sub> <var>f</var>(<var>x</var>)는 함수가 낼 수 있는 <b>가장 큰 출력값</b>입니다. 그래프에서 세로축(<var>y</var>) 값입니다.</li>
+        <li><b>argmax</b><sub><var>x</var></sub> <var>f</var>(<var>x</var>)는 그 최대 출력을 만드는 <b>입력값</b>입니다. 그래프에서 가로축(<var>x</var>) 값입니다.</li>
+        <li><b>arg</b>는 argument, 즉 함수의 인자(입력)를 뜻합니다. “최대가 되게 하는 인자”라는 의미입니다.</li>
+        <li>이 함수에서는 항상 max = <var>f</var>(argmax) = <var>b</var>이고 argmax = <var>a</var>입니다. <var>b</var>를 바꾸면 max만, <var>a</var>를 바꾸면 argmax만 바뀝니다.</li>
+        <li>강화학습에서는 <var>x</var> 자리에 action <var>a</var>가, <var>f</var> 자리에 <var>Q</var>(<var>s</var>,·)가 들어갑니다. max는 value(숫자), argmax는 action(행동)을 돌려줍니다. (Widget 06에서 이어서 확인)</li>
+        <li>최댓값을 만드는 입력이 여러 개일 수 있어 argmax는 일반적으로 <b>집합</b>입니다. 이 이차함수는 꼭짓점이 하나라 argmax도 하나입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt, quadratic } = RLMath;
+      const ctl = { a: RLW.control('a', update), b: RLW.control('b', update), x: RLW.control('x', update) };
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function compute() {
+        const a = ctl.a.get(), b = ctl.b.get(), x = ctl.x.get();
+        const fx = quadratic(a, b, x);
+        return { a, b, x, fx, max: b, argmax: a, gap: fx - b, atMax: Math.abs(x - a) < 1e-9 };
+      }
+
+      function render(s) {
+        document.getElementById('eq-f').innerHTML =
+          '<var>f</var>(<var>x</var>) = −(<var>x</var> − <span class="t-blue">' + fmt(s.a, 1) + '</span>)² + <span class="t-blue">' + fmt(s.b, 1) + '</span>' +
+          ' &nbsp;⇒&nbsp; <span class="fn">max</span><sub><var>x</var></sub> <var>f</var>(<var>x</var>) = <b class="t-green">' + fmt(s.max, 2) +
+          '</b>, &nbsp;<span class="fn">argmax</span><sub><var>x</var></sub> <var>f</var>(<var>x</var>) = <b class="t-green">' + fmt(s.argmax, 2) + '</b>';
+        document.getElementById('eq-fx').innerHTML =
+          '<var>f</var>(<span class="t-orange">' + fmt(s.x, 1) + '</span>) = −(' + fmt(s.x, 1) + ' − ' + paren(s.a, 1) + ')² + ' + paren(s.b, 1) +
+          ' = −' + fmt((s.x - s.a) ** 2, 2) + ' + ' + paren(s.b, 1) + ' = <b class="t-orange">' + fmt(s.fx, 2) + '</b>' +
+          (s.atMax ? ' <span class="badge badge--green">x = argmax → f(x) = max</span>' : ' <span class="faint">(max보다 ' + fmt(-s.gap, 2) + ' 작음)</span>');
+
+        document.getElementById('pair').innerHTML =
+          '<div class="stat stat--green"><div class="stat__label">max f(x) — 출력값 (세로축)</div><div class="stat__value">' + fmt(s.max, 2) +
+          '</div><div class="stat__sub">“가장 큰 값은 얼마인가?”</div></div>' +
+          '<div class="stat stat--green"><div class="stat__label">argmax f(x) — 입력값 (가로축)</div><div class="stat__value">x = ' + fmt(s.argmax, 2) +
+          '</div><div class="stat__sub">“어느 입력에서 가장 큰가?”</div></div>' +
+          '<div class="stat stat--orange"><div class="stat__label">현재 입력 x</div><div class="stat__value">' + fmt(s.x, 2) + '</div></div>' +
+          '<div class="stat stat--orange"><div class="stat__label">현재 출력 f(x)</div><div class="stat__value">' + fmt(s.fx, 2) + '</div></div>';
+
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(560, el.clientWidth || 520));
+        RLW.xyChart(el, {
+          width: cw, height: 300, xDomain: [-2, 8], yDomain: [-10, 12], xLabel: 'x (입력)', yLabel: 'f(x) (출력)',
+          xTicks: [-2, 0, 2, 4, 6, 8], yTicks: [-10, -5, 0, 5, 10],
+          curves: [{ fn: (x) => quadratic(s.a, s.b, x), className: 'stroke-blue' }],
+          guides: [{ x: s.argmax, y: s.max, className: 'stroke-green' }, { x: s.x, y: s.fx, className: 'stroke-orange' }],
+          points: [
+            { x: s.argmax, y: s.max, className: 'fill-green', r: 6, label: 'max = ' + fmt(s.max, 1) + ' at x = ' + fmt(s.argmax, 1), labelClass: 'fill-green' },
+            { x: s.x, y: s.fx, className: 'fill-orange', r: 5, label: s.atMax ? null : 'f(' + fmt(s.x, 1) + ') = ' + fmt(s.fx, 2), labelClass: 'fill-orange' },
+          ],
+        });
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('to-argmax').addEventListener('click', () => { ctl.x.set(ctl.a.get(), true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

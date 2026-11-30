@@ -16,6 +16,12 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 7 | Bellman Expectation | `lectures/lecture-07/bellman-expectation.html` |
 | 7 | Discount Factor and Convergence | `lectures/lecture-07/discount-convergence.html` |
 | 7 | Bootstrapping and Reward Propagation | `lectures/lecture-07/bootstrapping.html` |
+| 7 | Mathematical Meaning of Max and Argmax | `lectures/lecture-07/max-argmax-function.html` |
+| 7 | Max vs Argmax in Reinforcement Learning | `lectures/lecture-07/max-argmax-actions.html` |
+| 7 | GridWorld Value Iteration Simulator | `lectures/lecture-07/value-iteration.html` |
+| 7 | Curse of Dimensionality Simulator | `lectures/lecture-07/curse-of-dimensionality.html` |
+| 7 | Function Approximation and Generalization | `lectures/lecture-07/function-approximation.html` |
+| 7 | Bellman Target and Supervised Regression | `lectures/lecture-07/bellman-target-regression.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -78,7 +84,7 @@ node tests/check-registry.mjs    # widgets.json, 파일 존재, 상대 경로 �
 node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필요 (로컬 전용)
 ```
 
-`e2e.mjs`는 `/rl_learning_widgets/` 하위 경로로 서버를 띄워 4개 위젯 × Standalone/Embed × 1000px/375px × Light/Dark 조합과 위젯별 상호작용(초기값, 극값, Reset, γ = 1, Play/Pause, 확률 정규화, 대시보드 검색·URL 복사)을 검사하고 `tests/screenshots/`에 스크린샷을 남깁니다.
+`e2e.mjs`는 `/rl_learning_widgets/` 하위 경로로 서버를 띄워 모든 위젯 × Standalone/Embed × 1000px/375px × Light/Dark 조합과 위젯별 상호작용(초기값, 극값, Reset, γ = 1, Play/Pause, 확률 정규화, 대시보드 검색·URL 복사)을 검사하고 `tests/screenshots/`에 스크린샷을 남깁니다.
 
 ## 배포
 
@@ -104,4 +110,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **Widget 02** 는 reward가 다음 state와 무관한 r(s,a)라고 가정합니다.
 - **Widget 03** 은 reward r을 받고 자기 자신으로 돌아오는 단일 state를 가정합니다. γ = 1이면 r/(1−γ)를 정의하지 않고, r ≠ 0이면 발산, r = 0이면 V₀에 머무른다고 표시합니다.
 - **Widget 04** 는 고정 policy에 대한 synchronous policy evaluation입니다. action이 하나뿐이므로 value iteration의 max backup과 결과가 같습니다.
+- **Widget 07 (GridWorld)** 은 iteration k에서 V_k와, 같은 V_k로 계산한 Q_k의 argmax(π_k)를 함께 표시합니다. 그래서 k = 0에서는 대부분 state가 4방향 동률입니다. γ = 1이어도 이 환경은 유한하게 수렴합니다(모든 state가 1).
+- **Widget 08** 의 state 수는 각 차원 값을 독립적으로 조합한 상한이며, 실제 도달 가능한 state 수와 다릅니다. 256^120000 같은 값은 log10으로 계산합니다.
+- **Widget 09·10** 은 neural network가 아니라 선형 회귀(파라미터 2개)와 파라미터 1개 모델로 원리를 보여주는 단순화된 예시입니다.
 - 수식 렌더링에는 KaTeX를 쓰지 않고 HTML/CSS로 표기했습니다. 외부 CDN 의존 없이 오프라인·Notion iframe에서 동일하게 보이게 하기 위함입니다. 복잡한 수식이 필요한 위젯이 생기면 KaTeX를 `assets/vendor/`에 넣어 도입할 수 있습니다.

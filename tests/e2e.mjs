@@ -57,7 +57,8 @@ const text = (page, sel) => page.locator(sel).innerText();
 const bodyHasBadValues = (page) => page.evaluate(() => /\bNaN\b|undefined|Infinity/.test(document.body.innerText));
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
-const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', 'bootstrapping'].map((s) => `lectures/lecture-07/${s}.html`);
+const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', 'bootstrapping',
+  'max-argmax-function', 'max-argmax-actions', 'value-iteration', 'curse-of-dimensionality', 'function-approximation', 'bellman-target-regression'].map((s) => `lectures/lecture-07/${s}.html`);
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -205,6 +206,173 @@ for (const w of WIDGETS) {
   await ctx.close();
 }
 
+/* ---------- Widget 05: max-argmax-function ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[4]);
+  const pair = () => text(page, '#pair');
+  let p = await pair();
+  check('W05 초기 max = 5.00, argmax = x = 3.00, f(1) = 1.00', p.includes('5.00') && p.includes('x = 3.00') && /현재 출력 f\(x\)\s*1\.00/.test(p), p);
+  await page.click('#to-argmax');
+  check('W05 x를 argmax로 → f(x) = max 배지', (await text(page, '#eq-fx')).includes('x = argmax') && /현재 출력 f\(x\)\s*5\.00/.test(await pair()));
+  await setRange(page, 'b', -5); await setRange(page, 'a', 7);
+  p = await pair();
+  check('W05 b=−5, a=7 → max −5.00, argmax 7.00', p.includes('−5.00') && p.includes('x = 7.00'), p);
+  await setRange(page, 'x', -2);
+  check('W05 x=−2 → f = −86.00 (그래프 밖이어도 NaN 없음)', (await pair()).includes('−86.00') && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('W05 Reset', (await pair()).includes('x = 3.00') && (await page.inputValue('#x')) === '1');
+  check('W05 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 06: max-argmax-actions ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[5]);
+  const res = () => text(page, '#results');
+  let r = await res();
+  check('W06 초기 max = 8.0, argmax = Right', /8\.0\s*반환: 숫자/.test(r) && /Right →/.test(r), r);
+  await page.click('#tie');
+  r = await res();
+  check('W06 동률 → {Down, Right}, max 8.0', r.includes('{Down, Right}') && r.includes('Tie') && r.includes('8.0'), r);
+  for (const id of ['up', 'down', 'left', 'right']) await setRange(page, 'q-' + id, 0);
+  r = await res();
+  check('W06 모두 0 → 4개 동률, max 0.0', r.includes('{Up, Down, Left, Right}') && r.includes('0.0'), r);
+  for (const id of ['up', 'down', 'left', 'right']) await setRange(page, 'q-' + id, 10);
+  check('W06 모두 10 → max 10.0', (await res()).includes('10.0'));
+  await setRange(page, 'q-left', 9.5); await setRange(page, 'q-up', 9.5); await setRange(page, 'q-down', 9.5);
+  check('W06 Right만 10 → argmax Right', /Right →/.test(await res()) && !(await res()).includes('Tie'));
+  const bars = await page.evaluate(() => Array.from(document.querySelectorAll('#bars rect')).map((r) => r.getAttribute('class')));
+  check('W06 막대 색: 최댓값만 green', JSON.stringify(bars) === JSON.stringify(['fill-blue', 'fill-blue', 'fill-blue', 'fill-green']), JSON.stringify(bars));
+  await page.click('#reset');
+  check('W06 Reset', /Right →/.test(await res()) && (await page.inputValue('#q-down')) === '5');
+  check('W06 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 07: value-iteration ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[6]);
+  const vals = () => page.evaluate(() => Array.from(document.querySelectorAll('#grid .gw__cell')).map((c) => (c.querySelector('.gw__value') || {}).textContent || 'G'));
+  const arrows = (i) => page.evaluate((i) => Array.from(document.querySelectorAll('#grid .gw__cell')[i].querySelectorAll('.gw__arrow')).map((a) => a.textContent).join(''), i);
+  check('W07 k=0 모두 0, (0,0) 4방향 동률', (await vals()).slice(0, 8).every((v) => v === '0.000') && (await arrows(0)) === '↑↓←→');
+  check('W07 k=0 goal 위 state는 ↓', (await arrows(5)) === '↓');
+  await page.click('#fwd');
+  let v = await vals();
+  check('W07 k=1 → goal 인접 2칸만 1.000 (synchronous)', JSON.stringify(v) === JSON.stringify(['0.000', '0.000', '0.000', '0.000', '0.000', '1.000', '0.000', '1.000', 'G']), JSON.stringify(v));
+  for (let i = 0; i < 3; i++) await page.click('#fwd');
+  v = await vals();
+  check('W07 k=4 → (0,0)=0.729, (1,1)=0.900', v[0] === '0.729' && v[4] === '0.900', JSON.stringify(v));
+  check('W07 k=4 (0,0) greedy = ↓→ 동률', (await arrows(0)) === '↓→');
+  await page.click('#fwd');
+  check('W07 k=5 수렴 표시 (변화량 0)', (await text(page, '#status')).includes('수렴') && (await text(page, '#stats')).includes('0.0000'));
+  await page.locator('#grid .gw__cell').nth(4).click();
+  const calc = await text(page, '#calc');
+  check('W07 state (1,1) 클릭 → Q 표 (Down = 0 + 0.90×1.000 = 0.900, argmax {Down, Right})', calc.includes('0.900 ✓') && calc.includes('{Down, Right}') && calc.includes('0 + 0.90×1.000'), calc.slice(0, 200));
+  await page.click('[data-mode="policy"]');
+  check('W07 Policy 모드 → 값 숨김, 화살표 표시', (await page.locator('.gw__value').count()) === 0 && (await page.locator('.gw__arrow').count()) > 0);
+  await page.click('[data-mode="value"]');
+  check('W07 Value 모드 → 화살표 숨김', (await page.locator('.gw__arrow').count()) === 0 && (await page.locator('.gw__value').count()) === 8);
+  await page.click('[data-mode="both"]');
+  await setRange(page, 'gamma', 1);
+  check('W07 γ=1, k=5 → 모든 state 1.000', (await vals()).slice(0, 8).every((x) => x === '1.000'));
+  await setRange(page, 'gamma', 0);
+  check('W07 γ=0 → goal 인접만 1', JSON.stringify((await vals()).slice(0, 8)) === JSON.stringify(['0.000', '0.000', '0.000', '0.000', '0.000', '1.000', '0.000', '1.000']));
+  await page.selectOption('#size', '5');
+  check('W07 5×5 → 25칸, k=0, max iter 11', (await page.locator('#grid .gw__cell').count()) === 25 && (await page.inputValue('#iter')) === '0' && (await page.getAttribute('#iter', 'max')) === '11');
+  await setRange(page, 'gamma', 0.9); await setRange(page, 'iter', 11);
+  check('W07 5×5 k=11 → (0,0)=0.478 (=0.9^7)', (await vals())[0] === '0.478');
+  await page.click('#play');
+  check('W07 끝에서 Play → k=0부터', (await page.inputValue('#iter')) === '0');
+  await page.waitForTimeout(1900);
+  check('W07 Play 진행', parseInt(await page.inputValue('#iter'), 10) >= 2);
+  await page.click('#reset');
+  check('W07 Reset → 3×3, k=0, γ=0.9', (await page.locator('#grid .gw__cell').count()) === 9 && (await page.inputValue('#iter')) === '0' && (await page.inputValue('#gamma')) === '0.9' && (await text(page, '#play')).includes('Play'));
+  check('W07 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 08: curse-of-dimensionality ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[7]);
+  const eq = () => text(page, '#eq-s');
+  check('W08 초기 d=3, m=10 → |S| = 1,000', (await eq()).includes('1,000'));
+  await setRange(page, 'd', 16); await page.selectOption('#m', '256'); await page.selectOption('#dtype', '8');
+  let e = await eq(); let mem = await text(page, '#eq-m');
+  check('W08 d=16, m=256 → 3.40 × 10^38, float64 2.72 × 10^39 bytes', e.includes('3.40 × 10') && e.includes('38') && mem.includes('2.72 × 10') && mem.includes('39'), e + ' / ' + mem);
+  check('W08 정확한 값(BigInt) 표시', (await text(page, '#stats')).includes('340,282,366,920,938,463,463,374,607,431,768,211,456'));
+  await setRange(page, 'd', 1); await page.selectOption('#m', '10'); await page.selectOption('#dtype', '4');
+  check('W08 d=1, m=10, float32 → 40 B, 16GB에 들어감', (await text(page, '#eq-m')).includes('40.0 B') && (await text(page, '#stats')).includes('들어감'), await text(page, '#eq-m'));
+  await page.click('[data-preset="grid"]');
+  check('W08 preset GridWorld 4×4 → 16 states', (await eq()).includes('= 16') && (await text(page, '#preset-badge')).includes('GridWorld'));
+  await page.click('[data-preset="robot7"]');
+  check('W08 preset 관절 7×100 → 10^14', (await eq()).includes('100,000,000,000,000'), await eq());
+  await page.click('[data-preset="robot16"]');
+  check('W08 preset 16-D → 1.00 × 10^32', (await eq()).includes('1.00 × 10') && (await eq()).includes('32'));
+  await page.click('[data-preset="rgb"]');
+  e = await eq();
+  check('W08 preset RGB → 6.25 × 10^288,988, NaN/Infinity 없음', e.includes('6.25 × 10') && e.includes('288,988') && !(await bodyHasBadValues(page)), e);
+  check('W08 RGB → 원자 수 비교 문구', (await text(page, '#context')).includes('10'));
+  check('W08 RGB → 그래프 범위 밖 안내', (await text(page, '#chart-note')).includes('범위'));
+  await page.click('[data-scale="linear"]');
+  check('W08 Linear scale 전환', (await page.getAttribute('[data-scale="linear"]', 'aria-pressed')) === 'true' && !(await bodyHasBadValues(page)));
+  await setRange(page, 'd', 5);
+  check('W08 preset 중 slider 조작 → preset 해제', (await text(page, '#preset-badge')) === '' && (await eq()).includes('256'));
+  await page.click('#reset');
+  check('W08 Reset', (await eq()).includes('1,000') && (await page.getAttribute('[data-scale="log"]', 'aria-pressed')) === 'true');
+  check('W08 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 09: function-approximation ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[8]);
+  const cmp = () => text(page, '#compare');
+  check('W09 초기 V̂(s)=−2s+10, s=1.5 → 미학습 / 7.000, interpolation', (await text(page, '#eq-fit')).includes('−2.000') && (await cmp()).includes('미학습') && (await cmp()).includes('7.000') && (await cmp()).includes('Interpolation'));
+  check('W09 초기 MSE 0', (await text(page, '#eq-loss')).includes('0.0000'));
+  await setRange(page, 's', 2);
+  check('W09 s=2 → tabular 6.00, 학습 데이터 state', (await cmp()).includes('6.00') && (await cmp()).includes('학습 데이터 state'));
+  await setRange(page, 's', 8);
+  check('W09 s=8 → extrapolation, V̂ = −6.000', (await cmp()).includes('Extrapolation') && (await cmp()).includes('−6.000'));
+  await setRange(page, 'v2', 12);
+  check('W09 V(2)=12 → 재학습 b=11.2, MSE 5.76', (await text(page, '#eq-fit')).includes('11.200') && (await text(page, '#eq-loss')).includes('5.7600'), await text(page, '#eq-fit'));
+  for (let i = 0; i < 5; i++) await setRange(page, 'v' + i, 0);
+  check('W09 모든 값 0 → w=0, NaN 없음', (await text(page, '#eq-fit')).includes('0.000') && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('W09 Reset', (await cmp()).includes('7.000') && (await page.inputValue('#v2')) === '6');
+  check('W09 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 10: bellman-target-regression ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[9]);
+  const stats = () => text(page, '#stats');
+  check('W10 초기 θ=2.0000, L=10.1250, grad=−4.5000, step 0', (await stats()).includes('2.0000') && (await stats()).includes('10.1250') && (await stats()).includes('−4.5000'));
+  await page.click('#step1');
+  check('W10 1 step → θ1 = 3.35 (수식 2.000 − 0.30 × (−4.500) = 3.350)', (await stats()).includes('3.3500') && (await text(page, '#eq-step')).includes('= 3.350'), await text(page, '#eq-step'));
+  await page.click('#step1');
+  check('W10 2 step → θ2 = 4.295', (await stats()).includes('4.2950'));
+  await setRange(page, 'y', 8);
+  check('W10 target 변경 → 기록 초기화, 새 학습 안내', (await stats()).includes('2.0000') && /^0/.test((await stats()).split('\n')[1] || '0') && (await text(page, '#run-note')).includes('새'));
+  await setRange(page, 'alpha', 1);
+  await page.click('#step1');
+  check('W10 α=1 → 1 step에 수렴', (await text(page, '#status')).includes('수렴') && await page.isDisabled('#step1'));
+  await setRange(page, 'alpha', 2.2);
+  check('W10 α=2.2 → 수렴하지 않음 경고', (await text(page, '#status')).includes('수렴하지 않음'));
+  await page.click('#play');
+  await page.waitForTimeout(1300);
+  check('W10 α=2.2 Play → 발산해도 NaN/Infinity 없음', !(await bodyHasBadValues(page)));
+  await page.click('#play');
+  await setRange(page, 'alpha', 0.3);
+  await page.click('#play');
+  await page.waitForTimeout(800);
+  check('W10 Play 진행 중 step 증가', !(await stats()).startsWith('gradient step 수\n0'));
+  await page.click('#reset');
+  check('W10 Reset → 초기값, 정지', (await stats()).includes('10.1250') && (await text(page, '#play')).includes('Play') && (await page.inputValue('#y')) === '6.5');
+  check('W10 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- W04 mobile with N=10 (history table width) ---------- */
 {
   const { page, ctx } = await open(WIDGETS[3], { width: 375 });
@@ -220,14 +388,14 @@ for (const w of WIDGETS) {
 for (const width of [1000, 375]) {
   const { page, ctx, errors } = await open('', { width });
   await page.waitForSelector('.card');
-  check(`Dashboard ${width}px: 위젯 4개 표시`, (await page.locator('.card').count()) === 4);
+  check(`Dashboard ${width}px: 위젯 10개 표시`, (await page.locator('.card').count()) === 10);
   check(`Dashboard ${width}px: 에러 없음`, errors.length === 0, errors.join(' | '));
   check(`Dashboard ${width}px: 가로 스크롤 없음`, await noHScroll(page));
   if (width === 1000) {
-    await page.fill('#q', 'argmax');
-    check('Dashboard 검색 "argmax" → 1개', (await page.locator('.card').count()) === 1);
-    await page.fill('#q', '전파');
-    check('Dashboard 한국어 검색 "전파" → 1개', (await page.locator('.card').count()) === 1);
+    await page.fill('#q', 'gridworld');
+    check('Dashboard 검색 "gridworld" → 1개', (await page.locator('.card').count()) === 1);
+    await page.fill('#q', '회귀');
+    check('Dashboard 한국어 검색 "회귀" → 1개', (await page.locator('.card').count()) === 1);
     await page.fill('#q', 'bellman q-function');
     check('Dashboard 다중 검색어 AND', (await page.locator('.card').count()) === 2);
     await page.fill('#q', 'zzzz');

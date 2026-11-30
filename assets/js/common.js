@@ -317,6 +317,114 @@
     return { x, y };
   }
 
+  /**
+   * 연속 x축 차트 (함수 그래프, scatter, 보조선).
+   * cfg = {
+   *   width, height, xDomain:[a,b], yDomain?:[a,b], xLabel, yLabel, xFormat?, yFormat?, xTicks?, yTicks?,
+   *   curves:  [{ fn:(x)=>y, className, dashed, samples }],
+   *   lines:   [{ points:[[x,y],...], className, dashed, dots, dotClass }],
+   *   vlines:  [{ x, className, label, textClass }],   hlines: [{ y, className, label, textClass }],
+   *   bands:   [{ x0, x1, className, label }],
+   *   guides:  [{ x, y, className }]   // 점에서 x축·y축으로 내리는 점선
+   *   points:  [{ x, y, className, r, label, labelClass, ring }]
+   * }
+   * 그래프 영역 밖의 곡선은 잘라낸다(clipPath). 반환: { x, y } scale
+   */
+  let clipSeq = 0;
+  function xyChart(el, cfg) {
+    const W = cfg.width || 560, H = cfg.height || 300;
+    const m = { top: 14, right: 16, bottom: cfg.xLabel ? 38 : 26, left: cfg.yLabel ? 58 : 46 };
+    clear(el);
+    el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    const [x0, x1] = cfg.xDomain;
+    let yd = cfg.yDomain;
+    if (!yd) {
+      const ys = [];
+      (cfg.curves || []).forEach((c) => { for (let i = 0; i <= 60; i++) { const v = c.fn(x0 + ((x1 - x0) * i) / 60); if (Number.isFinite(v)) ys.push(v); } });
+      (cfg.lines || []).forEach((l) => l.points.forEach((p) => Number.isFinite(p[1]) && ys.push(p[1])));
+      (cfg.points || []).forEach((p) => Number.isFinite(p.y) && ys.push(p.y));
+      (cfg.hlines || []).forEach((h) => Number.isFinite(h.y) && ys.push(h.y));
+      yd = ys.length ? niceDomain(Math.min(...ys), Math.max(...ys)) : [0, 1];
+    }
+    const x = linearScale(x0, x1, m.left, W - m.right);
+    const y = linearScale(yd[0], yd[1], H - m.bottom, m.top);
+    const xf = cfg.xFormat || ((t) => fmt(t, Number.isInteger(t) ? 0 : 1));
+    const yf = cfg.yFormat || ((t) => fmt(t, Number.isInteger(t) ? 0 : 1));
+
+    const clipId = 'rlw-clip-' + (++clipSeq);
+    const defs = svg('defs', null, el);
+    const cp = svg('clipPath', { id: clipId }, defs);
+    svg('rect', { x: m.left, y: m.top, width: W - m.left - m.right, height: H - m.top - m.bottom }, cp);
+
+    (cfg.bands || []).forEach((b) => {
+      const a = Math.max(x0, b.x0), c = Math.min(x1, b.x1);
+      if (c <= a) return;
+      svg('rect', { x: x(a), y: m.top, width: x(c) - x(a), height: H - m.top - m.bottom, class: b.className || 'fill-gray-bg' }, el);
+      if (b.label) svg('text', { x: (x(a) + x(c)) / 2, y: H - m.bottom - 6, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: b.label }, el);
+    });
+
+    const gx = svg('g', { class: 'grid' }, el);
+    const ga = svg('g', { class: 'axis' }, el);
+    (cfg.yTicks || niceTicks(yd[0], yd[1], 5)).forEach((t) => {
+      svg('line', { x1: m.left, x2: W - m.right, y1: y(t), y2: y(t) }, gx);
+      svg('text', { x: m.left - 6, y: y(t) + 4, 'text-anchor': 'end', text: yf(t) }, ga);
+    });
+    (cfg.xTicks || niceTicks(x0, x1, 6)).forEach((t) => {
+      svg('text', { x: x(t), y: H - m.bottom + 16, 'text-anchor': 'middle', text: xf(t) }, ga);
+    });
+    const yAxisAt = yd[0] <= 0 && yd[1] >= 0 ? 0 : yd[0];
+    svg('line', { x1: m.left, x2: W - m.right, y1: y(yAxisAt), y2: y(yAxisAt), class: 'stroke-border' }, ga);
+    svg('line', { x1: m.left, x2: m.left, y1: m.top, y2: H - m.bottom, class: 'stroke-border' }, ga);
+    if (cfg.xLabel) svg('text', { x: (m.left + W - m.right) / 2, y: H - 4, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: cfg.xLabel }, ga);
+    if (cfg.yLabel) {
+      const cy = (m.top + H - m.bottom) / 2;
+      svg('text', { x: 12, y: cy, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', transform: 'rotate(-90 12 ' + cy + ')', text: cfg.yLabel }, ga);
+    }
+
+    const plot = svg('g', { 'clip-path': 'url(#' + clipId + ')' }, el);
+    (cfg.vlines || []).forEach((v) => {
+      if (!Number.isFinite(v.x)) return;
+      svg('line', { x1: x(v.x), x2: x(v.x), y1: m.top, y2: H - m.bottom, class: v.className || 'stroke-gray', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, plot);
+      if (v.label) svg('text', { x: x(v.x) + 5, y: m.top + 12, 'font-size': 11, class: (v.textClass || 'label-muted') + ' halo', text: v.label }, el);
+    });
+    (cfg.hlines || []).forEach((h) => {
+      if (!Number.isFinite(h.y)) return;
+      svg('line', { x1: m.left, x2: W - m.right, y1: y(h.y), y2: y(h.y), class: h.className || 'stroke-gray', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, plot);
+      if (h.label) svg('text', { x: W - m.right - 4, y: y(h.y) - 6, 'text-anchor': 'end', 'font-size': 11, class: (h.textClass || 'label-muted') + ' halo', text: h.label }, el);
+    });
+    (cfg.curves || []).forEach((c) => {
+      const N = c.samples || 160, pts = [];
+      for (let i = 0; i <= N; i++) {
+        const xv = x0 + ((x1 - x0) * i) / N, yv = c.fn(xv);
+        if (Number.isFinite(yv)) pts.push(x(xv).toFixed(2) + ',' + y(Math.max(yd[0] - (yd[1] - yd[0]), Math.min(yd[1] + (yd[1] - yd[0]), yv))).toFixed(2));
+      }
+      svg('polyline', { points: pts.join(' '), fill: 'none', class: c.className || 'stroke-blue', 'stroke-width': 2, 'stroke-dasharray': c.dashed ? '6 4' : null }, plot);
+    });
+    (cfg.lines || []).forEach((l) => {
+      const pts = l.points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      svg('polyline', { points: pts.map((p) => x(p[0]).toFixed(2) + ',' + y(p[1]).toFixed(2)).join(' '), fill: 'none', class: l.className || 'stroke-blue', 'stroke-width': l.width || 2, 'stroke-dasharray': l.dashed ? '5 4' : null, 'stroke-linejoin': 'round' }, plot);
+      if (l.dots) pts.forEach((p) => svg('circle', { cx: x(p[0]), cy: y(p[1]), r: 2.5, class: l.dotClass || 'fill-blue' }, plot));
+    });
+    (cfg.guides || []).forEach((g) => {
+      if (!Number.isFinite(g.x) || !Number.isFinite(g.y)) return;
+      const cls = g.className || 'stroke-gray';
+      svg('line', { x1: x(g.x), x2: x(g.x), y1: y(g.y), y2: y(yAxisAt), class: cls, 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }, plot);
+      svg('line', { x1: m.left, x2: x(g.x), y1: y(g.y), y2: y(g.y), class: cls, 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }, plot);
+    });
+    (cfg.points || []).forEach((p) => {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+      const inside = p.y >= yd[0] && p.y <= yd[1] && p.x >= x0 && p.x <= x1;
+      const cy = y(Math.min(yd[1], Math.max(yd[0], p.y)));
+      if (p.ring) svg('circle', { cx: x(p.x), cy, r: (p.r || 5) + 1, fill: 'none', class: p.className ? p.className.replace('fill-', 'stroke-') : 'stroke-blue', 'stroke-width': 2 }, el);
+      else svg('circle', { cx: x(p.x), cy, r: p.r || 5, class: p.className || 'fill-blue', stroke: 'var(--bg)', 'stroke-width': 2, opacity: inside ? 1 : 0.5 }, el);
+      if (p.label) {
+        const right = x(p.x) < (W - m.right - 90);
+        svg('text', { x: x(p.x) + (right ? 9 : -9), y: cy - 9, 'text-anchor': right ? 'start' : 'end', 'font-size': 11, class: (p.labelClass || 'mono') + ' halo', text: p.label }, el);
+      }
+    });
+    return { x, y, yDomain: yd };
+  }
+
   /* ------------------------------------------------------------ init */
   function onReady(fn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
@@ -326,6 +434,6 @@
 
   window.RLW = {
     isEmbed, params, $, $all, svg, clear, fmt, linearScale, niceTicks, niceDomain,
-    control, Player, copy, copyButton, absUrl, embedUrl, barChart, lineChart, onReady,
+    control, Player, copy, copyButton, absUrl, embedUrl, barChart, lineChart, xyChart, onReady,
   };
 })();

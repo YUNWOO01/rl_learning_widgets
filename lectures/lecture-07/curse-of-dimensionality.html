@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curse of Dimensionality Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="State dimension이 늘어날 때 tabular value table의 state 수와 메모리가 지수적으로 증가하는 것을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { text-align: left; white-space: normal; justify-content: flex-start; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .big { font-family: var(--font-mono); font-size: var(--fs-lg); font-weight: 650; overflow-wrap: anywhere; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 .control { flex: 1 1 140px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 08</div>
+      <h1>Curse of Dimensionality Simulator</h1>
+      <p class="lead standalone-only">state를 표(tabular)로 저장할 때, state dimension이 하나 늘어날 때마다 필요한 칸 수와 메모리가 <var>m</var>배씩 늘어나는 것을 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="curse of dimensionality widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">State space size &amp; memory</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-s"></div>
+          <div class="eq eq--wrap" id="eq-m"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Preset</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="d"><span class="name">state dimension <var>d</var></span><span class="hint">1 – 16</span></label>
+              <div class="control__row"><input type="range" id="d" min="1" max="16" step="1" value="3"><input type="number" data-for="d" step="1" aria-label="d 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control">
+                <label class="control__label" for="m"><span class="name">차원당 값의 개수 <var>m</var></span></label>
+                <select id="m"><option value="10" selected>10</option><option value="100">100</option><option value="256">256</option></select>
+              </div>
+              <div class="control">
+                <label class="control__label" for="dtype"><span class="name">value 데이터 타입</span></label>
+                <select id="dtype"><option value="4" selected>float32 (4 bytes)</option><option value="8">float64 (8 bytes)</option></select>
+              </div>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button><span id="preset-badge"></span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">결과</div>
+          <div class="stats" id="stats" aria-live="polite"></div>
+          <div id="context" style="margin-top: 10px"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="btn-row" style="justify-content: space-between; margin-bottom: 8px">
+          <div class="panel__title" style="margin: 0">dimension <var>d</var>에 따른 |S| = <var>m</var><sup><var>d</var></sup> (<var>m</var> = <span id="chart-m"></span>)</div>
+          <div class="seg" role="group" aria-label="y축 스케일">
+            <button type="button" data-scale="linear">Linear</button>
+            <button type="button" data-scale="log" aria-pressed="true">Log</button>
+          </div>
+        </div>
+        <svg class="viz" id="chart" role="img" aria-label="dimension에 따른 state space 크기 그래프"></svg>
+        <div class="legend" style="margin-top: 6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">|S| = m<sup>d</sup></span></span>
+          <span class="legend__item t-red"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">16 GB 메모리에 담을 수 있는 value 개수</span></span>
+          <span class="legend__item t-orange">● <span class="muted">현재 d</span></span>
+        </div>
+        <p class="notes" id="chart-note" style="margin: 6px 0 0"></p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 주의</h2>
+      <ul>
+        <li><b>State dimension ≠ state space size.</b> <var>d</var>는 state를 표현하는 숫자의 개수(예: 관절 7개 → <var>d</var> = 7), |S| = <var>m</var><sup><var>d</var></sup>는 가능한 state 조합의 개수입니다. <var>d</var>가 1 늘면 |S|는 <var>m</var>배가 됩니다.</li>
+        <li><b>가능한 조합 ≠ 실제로 도달 가능한 state.</b> 여기서 계산한 값은 각 차원 값을 독립적으로 조합한 <b>상한</b>입니다. 실제 환경에서 나타나는 state(예: 자연스러운 이미지, 물리적으로 가능한 관절 자세)는 이보다 훨씬 적지만, tabular 방법은 어떤 state가 나올지 미리 모르므로 원칙적으로 모든 칸을 준비해야 합니다.</li>
+        <li><b>연속 state.</b> 관절 각도처럼 연속인 값은 <var>m</var>단계로 <b>이산화</b>했다고 가정합니다. 해상도를 높이면(<var>m</var>↑) 문제는 더 커집니다.</li>
+        <li><b>메모리.</b> V 테이블 하나만 계산했습니다. Q 테이블은 여기에 action 수 |A|를 곱해야 합니다. 1 GB = 10<sup>9</sup> bytes(SI 단위)로 표기합니다.</li>
+        <li><b>큰 수 처리.</b> |S|는 log<sub>10</sub>으로 계산해 overflow를 막고(<var>d</var> · log<sub>10</sub> <var>m</var>), 40자리 미만일 때만 BigInt로 정확한 정수를 표시합니다. 관측 가능한 우주의 원자 수(약 10<sup>80</sup>)는 널리 인용되는 대략적 추정치로, 규모 비교용입니다.</li>
+        <li>이 문제 때문에 Lecture 7 후반부의 fitted value iteration처럼 <b>function approximation</b>으로 V를 표현합니다. (Widget 09에서 이어서 확인)</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const RAM_BYTES = 16e9;
+      const PRESETS = [
+        { id: 'grid', label: 'GridWorld 4×4', d: 2, m: 4, desc: '좌표 2개, 각 4칸' },
+        { id: 'robot7', label: 'Robot joints (7)', d: 7, m: 100, desc: '관절 7개 × 100단계' },
+        { id: 'robot16', label: 'Robot state (16-D)', d: 16, m: 100, desc: '16차원 × 100단계' },
+        { id: 'rgb', label: 'RGB image 200×200×3', d: 120000, m: 256, desc: '120,000 값 × 256단계' },
+      ];
+      const mSel = document.getElementById('m');
+      const dtypeSel = document.getElementById('dtype');
+      let scale = 'log';
+      let preset = null; // 활성 preset (컨트롤 범위 밖 값을 담을 수 있음)
+
+      const dCtl = RLW.control('d', () => { exitPreset(); update(); });
+      mSel.addEventListener('change', () => { exitPreset(); update(); });
+      dtypeSel.addEventListener('change', update);
+
+      document.getElementById('presets').innerHTML = PRESETS.map((p) =>
+        '<button type="button" class="btn preset" data-preset="' + p.id + '" aria-pressed="false"><b>' + p.label + '</b><small>d = ' + p.d.toLocaleString('en-US') + ', m = ' + p.m + '</small></button>').join('');
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(PRESETS.find((p) => p.id === b.dataset.preset))));
+
+      function ensureMOption(m) {
+        mSel.querySelectorAll('option[data-temp]').forEach((o) => { if (+o.value !== m) o.remove(); });
+        if (!Array.from(mSel.options).some((o) => +o.value === m)) {
+          const o = document.createElement('option'); o.value = String(m); o.textContent = m + ' (preset)'; o.dataset.temp = '1'; mSel.appendChild(o);
+        }
+        mSel.value = String(m);
+      }
+      function applyPreset(p) {
+        preset = p;
+        ensureMOption(p.m);
+        if (p.d <= 16) dCtl.set(p.d, true);
+        update();
+      }
+      function exitPreset() {
+        if (!preset) return;
+        preset = null;
+        mSel.querySelectorAll('option[data-temp]').forEach((o) => { if (o.selected) mSel.value = '10'; o.remove(); });
+      }
+
+      function compute() {
+        const d = preset ? preset.d : Math.round(dCtl.get());
+        const m = preset ? preset.m : parseInt(mSel.value, 10);
+        const bytes = parseInt(dtypeSel.value, 10);
+        const logS = M.stateSpaceLog10(m, d);
+        const logB = logS + Math.log10(bytes);
+        return { d, m, bytes, logS, logB, exact: M.exactPow(m, d, 40), sciS: M.sciFromLog10(logS), sciB: M.sciFromLog10(logB), dtype: bytes === 4 ? 'float32' : 'float64' };
+      }
+
+      function sciHTML(sci) {
+        if (sci.exponent < 4) return Math.round(sci.mantissa * 10 ** sci.exponent).toLocaleString('en-US');
+        return fmt(sci.mantissa, 2) + ' × 10<sup>' + sci.exponent.toLocaleString('en-US') + '</sup>';
+      }
+      function bytesHuman(logB) {
+        if (logB >= 27) return null;
+        const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+        const v = 10 ** logB;
+        let u = Math.max(0, Math.min(units.length - 1, Math.floor((logB + 1e-9) / 3)));
+        const shown = v / 10 ** (3 * u);
+        return (shown >= 100 ? fmt(shown, 0) : fmt(shown, shown >= 10 ? 1 : 2)) + ' ' + units[u];
+      }
+
+      function render(s) {
+        const exactStr = s.exact !== null ? s.exact.toLocaleString('en-US') : null;
+        document.getElementById('eq-s').innerHTML =
+          '|<var>S</var>| = <var>m</var><sup><var>d</var></sup> = <span class="t-blue">' + s.m + '</span><sup><span class="t-blue">' + s.d.toLocaleString('en-US') + '</span></sup> = ' +
+          (exactStr !== null && s.logS < 16 ? '<b class="t-blue">' + exactStr + '</b>' : '<b class="t-blue">' + sciHTML(s.sciS) + '</b>') +
+          ' <span class="faint">(log<sub>10</sub>|S| = ' + s.d.toLocaleString('en-US') + ' × ' + fmt(Math.log10(s.m), 4) + ' = ' + fmt(s.logS, 2) + ')</span>';
+        const human = bytesHuman(s.logB);
+        document.getElementById('eq-m').innerHTML =
+          'Memory = |<var>S</var>| × ' + s.bytes + ' bytes (' + s.dtype + ') = <b class="t-orange">' + sciHTML(s.sciB) + ' bytes</b>' + (human ? ' ≈ <b class="t-orange">' + human + '</b>' : '');
+
+        const ramRatioLog = s.logB - Math.log10(RAM_BYTES);
+        document.getElementById('stats').innerHTML = [
+          stat('state 조합 수 |S|', sciHTML(s.sciS), 'blue'),
+          stat('V 테이블 메모리', human || sciHTML(s.sciB) + ' B', ramRatioLog > 0 ? 'red' : 'orange'),
+          stat('16 GB 대비', ramRatioLog <= 0 ? '들어감 (' + (ramRatioLog < -6 ? '&lt; 0.0001' : fmt(10 ** ramRatioLog * 100, ramRatioLog < -2 ? 4 : 2)) + '%)' : '× ' + sciHTML(M.sciFromLog10(ramRatioLog)), ramRatioLog > 0 ? 'red' : 'green'),
+        ].join('') + (exactStr !== null ? '<div class="stat" style="grid-column: 1 / -1"><div class="stat__label">정확한 값</div><div class="big">' + exactStr + '</div></div>' : '');
+
+        let ctx = '';
+        if (s.logS > 80) ctx = '<div class="callout callout--error">|S|가 관측 가능한 우주의 원자 수(대략 10<sup>80</sup>)보다 ' + (s.logS - 80 > 1000 ? '10<sup>' + Math.round(s.logS - 80).toLocaleString('en-US') + '</sup>배 이상' : '큽니다') + '. 어떤 컴퓨터로도 표를 만들 수 없습니다.</div>';
+        else if (ramRatioLog > 0) ctx = '<div class="callout callout--warn">16 GB 메모리의 약 ' + sciHTML(M.sciFromLog10(ramRatioLog)) + '배가 필요합니다. 표를 만들 수 없을 뿐 아니라, 모든 state를 한 번씩 방문하는 것도 불가능한 규모입니다.</div>';
+        else ctx = '<div class="callout callout--ok">tabular로 저장할 수 있는 크기입니다. 다만 모든 state를 충분히 방문해야 값이 학습된다는 점은 남습니다.</div>';
+        document.getElementById('context').innerHTML = ctx;
+
+        document.getElementById('preset-badge').innerHTML = preset ? '<span class="badge badge--orange">Preset: ' + preset.label + '</span>' : '';
+        document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(!!preset && b.dataset.preset === preset.id)));
+        document.querySelectorAll('[data-scale]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scale === scale)));
+
+        // chart: d = 1..16 for current m
+        document.getElementById('chart-m').textContent = String(s.m);
+        const ds = Array.from({ length: 16 }, (_, i) => i + 1);
+        const ramCount = RAM_BYTES / s.bytes;
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(860, el.clientWidth || 640));
+        const inRange = s.d <= 16;
+        if (scale === 'log') {
+          const pts = ds.map((d) => [d, M.stateSpaceLog10(s.m, d)]);
+          const top = Math.max(pts[15][1], Math.log10(ramCount)) ;
+          const step = top > 40 ? 10 : top > 20 ? 5 : 2;
+          const yMax = Math.ceil(top / step) * step;
+          const yTicks = []; for (let t = 0; t <= yMax; t += step) yTicks.push(t);
+          RLW.xyChart(el, {
+            width: cw, height: 280, xDomain: [1, 16], yDomain: [0, yMax], xTicks: [1, 4, 8, 12, 16], yTicks,
+            xLabel: 'state dimension d', yLabel: '|S| (log scale)', yFormat: (t) => '1e' + t,
+            lines: [{ points: pts, className: 'stroke-blue', dots: true, dotClass: 'fill-blue' }],
+            hlines: [{ y: Math.log10(ramCount), className: 'stroke-red', label: '16 GB ≈ ' + sciPlain(M.sciFromLog10(Math.log10(ramCount))) + ' values', textClass: 'fill-red' }],
+            points: inRange ? [{ x: s.d, y: s.logS, className: 'fill-orange', r: 6, label: 'd = ' + s.d + ': ' + sciPlain(s.sciS), labelClass: 'fill-orange' }] : [],
+          });
+        } else {
+          const pts = ds.map((d) => [d, s.m ** d]);
+          RLW.xyChart(el, {
+            width: cw, height: 280, xDomain: [1, 16], yDomain: [0, s.m ** 16], xTicks: [1, 4, 8, 12, 16],
+            xLabel: 'state dimension d', yLabel: '|S| (linear)', yFormat: (t) => (t === 0 ? '0' : t.toExponential(0).replace('+', '')),
+            lines: [{ points: pts, className: 'stroke-blue', dots: true, dotClass: 'fill-blue' }],
+            points: inRange ? [{ x: s.d, y: s.m ** s.d, className: 'fill-orange', r: 6, label: 'd = ' + s.d + ': ' + sciPlain(s.sciS), labelClass: 'fill-orange' }] : [],
+          });
+        }
+        document.getElementById('chart-note').innerHTML = !inRange
+          ? 'Preset의 <var>d</var> = ' + s.d.toLocaleString('en-US') + '는 그래프 범위(1–16) 밖입니다. 위 수치는 log<sub>10</sub>으로 정확히 계산한 값입니다.'
+          : scale === 'linear' ? 'Linear scale에서는 마지막 몇 개 점을 제외한 모든 값이 0처럼 보입니다. 이것이 지수 증가의 모습입니다. Log scale로 바꾸면 직선이 됩니다.'
+          : 'Log scale에서 지수 증가(<var>m</var><sup><var>d</var></sup>)는 기울기 log<sub>10</sub> <var>m</var> = ' + fmt(Math.log10(s.m), 2) + '인 직선으로 보입니다.';
+      }
+
+      function sciPlain(sci) { return sci.exponent < 4 ? Math.round(sci.mantissa * 10 ** sci.exponent).toLocaleString('en-US') : fmt(sci.mantissa, 1) + 'e' + sci.exponent; }
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { scale = b.dataset.scale; update(); }));
+      document.getElementById('reset').addEventListener('click', () => {
+        preset = null; mSel.querySelectorAll('option[data-temp]').forEach((o) => o.remove());
+        mSel.value = '10'; dtypeSel.value = '4'; scale = 'log'; dCtl.reset(true); update();
+      });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

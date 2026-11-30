@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman Target and Supervised Regression · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Fitted value iteration에서 Bellman target을 고정하고 gradient descent로 회귀하는 과정을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .two-steps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+    .step-card { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3); min-width: 0; }
+    .step-card__kind { font-size: var(--fs-xs); font-weight: 650; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+    .step-card .eq { white-space: normal; font-size: 1rem; }
+    @media (max-width: 560px) { .two-steps { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 10</div>
+      <h1>Bellman Target and Supervised Regression</h1>
+      <p class="lead standalone-only">Fitted value iteration은 ① Bellman target을 만들고(max) ② 그 target에 맞도록 모델 파라미터를 회귀(argmin)하는 두 단계로 이루어집니다. 여기서는 ②를 파라미터 하나로 단순화해 gradient descent가 진행되는 모습을 봅니다.</p>
+    </header>
+
+    <section class="widget" aria-label="bellman target regression widget">
+      <div class="two-steps">
+        <div class="step-card">
+          <div class="step-card__kind">① Target 생성 — max (action에 대해)</div>
+          <div class="eq"><var>y</var> = <var>r</var> + γ <span class="fn">max</span><sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>) = <b class="t-orange" id="y-show"></b></div>
+          <div class="notes">이 위젯에서는 계산이 끝난 target 값 <var>y</var>를 직접 정합니다. 회귀하는 동안 <var>y</var>는 <b>고정</b>입니다.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-card__kind">② Regression — argmin (파라미터에 대해)</div>
+          <div class="eq"><var>θ</var>* = <span class="fn">argmin</span><sub><var>θ</var></sub> <var>L</var>(<var>θ</var>), &nbsp;<var>L</var>(<var>θ</var>) = ½(<var>θ</var> − <var>y</var>)² &nbsp;⇒&nbsp; <var>θ</var>* = <b class="t-green" id="theta-star"></b></div>
+          <div class="notes">max는 <b>action</b>을 바꿔 가며 가장 큰 Q를 찾고, argmin은 <b>파라미터</b>를 바꿔 가며 loss가 가장 작은 곳을 찾습니다.</div>
+        </div>
+      </div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title">Gradient descent</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">∂<var>L</var>/∂<var>θ</var> = <var>θ</var> − <var>y</var>, &nbsp; <var>θ</var><sub>new</sub> = <var>θ</var> − <var>α</var>(<var>θ</var> − <var>y</var>)</div>
+          <div class="eq eq--wrap" id="eq-step"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="y"><span class="name">Bellman target <var>y</var></span><span class="hint">−2 – 10</span></label>
+              <div class="control__row"><input type="range" id="y" min="-2" max="10" step="0.5" value="6.5"><input type="number" data-for="y" step="0.5" aria-label="target 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="theta0"><span class="name">초기 예측값 <var>θ</var><sub>0</sub></span><span class="hint">−2 – 10</span></label>
+              <div class="control__row"><input type="range" id="theta0" min="-2" max="10" step="0.5" value="2"><input type="number" data-for="theta0" step="0.5" aria-label="초기 θ 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0.05 – 2.2</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.05" max="2.2" step="0.05" value="0.3"><input type="number" data-for="alpha" step="0.05" aria-label="learning rate 값"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="step1">Gradient step 1회</button>
+              <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+            <div class="notes" id="run-note"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Loss function L(θ) = ½(θ − y)²</div>
+          <svg class="viz" id="loss-curve" role="img" aria-label="loss 함수와 현재 파라미터 위치"></svg>
+          <div class="legend" style="margin-top: 6px">
+            <span class="legend__item t-blue">● <span class="muted">θ 이동 경로</span></span>
+            <span class="legend__item t-orange">● <span class="muted">현재 θ</span></span>
+            <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">argmin θ* = y</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Gradient step에 따른 loss</div>
+        <svg class="viz" id="loss-history" role="img" aria-label="step별 loss 변화"></svg>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 단순화</h2>
+      <ul>
+        <li><b>Fitted value iteration의 두 단계.</b> ① 현재 모델로 각 sample의 target <var>y<sub>i</sub></var> = <var>r<sub>i</sub></var> + γ max<sub><var>a′</var></sub> <var>Q</var>(<var>s′<sub>i</sub></var>,<var>a′</var>)를 계산합니다. ② <var>y<sub>i</sub></var>를 정답으로 둔 supervised regression으로 파라미터를 학습합니다. 이 위젯은 ②만 보여줍니다.</li>
+        <li><b>Target은 회귀 중 고정.</b> 한 번의 regression 동안 <var>y</var>는 상수입니다. target을 바꾸면 새로운 regression 문제가 되므로 학습 기록을 지우고 처음부터 시작합니다. (실제 알고리즘에서는 회귀가 끝난 뒤 바뀐 모델로 target을 다시 계산하고 ①②를 반복합니다.)</li>
+        <li><b>단순화한 모델.</b> 학습 가능한 파라미터가 <var>θ</var> 하나뿐이고 예측값이 곧 <var>θ</var>인 모델(<var>V<sub>θ</sub></var>(<var>s</var>) = <var>θ</var>)입니다. sample도 하나입니다. neural network 전체를 학습하는 모습이 아니라 gradient descent 한 step의 원리를 보여주는 예시입니다.</li>
+        <li><b>Learning rate.</b> 이 loss에서는 <var>θ</var><sub>t</sub> − <var>y</var> = (1 − <var>α</var>)<sup>t</sup>(<var>θ</var><sub>0</sub> − <var>y</var>)입니다. 0 &lt; <var>α</var> &lt; 1이면 한쪽에서 다가가고, <var>α</var> = 1이면 한 step에 도달하며, 1 &lt; <var>α</var> &lt; 2이면 target을 넘나들며 수렴하고, <var>α</var> ≥ 2이면 수렴하지 않습니다.</li>
+        <li>기본값(<var>y</var> = 6.5, <var>θ</var><sub>0</sub> = 2.0, <var>α</var> = 0.3)은 설명용 예시입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const MAX_STEPS = 60;
+      const TOL = 1e-6;
+
+      let t = 0;            // 수행한 gradient step 수
+      let resetNote = '';   // 새 학습 과정이 시작된 이유
+
+      const ctl = {
+        y: RLW.control('y', () => newRun('target <var>y</var>가 바뀌어 새 regression을 시작했습니다. (이전 기록 초기화)')),
+        theta0: RLW.control('theta0', () => newRun('초기 예측값이 바뀌어 새 regression을 시작했습니다.')),
+        alpha: RLW.control('alpha', () => newRun('learning rate가 바뀌어 새 regression을 시작했습니다.')),
+      };
+
+      const player = RLW.Player({
+        button: document.getElementById('play'),
+        interval: 350,
+        onStart() { const s = compute(); if (s.done) { t = 0; resetNote = ''; } update(); },
+        onTick() {
+          const s = compute();
+          if (s.done) return false;
+          t += 1; update();
+          return !compute().done;
+        },
+      });
+
+      function newRun(note) { player.pause(); t = 0; resetNote = note; update(); }
+
+      function compute() {
+        const y = ctl.y.get(), theta0 = ctl.theta0.get(), alpha = ctl.alpha.get();
+        const path = M.gradientDescentPath(theta0, y, alpha, t);
+        const theta = path[t];
+        const prev = t > 0 ? path[t - 1] : null;
+        const losses = path.map((th) => M.regressionLoss(th, y));
+        const converged = Math.abs(theta - y) < TOL;
+        const diverging = alpha >= 2 - 1e-9 && Math.abs(theta0 - y) > TOL;
+        return {
+          y, theta0, alpha, path, theta, prev, losses, loss: losses[t], grad: theta - y, t, converged, diverging,
+          done: converged || t >= MAX_STEPS, factor: 1 - alpha,
+        };
+      }
+
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function render(s) {
+        document.getElementById('y-show').textContent = fmt(s.y, 2);
+        document.getElementById('theta-star').textContent = fmt(s.y, 2);
+
+        document.getElementById('eq-step').innerHTML = s.t === 0
+          ? '<var>θ</var><sub>0</sub> = <b class="t-blue">' + fmt(s.theta0, 3) + '</b> <span class="faint">(아직 step 없음 — “Gradient step 1회”를 누르세요)</span>'
+          : '<var>θ</var><sub>' + s.t + '</sub> = <var>θ</var><sub>' + (s.t - 1) + '</sub> − <var>α</var>(<var>θ</var><sub>' + (s.t - 1) + '</sub> − <var>y</var>) = ' + fmt(s.prev, 3) + ' − ' + fmt(s.alpha, 2) +
+            ' × <span class="t-orange">' + paren(s.prev - s.y, 3) + '</span> = <b class="t-blue">' + fmt(s.theta, 3) + '</b>';
+
+        document.getElementById('stats').innerHTML = [
+          stat('gradient step 수', s.t + (s.t >= MAX_STEPS ? ' (최대)' : ''), ''),
+          stat('현재 prediction θ', fmt(s.theta, 4), 'blue'),
+          stat('현재 loss L(θ)', fmt(s.loss, 4), s.converged ? 'green' : ''),
+          stat('gradient θ − y', fmt(s.grad, 4), 'orange'),
+          stat('target y', fmt(s.y, 2), 'orange'),
+        ].join('');
+
+        let status;
+        if (s.converged) status = '<div class="callout callout--ok"><b class="t-green">수렴</b> — <var>θ</var> ≈ <var>y</var> = ' + fmt(s.y, 2) + ' (|<var>θ</var> − <var>y</var>| &lt; 10<sup>−6</sup>), loss ≈ 0. 이 regression은 끝났습니다.</div>';
+        else if (s.diverging) status = '<div class="callout callout--error"><b class="t-red">수렴하지 않음</b> — <var>α</var> = ' + fmt(s.alpha, 2) + ' ≥ 2이면 |1 − <var>α</var>| ≥ 1이라 매 step 오차가 줄지 않습니다' + (s.alpha > 2 + 1e-9 ? ' (발산)' : ' (진동)') + '.</div>';
+        else if (s.alpha > 1 + 1e-9) status = '<div class="callout callout--warn"><b class="t-orange">진동하며 수렴</b> — 1 &lt; <var>α</var> &lt; 2이면 <var>θ</var>가 target을 넘어갔다 돌아오며 다가갑니다. (오차 배율 1 − <var>α</var> = ' + fmt(s.factor, 2) + ')</div>';
+        else status = '<div class="callout callout--info">오차는 step마다 (1 − <var>α</var>) = ' + fmt(s.factor, 2) + '배가 됩니다.' + (Math.abs(s.alpha - 1) < 1e-9 ? ' <var>α</var> = 1이면 한 step에 target에 도달합니다.' : '') + '</div>';
+        document.getElementById('status').innerHTML = status;
+        document.getElementById('run-note').innerHTML = resetNote ? '<span class="badge badge--gray">새 학습 과정</span> ' + resetNote : '';
+
+        // loss curve
+        const pathPts = s.path;
+        const lo = Math.max(-50, Math.min(-3, s.y - 1, ...pathPts)), hi = Math.min(60, Math.max(11, s.y + 1, ...pathPts));
+        const yMax = Math.max(M.regressionLoss(lo, s.y), M.regressionLoss(hi, s.y));
+        const el = document.getElementById('loss-curve');
+        const cw = Math.max(300, Math.min(560, el.clientWidth || 520));
+        RLW.xyChart(el, {
+          width: cw, height: 270, xDomain: [lo, hi], yDomain: RLW.niceDomain(0, yMax), xLabel: 'θ (prediction)', yLabel: 'L(θ)',
+          curves: [{ fn: (th) => M.regressionLoss(th, s.y), className: 'stroke-blue' }],
+          vlines: [{ x: s.y, className: 'stroke-green', label: 'θ* = y = ' + fmt(s.y, 1), textClass: 'fill-green' }],
+          lines: pathPts.length > 1 ? [{ points: pathPts.map((th) => [th, M.regressionLoss(th, s.y)]), className: 'stroke-gray', dashed: true, width: 1.2, dots: true, dotClass: 'fill-blue' }] : [],
+          guides: [{ x: s.theta, y: s.loss, className: 'stroke-orange' }],
+          points: [{ x: s.theta, y: s.loss, className: 'fill-orange', r: 6, label: 'θ = ' + fmt(s.theta, 2) + ', L = ' + fmt(s.loss, 2), labelClass: 'fill-orange' }],
+        });
+
+        // loss history
+        const hEl = document.getElementById('loss-history');
+        const hw = Math.max(300, Math.min(860, hEl.clientWidth || 640));
+        RLW.lineChart(hEl, {
+          width: hw, height: 200, xMax: Math.max(10, s.t), xLabel: 'gradient step t',
+          series: [{ values: s.losses, className: 'stroke-blue', dots: true, dotClass: 'fill-blue', highlight: s.t }],
+          hlines: [{ value: 0, className: 'stroke-green', textClass: 'fill-green', label: 'loss = 0 (θ = y)' }],
+        });
+
+        document.getElementById('step1').disabled = s.done;
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('step1').addEventListener('click', () => { player.pause(); if (!compute().done) { t += 1; } update(); });
+      document.getElementById('reset').addEventListener('click', () => {
+        player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); t = 0; resetNote = ''; update();
+      });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Max vs Argmax in Reinforcement Learning · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Q-value에서 max는 value update에, argmax는 policy improvement에 쓰인다는 차이를 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+    .result-card { border: 1px solid var(--c-green); background: var(--c-green-bg); border-radius: var(--radius); padding: var(--sp-3); min-width: 0; }
+    .result-card__kind { font-size: var(--fs-xs); font-weight: 650; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .result-card__eq { font-family: var(--font-math); font-size: 1.02rem; margin: 4px 0; }
+    .result-card__value { font-family: var(--font-mono); font-size: var(--fs-xl); font-weight: 650; color: var(--c-green); overflow-wrap: anywhere; }
+    .result-card__type { font-size: var(--fs-xs); color: var(--fg-muted); }
+    @media (max-width: 480px) { .split { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 06</div>
+      <h1>Max vs Argmax in Reinforcement Learning</h1>
+      <p class="lead standalone-only">같은 <var>Q</var>(<var>s</var>,·)에서 <b>max</b>는 value update에 쓰이는 숫자를, <b>argmax</b>는 policy improvement에 쓰이는 action을 돌려줍니다.</p>
+    </header>
+
+    <section class="widget" aria-label="max vs argmax over actions widget">
+      <div class="split" id="results" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Q(s, a) — state s에서 각 action의 Q-value</div>
+          <div class="controls" id="controls"></div>
+          <div class="btn-row" style="margin-top: 12px">
+            <button type="button" class="btn" id="tie">동률 예시 (Down = Right = 8)</button>
+            <button type="button" class="btn" id="reset">↺ Reset</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Q-value 비교</div>
+          <svg class="viz" id="bars" role="img" aria-label="네 action의 Q-value 막대 차트"></svg>
+          <svg class="viz" id="compass" role="img" aria-label="state s에서 greedy action 방향" style="max-width: 260px; margin: 8px auto 0"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설</h2>
+      <ul>
+        <li><b>반환값의 종류가 다릅니다.</b> <span class="fn">max</span><sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>)는 <b>숫자(value)</b>, <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>)는 <b>action</b>입니다.</li>
+        <li><b>Value update</b>(value iteration): <var>V</var><sub>new</sub>(<var>s</var>) = max<sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>). state의 가치를 갱신하므로 숫자가 필요합니다.</li>
+        <li><b>Policy improvement</b>(policy iteration): <var>π</var><sub>new</sub>(<var>s</var>) = argmax<sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>). 어떤 행동을 할지 정하므로 action이 필요합니다.</li>
+        <li>두 결과는 항상 연결되어 있습니다: <var>Q</var>(<var>s</var>, argmax) = max. 즉 greedy action을 따랐을 때의 Q-value가 곧 max입니다.</li>
+        <li><b>동률(tie).</b> 최댓값을 갖는 action이 여러 개면 argmax는 집합이 됩니다. 이때 max 값은 하나로 같습니다. deterministic policy를 만들려면 그중 하나를 고르는 규칙(예: 먼저 나온 action, 무작위)이 따로 필요합니다.</li>
+        <li>여기서 <var>Q</var> 값은 직접 입력하는 예시 값이며, 실제 policy iteration에서는 현재 policy를 평가해 얻은 <var>Q</var><sup>π</sup>를 사용합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt, maxArgmax } = RLMath;
+      const { svg, clear } = RLW;
+      const ACTIONS = [
+        { id: 'up', name: 'Up', arrow: '↑', init: 3 },
+        { id: 'down', name: 'Down', arrow: '↓', init: 5 },
+        { id: 'left', name: 'Left', arrow: '←', init: 2 },
+        { id: 'right', name: 'Right', arrow: '→', init: 8 },
+      ];
+
+      document.getElementById('controls').innerHTML = ACTIONS.map((a) =>
+        '<div class="control accent-blue"><label class="control__label" for="q-' + a.id + '"><span class="name"><var>Q</var>(<var>s</var>, ' + a.name + ' ' + a.arrow +
+        ')</span><span class="hint">0 – 10</span></label><div class="control__row"><input type="range" id="q-' + a.id + '" min="0" max="10" step="0.5" value="' + a.init +
+        '"><input type="number" data-for="q-' + a.id + '" step="0.5" aria-label="Q ' + a.name + ' 값"></div></div>').join('');
+
+      const ctl = ACTIONS.map((a) => RLW.control('q-' + a.id, update));
+
+      function compute() {
+        const q = ctl.map((c) => c.get());
+        const { max, argmax } = maxArgmax(q);
+        return { q, max, argmax, names: argmax.map((i) => ACTIONS[i].name), isTie: argmax.length > 1 };
+      }
+
+      function render(s) {
+        const qList = s.q.map((v) => fmt(v, 1)).join(', ');
+        const actionText = s.isTie ? '{' + s.names.join(', ') + '}' : s.names[0] + ' ' + ACTIONS[s.argmax[0]].arrow;
+        document.getElementById('results').innerHTML =
+          '<div class="result-card"><div class="result-card__kind">Value update → max</div>' +
+          '<div class="result-card__eq"><var>V</var><sub>new</sub>(<var>s</var>) = <span class="fn">max</span><sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>) = max(' + qList + ')</div>' +
+          '<div class="result-card__value">' + fmt(s.max, 1) + '</div><div class="result-card__type">반환: 숫자 (value)</div></div>' +
+          '<div class="result-card"><div class="result-card__kind">Policy improvement → argmax</div>' +
+          '<div class="result-card__eq"><var>π</var><sub>new</sub>(<var>s</var>) = <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>)</div>' +
+          '<div class="result-card__value">' + actionText + '</div><div class="result-card__type">반환: action' +
+          (s.isTie ? ' — <span class="badge badge--orange">Tie: 최적 action ' + s.argmax.length + '개</span>' : '') + '</div></div>';
+
+        RLW.barChart(document.getElementById('bars'), ACTIONS.map((a, i) => {
+          const best = s.argmax.includes(i);
+          return { label: a.name + (best ? ' ✓' : ''), value: s.q[i], className: best ? 'fill-green' : 'fill-blue' };
+        }), { domain: [0, 10], height: 210 });
+
+        const el = document.getElementById('compass');
+        clear(el);
+        el.setAttribute('viewBox', '0 0 260 200');
+        const c = { x: 130, y: 100 };
+        const pos = [[0, -62], [0, 62], [-82, 0], [82, 0]];
+        ACTIONS.forEach((a, i) => {
+          const best = s.argmax.includes(i);
+          const [dx, dy] = pos[i];
+          const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+          svg('line', { x1: c.x + ux * 22, y1: c.y + uy * 22, x2: c.x + dx - ux * 14, y2: c.y + dy - uy * 14, class: best ? 'stroke-green' : 'stroke-gray', 'stroke-width': best ? 3 : 1.5, 'stroke-dasharray': best ? null : '4 3' }, el);
+          svg('text', { x: c.x + dx, y: c.y + dy + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': best ? 700 : 400, class: (best ? 'fill-green' : 'label-muted') + ' mono', text: 'Q=' + fmt(s.q[i], 1) }, el);
+        });
+        svg('circle', { cx: c.x, cy: c.y, r: 18, class: 'fill-bg stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: c.x, y: c.y + 4, 'text-anchor': 'middle', 'font-weight': 600, text: 's' }, el);
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('tie').addEventListener('click', () => {
+        [3, 8, 2, 8].forEach((v, i) => ctl[i].set(v, true)); update();
+      });
+      document.getElementById('reset').addEventListener('click', () => { ctl.forEach((c) => c.reset(true)); update(); });
+      update();
+    })();
+  </script>
+</body>
+</html>

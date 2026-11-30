@@ -14,7 +14,7 @@ UC Berkeley CS185/285 Deep RL 학습용 interactive widget 모음. 사용자가 
 ```text
 index.html                    Dashboard — data/widgets.json을 fetch해서 렌더링
 assets/css/common.css         디자인 토큰 + 공통 컴포넌트 + embed mode
-assets/js/common.js           window.RLW — 모드/테마, control(), Player, barChart, lineChart, copy
+assets/js/common.js           window.RLW — 모드/테마, control(), Player, barChart, lineChart, xyChart, copy
 assets/js/math-utils.js       window.RLMath — 순수 계산 함수 (UMD, Node에서 require 가능)
 data/widgets.json             위젯 메타데이터 (단일 출처)
 lectures/lecture-XX/<slug>.html   위젯 페이지 (lecture 번호는 두 자리)

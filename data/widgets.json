@@ -6,7 +6,7 @@
       "number": 7,
       "id": "lecture-07",
       "title": "Lecture 7",
-      "summary": "Bellman equation, discount factor, bootstrapping"
+      "summary": "Bellman equation, value iteration, curse of dimensionality, fitted value iteration"
     }
   ],
   "widgets": [
@@ -17,8 +17,18 @@
       "title": "Bellman Optimality: Max Operator",
       "description": "미래 state value 추정치 x, y를 바꾸며 Q-value, max backup, greedy action(argmax)의 변화를 확인한다.",
       "path": "lectures/lecture-07/bellman-max.html",
-      "concepts": ["Bellman optimality", "Q-function", "max vs argmax", "greedy policy"],
-      "tags": ["Q-value", "max", "argmax", "tie"],
+      "concepts": [
+        "Bellman optimality",
+        "Q-function",
+        "max vs argmax",
+        "greedy policy"
+      ],
+      "tags": [
+        "Q-value",
+        "max",
+        "argmax",
+        "tie"
+      ],
       "added": "2026-11-30"
     },
     {
@@ -28,8 +38,17 @@
       "title": "Bellman Expectation",
       "description": "Transition probability와 next-state value로 E[V(s′)]와 Q(s,a) = r + γE[V(s′)]를 단계별로 계산한다.",
       "path": "lectures/lecture-07/bellman-expectation.html",
-      "concepts": ["Bellman expectation", "transition probability", "expected value", "Q-function"],
-      "tags": ["P(s'|s,a)", "expectation", "dynamics"],
+      "concepts": [
+        "Bellman expectation",
+        "transition probability",
+        "expected value",
+        "Q-function"
+      ],
+      "tags": [
+        "P(s'|s,a)",
+        "expectation",
+        "dynamics"
+      ],
       "added": "2026-11-30"
     },
     {
@@ -39,8 +58,18 @@
       "title": "Discount Factor and Convergence",
       "description": "V(k+1) = r + γV(k)를 반복할 때 γ에 따른 수렴 속도, 수렴값 r/(1−γ), γ = 1에서의 발산을 확인한다.",
       "path": "lectures/lecture-07/discount-convergence.html",
-      "concepts": ["discount factor", "contraction", "fixed point", "convergence"],
-      "tags": ["gamma", "γ", "divergence", "horizon"],
+      "concepts": [
+        "discount factor",
+        "contraction",
+        "fixed point",
+        "convergence"
+      ],
+      "tags": [
+        "gamma",
+        "γ",
+        "divergence",
+        "horizon"
+      ],
       "added": "2026-11-30"
     },
     {
@@ -50,8 +79,137 @@
       "title": "Bootstrapping and Reward Propagation",
       "description": "1차원 state chain에서 synchronous Bellman update를 반복하며 goal reward가 이전 state로 한 칸씩 전파되는 과정을 본다.",
       "path": "lectures/lecture-07/bootstrapping.html",
-      "concepts": ["bootstrapping", "policy evaluation", "synchronous update", "reward propagation"],
-      "tags": ["chain", "terminal state", "iteration"],
+      "concepts": [
+        "bootstrapping",
+        "policy evaluation",
+        "synchronous update",
+        "reward propagation"
+      ],
+      "tags": [
+        "chain",
+        "terminal state",
+        "iteration"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-max-argmax-function",
+      "lecture": 7,
+      "order": 5,
+      "title": "Mathematical Meaning of Max and Argmax",
+      "description": "이차함수 f(x) = −(x − a)² + b 그래프에서 max(최대 출력값)와 argmax(그 출력을 만드는 입력값)를 구분한다.",
+      "path": "lectures/lecture-07/max-argmax-function.html",
+      "concepts": [
+        "max vs argmax",
+        "optimization",
+        "function"
+      ],
+      "tags": [
+        "argmax",
+        "quadratic",
+        "입력과 출력"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-max-argmax-actions",
+      "lecture": 7,
+      "order": 6,
+      "title": "Max vs Argmax in Reinforcement Learning",
+      "description": "네 action의 Q-value에서 value update는 max(숫자), policy improvement는 argmax(action)를 쓰는 차이와 동률 처리를 확인한다.",
+      "path": "lectures/lecture-07/max-argmax-actions.html",
+      "concepts": [
+        "max vs argmax",
+        "policy improvement",
+        "value update",
+        "Q-function"
+      ],
+      "tags": [
+        "greedy policy",
+        "tie",
+        "policy iteration"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-value-iteration",
+      "lecture": 7,
+      "order": 7,
+      "title": "GridWorld Value Iteration Simulator",
+      "description": "GridWorld에서 synchronous Bellman optimality update를 반복하며 value 전파, greedy policy 추출, 수렴을 확인한다.",
+      "path": "lectures/lecture-07/value-iteration.html",
+      "concepts": [
+        "value iteration",
+        "Bellman optimality",
+        "greedy policy",
+        "convergence"
+      ],
+      "tags": [
+        "GridWorld",
+        "heatmap",
+        "argmax",
+        "V*"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-curse-of-dimensionality",
+      "lecture": 7,
+      "order": 8,
+      "title": "Curse of Dimensionality Simulator",
+      "description": "state dimension d가 늘 때 tabular state 수 m^d와 메모리가 지수적으로 커지는 것을 preset(로봇 관절, RGB 이미지)과 함께 본다.",
+      "path": "lectures/lecture-07/curse-of-dimensionality.html",
+      "concepts": [
+        "curse of dimensionality",
+        "tabular representation",
+        "state space"
+      ],
+      "tags": [
+        "memory",
+        "log scale",
+        "robot",
+        "image"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-function-approximation",
+      "lecture": 7,
+      "order": 9,
+      "title": "Function Approximation and Generalization",
+      "description": "tabular 값과 선형 회귀 근사 V̂(s) = ws + b를 비교하며 미학습 state의 interpolation·extrapolation을 확인한다.",
+      "path": "lectures/lecture-07/function-approximation.html",
+      "concepts": [
+        "function approximation",
+        "generalization",
+        "linear regression"
+      ],
+      "tags": [
+        "interpolation",
+        "extrapolation",
+        "MSE",
+        "tabular"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-bellman-target-regression",
+      "lecture": 7,
+      "order": 10,
+      "title": "Bellman Target and Supervised Regression",
+      "description": "고정된 Bellman target y에 대해 L(θ) = ½(θ − y)²를 gradient descent로 줄이는 fitted value iteration의 regression 단계를 본다.",
+      "path": "lectures/lecture-07/bellman-target-regression.html",
+      "concepts": [
+        "fitted value iteration",
+        "Bellman target",
+        "gradient descent",
+        "regression"
+      ],
+      "tags": [
+        "argmin",
+        "learning rate",
+        "loss"
+      ],
       "added": "2026-11-30"
     }
   ]

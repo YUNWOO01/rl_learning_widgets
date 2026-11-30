@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Function Approximation and Generalization · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Tabular 표현과 선형 function approximation을 비교하며 학습하지 않은 state에 대한 generalization을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+    .compare .stat__value { font-size: var(--fs-xl); }
+    .compare .stat__sub { font-size: var(--fs-xs); color: var(--fg-muted); margin-top: 2px; }
+    .compare .badge { white-space: normal; }
+    @media (max-width: 480px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+    .data-ctl .control__label .name { font-family: var(--font-mono); font-weight: 500; }
+    .tab-table tr.is-hit td { background: var(--c-orange-bg); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 09</div>
+      <h1>Function Approximation and Generalization</h1>
+      <p class="lead standalone-only">표(tabular)는 저장한 state의 값만 알 수 있지만, 함수로 근사하면 학습 데이터에 없던 state의 value도 추정할 수 있습니다. 대신 그 추정이 틀릴 수 있다는 점도 함께 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="function approximation widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Linear function approximation (least squares)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-fit"></div>
+          <div class="eq eq--wrap" id="eq-pred"></div>
+          <div class="eq eq--wrap" id="eq-loss"></div>
+        </div>
+      </div>
+
+      <div class="compare" id="compare" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">State 입력</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="s"><span class="name">state <var>s</var> = distance (m)</span><span class="hint">0 – 8</span></label>
+              <div class="control__row"><input type="range" id="s" min="0" max="8" step="0.1" value="1.5"><input type="number" data-for="s" step="0.1" aria-label="state 값"></div>
+            </div>
+          </div>
+          <div class="panel__title" style="margin-top: 14px">학습 데이터 V(s) 수정</div>
+          <div class="controls data-ctl" id="data-controls"></div>
+          <div class="btn-row" style="margin-top: 10px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Graph</div>
+          <svg class="viz" id="chart" role="img" aria-label="학습 데이터와 선형 근사 함수"></svg>
+          <div class="legend" style="margin-top: 6px">
+            <span class="legend__item t-blue">● <span class="muted">학습 데이터 (tabular 값)</span></span>
+            <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">근사 함수 V̂(s)</span></span>
+            <span class="legend__item t-orange">● <span class="muted">현재 state의 예측</span></span>
+          </div>
+          <div class="panel__title" style="margin-top: 12px">Tabular V table</div>
+          <div class="table-wrap"><table class="data tab-table" id="tab"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 주의</h2>
+      <ul>
+        <li><b>Tabular.</b> state마다 칸 하나에 값을 저장합니다. 표에 있는 state(여기서는 거리 0, 1, 2, 3, 4 m)만 값을 알고, 1.5 m처럼 표에 없는 state는 <b>미학습</b>입니다. 비슷한 state끼리 정보를 공유하지 않습니다.</li>
+        <li><b>Function approximation.</b> <var>V̂</var>(<var>s</var>) = <var>w s</var> + <var>b</var>처럼 몇 개의 파라미터로 모든 state의 값을 표현합니다. 파라미터 수는 state 수와 무관하므로 큰 state space에서도 쓸 수 있습니다(Widget 08 참고).</li>
+        <li><b>Generalization.</b> 학습 데이터 범위 안의 새 state는 <b>interpolation</b>, 범위 밖은 <b>extrapolation</b>입니다. extrapolation은 데이터가 없는 곳을 함수 모양만으로 추측하므로 더 위험합니다. 예: 기본 데이터에서 <var>s</var> = 8이면 <var>V̂</var> = −6이 되는데, 이 값이 맞다는 근거는 데이터에 없습니다.</li>
+        <li><b>Linear regression.</b> 학습 데이터 값을 바꾸면 최소제곱법으로 <var>w</var>, <var>b</var>를 다시 계산합니다. Loss는 평균제곱오차 MSE = (1/<var>N</var>)Σ(<var>V̂</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)²입니다. 데이터가 직선 위에 있지 않으면 근사 함수는 학습 데이터도 정확히 맞히지 못합니다(MSE &gt; 0).</li>
+        <li><b>Neural network가 아닙니다.</b> 원리를 보이기 위해 1차 함수(파라미터 2개)를 썼습니다. 실제 deep RL은 neural network를 gradient descent로 학습하며, 더 복잡한 모양을 표현할 수 있는 대신 generalization 방식도 더 복잡합니다.</li>
+        <li>학습 데이터 값(거리에 따라 2씩 줄어드는 value)은 설명용 예시입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const XS = [0, 1, 2, 3, 4];
+      const INIT = [10, 8, 6, 4, 2];
+
+      document.getElementById('data-controls').innerHTML = XS.map((x, i) =>
+        '<div class="control accent-blue"><label class="control__label" for="v' + i + '"><span class="name">V(s=' + x + ')</span><span class="hint">0 – 12</span></label>' +
+        '<div class="control__row"><input type="range" id="v' + i + '" min="0" max="12" step="0.5" value="' + INIT[i] + '"><input type="number" data-for="v' + i + '" step="0.5" aria-label="V(s=' + x + ') 값"></div></div>').join('');
+
+      const sCtl = RLW.control('s', update);
+      const vCtl = XS.map((_, i) => RLW.control('v' + i, update));
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function compute() {
+        const s = sCtl.get();
+        const ys = vCtl.map((c) => c.get());
+        const fit = M.linearRegression(XS, ys);
+        const pred = fit.w * s + fit.b;
+        const hitIdx = XS.findIndex((x) => Math.abs(x - s) < 1e-9);
+        const lo = Math.min(...XS), hi = Math.max(...XS);
+        const region = hitIdx >= 0 ? 'training' : s >= lo && s <= hi ? 'interpolation' : 'extrapolation';
+        return { s, ys, fit, pred, hitIdx, region, tab: hitIdx >= 0 ? ys[hitIdx] : null };
+      }
+
+      function render(st) {
+        const { w, b, mse } = st.fit;
+        const sign = b < 0 ? ' − ' : ' + ';
+        document.getElementById('eq-fit').innerHTML =
+          '<var>V̂</var>(<var>s</var>) = <var>w s</var> + <var>b</var> = <span class="t-blue">' + fmt(w, 3) + '</span><var>s</var>' + sign + '<span class="t-blue">' + fmt(Math.abs(b), 3) + '</span>' +
+          ' <span class="faint">(학습 데이터 ' + XS.length + '개로 least squares fit)</span>';
+        document.getElementById('eq-pred').innerHTML =
+          '<var>V̂</var>(<span class="t-orange">' + fmt(st.s, 1) + '</span>) = ' + fmt(w, 3) + ' × ' + fmt(st.s, 1) + sign + fmt(Math.abs(b), 3) + ' = <b class="t-orange">' + fmt(st.pred, 3) + '</b>';
+        document.getElementById('eq-loss').innerHTML =
+          'Regression loss: MSE = (1/' + XS.length + ') Σ<sub><var>i</var></sub> (<var>V̂</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)² = <b class="' + (mse > 1e-9 ? 't-red' : 't-green') + '">' + fmt(mse, 4) + '</b>' +
+          (mse <= 1e-9 ? ' <span class="faint">(모든 점이 한 직선 위)</span>' : '');
+
+        const regionBadge = st.region === 'training' ? '<span class="badge badge--blue">학습 데이터 state</span>'
+          : st.region === 'interpolation' ? '<span class="badge badge--green">Interpolation (데이터 범위 안)</span>'
+          : '<span class="badge badge--red">Extrapolation (데이터 범위 밖)</span>';
+        document.getElementById('compare').innerHTML =
+          '<div class="stat' + (st.tab === null ? '' : ' stat--blue') + '"><div class="stat__label">Tabular V(s = ' + fmt(st.s, 1) + ')</div><div class="stat__value">' +
+          (st.tab === null ? '<span class="t-gray">미학습</span>' : fmt(st.tab, 2)) + '</div><div class="stat__sub">' +
+          (st.tab === null ? '표에 이 state의 칸이 없음' : '표에 저장된 값') + '</div></div>' +
+          '<div class="stat stat--orange"><div class="stat__label">Approximated V̂(s = ' + fmt(st.s, 1) + ')</div><div class="stat__value">' + fmt(st.pred, 3) +
+          '</div><div class="stat__sub">' + regionBadge + (st.region === 'extrapolation' && st.pred < 0 ? ' 음수 value — 데이터로 뒷받침되지 않는 추정' : '') + '</div></div>';
+
+        // table
+        document.getElementById('tab').innerHTML = '<thead><tr><th>s (m)</th><th>Tabular V</th><th>V̂(s)</th><th>오차</th></tr></thead><tbody>' +
+          XS.map((x, i) => '<tr' + (i === st.hitIdx ? ' class="is-hit"' : '') + '><td>' + x + '</td><td class="mono t-blue">' + fmt(st.ys[i], 2) + '</td><td class="mono">' + fmt(st.fit.pred[i], 3) +
+            '</td><td class="mono">' + fmt(st.fit.pred[i] - st.ys[i], 3) + '</td></tr>').join('') +
+          (st.hitIdx < 0 ? '<tr class="is-hit"><td>' + fmt(st.s, 1) + '</td><td class="t-gray">미학습</td><td class="mono">' + fmt(st.pred, 3) + '</td><td class="faint">—</td></tr>' : '') + '</tbody>';
+
+        // chart
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(560, el.clientWidth || 520));
+        const allY = [...st.ys, st.fit.b, st.fit.w * 8 + st.fit.b, st.pred, 0];
+        const yd = RLW.niceDomain(Math.min(...allY), Math.max(...allY));
+        RLW.xyChart(el, {
+          width: cw, height: 290, xDomain: [-0.5, 8.5], yDomain: yd, xTicks: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+          xLabel: 'state s (distance, m)', yLabel: 'value',
+          bands: [{ x0: 0, x1: 4, className: 'fill-gray-bg', label: 'interpolation 구간' }],
+          vlines: [{ x: 4, className: 'stroke-border' }],
+          curves: [{ fn: (x) => st.fit.w * x + st.fit.b, className: 'stroke-blue' }],
+          lines: XS.map((x, i) => ({ points: [[x, st.ys[i]], [x, st.fit.pred[i]]], className: 'stroke-red', dashed: true, width: 1.5 })),
+          guides: [{ x: st.s, y: st.pred, className: 'stroke-orange' }],
+          points: [
+            ...XS.map((x, i) => ({ x, y: st.ys[i], className: 'fill-blue', r: 5 })),
+            { x: st.s, y: st.pred, className: 'fill-orange', r: 6, label: 'V̂(' + fmt(st.s, 1) + ') = ' + fmt(st.pred, 2), labelClass: 'fill-orange' },
+          ],
+        });
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { sCtl.reset(true); vCtl.forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

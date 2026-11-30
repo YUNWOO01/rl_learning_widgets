@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GridWorld Value Iteration Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="GridWorld에서 Bellman optimality update를 반복하며 value 전파와 greedy policy 추출을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .gw { display: grid; gap: 4px; max-width: 420px; margin: 0 auto; }
+    .gw__cell {
+      position: relative; aspect-ratio: 1 / 1; min-width: 0;
+      border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+      background: var(--bg); color: var(--fg); font: inherit; padding: 0; cursor: pointer; overflow: hidden;
+    }
+    .gw__cell:hover { border-color: var(--fg-muted); }
+    .gw__cell.is-selected { outline: 2px solid var(--c-orange); outline-offset: 1px; }
+    .gw__cell.is-goal { background: var(--c-green-bg); border-color: var(--c-green); cursor: default; }
+    .gw__fill { position: absolute; inset: 0; background: var(--c-blue); opacity: 0; pointer-events: none; }
+    .gw__name { position: absolute; top: 3px; left: 5px; font-size: 10px; color: var(--fg-faint); }
+    .gw__value { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+      font-family: var(--font-mono); font-weight: 650; color: var(--c-blue); font-size: clamp(11px, 3.4vw, 16px); }
+    .gw__goal { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: 12px; font-weight: 650; color: var(--c-green); }
+    .gw__arrow { position: absolute; font-size: clamp(13px, 4vw, 20px); line-height: 1; color: var(--c-green); font-weight: 700; }
+    .gw__arrow--up { top: 2px; left: 50%; transform: translateX(-50%); }
+    .gw__arrow--down { bottom: 2px; left: 50%; transform: translateX(-50%); }
+    .gw__arrow--left { left: 3px; top: 50%; transform: translateY(-50%); }
+    .gw__arrow--right { right: 3px; top: 50%; transform: translateY(-50%); }
+    .mode-only-policy .gw__arrow { font-size: clamp(16px, 5vw, 26px); }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .qtable td.is-best { color: var(--c-green); font-weight: 700; }
+    .calc .eq { font-size: 0.98rem; white-space: normal; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 07</div>
+      <h1>GridWorld Value Iteration Simulator</h1>
+      <p class="lead standalone-only">Bellman optimality update를 반복하며 goal의 reward가 각 state로 전파되고, 현재 value function에서 greedy policy를 추출하는 과정을 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="GridWorld value iteration widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Value iteration (synchronous)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>Q</var><sub><var>k</var></sub>(<var>s</var>,<var>a</var>) = <span class="t-orange">r</span>(<var>s</var>,<var>a</var>) + γ <var>V</var><sub><var>k</var></sub>(<var>s′</var>)</div>
+          <div class="eq eq--wrap"><var>V</var><sub><var>k</var>+1</sub>(<var>s</var>) = <span class="fn">max</span><sub><var>a</var></sub> <var>Q</var><sub><var>k</var></sub>(<var>s</var>,<var>a</var>) &nbsp;·&nbsp; <var>π</var><sub><var>k</var></sub>(<var>s</var>) = <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q</var><sub><var>k</var></sub>(<var>s</var>,<var>a</var>)</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="btn-row" style="justify-content: space-between; margin-bottom: 10px">
+            <div class="panel__title" id="grid-title" style="margin: 0">GridWorld</div>
+            <div class="seg" role="group" aria-label="표시 모드">
+              <button type="button" data-mode="value">Value</button>
+              <button type="button" data-mode="policy">Policy</button>
+              <button type="button" data-mode="both" aria-pressed="true">Both</button>
+            </div>
+          </div>
+          <div class="gw" id="grid" aria-live="polite"></div>
+          <p class="notes" style="margin: 8px 0 0; text-align: center">state를 클릭하면 action별 Q-value 계산을 볼 수 있습니다.</p>
+        </div>
+
+        <div class="panel calc">
+          <div class="panel__title" id="calc-title">선택한 state</div>
+          <div id="calc"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="iter"><span class="name">iteration <var>k</var></span><span class="hint" id="iter-hint"></span></label>
+              <div class="control__row"><input type="range" id="iter" min="0" max="7" step="1" value="0"><input type="number" data-for="iter" step="1" aria-label="iteration"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="back">◀ Step</button>
+              <button type="button" class="btn" id="fwd">Step ▶</button>
+              <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
+            </div>
+            <div class="control">
+              <label class="control__label" for="size"><span class="name">grid 크기</span><span class="hint">goal: 오른쪽 아래</span></label>
+              <select id="size"><option value="3" selected>3 × 3</option><option value="4">4 × 4</option><option value="5">5 × 5</option></select>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">수렴: max<sub>s</sub> |V<sub>k</sub>(s) − V<sub>k−1</sub>(s)|</div>
+          <div id="status"></div>
+          <svg class="viz" id="delta-chart" role="img" aria-label="iteration별 최대 value 변화량" style="margin-top: 8px"></svg>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>환경 및 가정</h2>
+      <ul>
+        <li><b>환경.</b> 기본 3×3 grid, goal은 오른쪽 아래. action은 Up/Down/Left/Right이고 transition은 deterministic입니다. 경계 밖으로 나가는 action은 제자리에 머뭅니다.</li>
+        <li><b>Reward.</b> goal에 <b>진입하는</b> transition만 +1, 나머지(벽에 부딪혀 제자리 포함)는 0입니다. goal은 terminal이므로 <var>V</var>(goal) = 0으로 고정되고 action이 없습니다.</li>
+        <li><b>Synchronous update.</b> <var>V</var><sub><var>k</var>+1</sub>의 모든 값은 <var>V</var><sub><var>k</var></sub>만 사용해 동시에 계산합니다. 미리 계산된 표가 아니라 화면에서 매번 Bellman optimality update를 실제로 수행합니다.</li>
+        <li><b>Value와 policy는 같은 <var>V</var><sub><var>k</var></sub> 기준.</b> iteration <var>k</var>에서 표시하는 value는 <var>V</var><sub><var>k</var></sub>, 화살표는 그 <var>V</var><sub><var>k</var></sub>로 계산한 <var>Q</var><sub><var>k</var></sub>의 argmax입니다. <var>k</var> = 0에서는 대부분의 state에서 네 action의 Q가 같아 모든 방향이 동률로 표시됩니다.</li>
+        <li><b>추정 value와 최적 value.</b> 수렴 전 <var>V</var><sub><var>k</var></sub>는 추정치입니다. <var>V</var><sub><var>k</var></sub> = <var>V</var><sub><var>k</var>−1</sub>가 되면 Bellman optimality equation을 만족하므로 이 MDP의 <var>V</var>*입니다. 이 예시에서는 goal까지 거리가 <var>d</var>인 state의 <var>V</var>*가 γ<sup><var>d</var>−1</sup>입니다.</li>
+        <li><b>γ = 1.</b> 이 환경은 모든 state에서 goal에 도달할 수 있고 reward가 goal 진입 시 한 번뿐이므로 γ = 1이어도 값이 유한하게 수렴합니다(모든 state가 1). 다만 이때는 거리와 무관하게 value가 같아 greedy policy가 “가장 빠른 길”을 구분하지 못합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const sizeSel = document.getElementById('size');
+      const iterRange = document.getElementById('iter');
+      const iterNum = document.querySelector('input[data-for="iter"]');
+      let mode = 'both';
+      let selected = 0;
+
+      const gCtl = RLW.control('gamma', () => update());
+      const iCtl = RLW.control('iter', () => { if (player.playing) player.pause(); update(); });
+
+      const player = RLW.Player({
+        button: document.getElementById('play'),
+        interval: 800,
+        onStart() { if (iCtl.get() >= maxIter()) iCtl.set(0, true); update(); },
+        onTick() {
+          const next = iCtl.get() + 1;
+          if (next > maxIter()) return false;
+          iCtl.set(next, true); update();
+          return next < maxIter();
+        },
+      });
+
+      function N() { return parseInt(sizeSel.value, 10); }
+      function maxIter() { return 2 * (N() - 1) + 3; }
+      function setIterMax() { iterRange.max = String(maxIter()); iterNum.max = String(maxIter()); }
+
+      function compute() {
+        const n = N(), gamma = gCtl.get(), k = Math.round(iCtl.get());
+        const grid = M.makeGrid(n, n);
+        const res = M.gridValueIteration(grid, gamma, maxIter());
+        const V = res.V[k], Q = res.Q[k], policy = res.policy[k];
+        const delta = res.delta[k];
+        const converged = k > 0 && delta < 1e-12;
+        // 처음으로 변화량이 0이 된 iteration
+        let convergedAt = null;
+        for (let j = 1; j < res.delta.length; j++) if (res.delta[j] < 1e-12) { convergedAt = j; break; }
+        return { n, gamma, k, grid, V, Q, policy, deltas: res.delta, delta, converged, convergedAt, Vnext: res.V[Math.min(k + 1, res.V.length - 1)], hasNext: k + 1 < res.V.length };
+      }
+
+      const name = (s, n) => 's(' + Math.floor(s / n) + ',' + (s % n) + ')';
+
+      function render(s) {
+        document.getElementById('iter-hint').textContent = '0 – ' + maxIter();
+        document.getElementById('grid-title').textContent = 'GridWorld — k = ' + s.k;
+        if (selected >= s.grid.n || selected === s.grid.goal) selected = 0;
+
+        // grid
+        const gridEl = document.getElementById('grid');
+        gridEl.style.gridTemplateColumns = 'repeat(' + s.n + ', minmax(0, 1fr))';
+        gridEl.className = 'gw' + (mode === 'policy' ? ' mode-only-policy' : '');
+        const vmax = Math.max(1e-9, ...s.V);
+        const dirs = ['up', 'down', 'left', 'right'];
+        gridEl.innerHTML = s.V.map((v, i) => {
+          const isGoal = i === s.grid.goal;
+          if (isGoal) return '<button type="button" class="gw__cell is-goal" disabled aria-label="goal (terminal)"><span class="gw__name">' + name(i, s.n) +
+            '</span><span class="gw__goal">GOAL<br><span class="mono" style="font-weight:400">V = 0</span></span></button>';
+          const arrows = mode === 'value' ? '' : s.policy[i].map((a) => '<span class="gw__arrow gw__arrow--' + dirs[a] + '">' + M.GRID_ACTIONS[a].arrow + '</span>').join('');
+          const val = mode === 'policy' ? '' : '<span class="gw__value">' + fmt(v, 3) + '</span>';
+          const label = name(i, s.n) + ', V = ' + fmt(v, 3) + ', greedy: ' + s.policy[i].map((a) => M.GRID_ACTIONS[a].name).join('/');
+          return '<button type="button" class="gw__cell' + (i === selected ? ' is-selected' : '') + '" data-s="' + i + '" aria-label="' + label + '">' +
+            '<span class="gw__fill" style="opacity:' + (mode === 'policy' ? 0 : (0.3 * Math.max(0, v) / vmax)).toFixed(3) + '"></span>' +
+            '<span class="gw__name">' + name(i, s.n) + '</span>' + val + arrows + '</button>';
+        }).join('');
+        gridEl.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { selected = +b.dataset.s; update(); }));
+
+        // selected state calc
+        const q = s.Q[selected];
+        const best = s.policy[selected];
+        document.getElementById('calc-title').textContent = '선택한 state ' + name(selected, s.n) + ' — k = ' + s.k;
+        let rows = '';
+        M.GRID_ACTIONS.forEach((a, ai) => {
+          const sp = s.grid.next[selected][ai], r = s.grid.reward[selected][ai];
+          const isBest = best.includes(ai);
+          rows += '<tr><td>' + a.arrow + ' ' + a.name + '</td><td>' + (sp === s.grid.goal ? 'goal' : name(sp, s.n)) + (sp === selected ? ' <span class="faint">(벽)</span>' : '') +
+            '</td><td class="mono t-orange">' + r + '</td><td class="mono">' + fmt(r, 0) + ' + ' + fmt(s.gamma, 2) + '×' + fmt(s.V[sp], 3) +
+            '</td><td class="mono' + (isBest ? ' is-best' : '') + '">' + fmt(q[ai], 3) + (isBest ? ' ✓' : '') + '</td></tr>';
+        });
+        const maxQ = Math.max(...q);
+        document.getElementById('calc').innerHTML =
+          '<div class="table-wrap"><table class="data qtable"><thead><tr><th>a</th><th>s′</th><th>r</th><th>r + γV<sub>k</sub>(s′)</th><th>Q<sub>k</sub>(s,a)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+          '<div class="eq" style="margin-top:8px"><var>V</var><sub>' + (s.k + 1) + '</sub>(<var>s</var>) = <span class="fn">max</span><sub><var>a</var></sub> <var>Q</var><sub>' + s.k + '</sub> = <b class="t-green">' + fmt(maxQ, 3) + '</b>' +
+          ' <span class="faint">(현재 V<sub>' + s.k + '</sub>(s) = ' + fmt(s.V[selected], 3) + ')</span></div>' +
+          '<div class="eq"><var>π</var><sub>' + s.k + '</sub>(<var>s</var>) = <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q</var><sub>' + s.k + '</sub> = <b class="t-green">' +
+          (best.length > 1 ? '{' + best.map((a) => M.GRID_ACTIONS[a].name).join(', ') + '}' : M.GRID_ACTIONS[best[0]].name) + '</b>' +
+          (best.length > 1 ? ' <span class="badge badge--orange">Tie ' + best.length + '개</span>' : '') + '</div>';
+
+        // status + delta chart
+        const st = document.getElementById('status');
+        if (s.k === 0) st.innerHTML = '<div class="callout">초기값 <var>V</var><sub>0</sub>(<var>s</var>) = 0. Step ▶으로 update를 시작하세요.</div>';
+        else if (s.converged) st.innerHTML = '<div class="callout callout--ok"><b class="t-green">수렴</b> — <var>V</var><sub>' + s.k + '</sub> = <var>V</var><sub>' + (s.k - 1) +
+          '</sub> (변화량 0). Bellman optimality equation을 만족하므로 <var>V</var>*입니다. 처음 수렴: k = ' + s.convergedAt + '</div>';
+        else st.innerHTML = '<div class="callout callout--info"><b class="t-blue">전파 중</b> — 이번 iteration의 최대 변화량 ' + fmt(s.delta, 4) + '. 아직 <var>V</var><sub>' + s.k + '</sub>는 추정치입니다.</div>';
+
+        const dEl = document.getElementById('delta-chart');
+        const shown = s.deltas.slice(0, s.k + 1).map((d) => (d === null ? NaN : d));
+        RLW.lineChart(dEl, { width: 420, height: 170, xMax: maxIter(), xLabel: 'iteration k', series: [{ values: shown, className: 'stroke-orange', dots: true, dotClass: 'fill-orange', highlight: s.k > 0 ? s.k : undefined }], marker: s.k });
+
+        const states = s.grid.n - 1;
+        document.getElementById('stats').innerHTML = [
+          stat('iteration k', s.k + ' / ' + maxIter(), ''),
+          stat('max |V<sub>k</sub> − V<sub>k−1</sub>|', s.delta === null ? '—' : fmt(s.delta, 4), s.converged ? 'green' : 'orange'),
+          stat('value > 0 인 state', s.V.filter((v) => v > 1e-12).length + ' / ' + states, 'blue'),
+          stat('V<sub>k</sub>(' + name(0, s.n) + ')', fmt(s.V[0], 4), 'blue'),
+          stat('상태', s.converged ? '수렴 (V*)' : s.k === 0 ? '초기값' : '전파 중', s.converged ? 'green' : ''),
+        ].join('');
+
+        document.getElementById('back').disabled = s.k <= 0;
+        document.getElementById('fwd').disabled = s.k >= maxIter();
+        document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+
+      document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; update(); }));
+      document.getElementById('back').addEventListener('click', () => { player.pause(); iCtl.set(iCtl.get() - 1, true); update(); });
+      document.getElementById('fwd').addEventListener('click', () => { player.pause(); iCtl.set(iCtl.get() + 1, true); update(); });
+      sizeSel.addEventListener('change', () => { player.pause(); setIterMax(); iCtl.set(0, true); selected = 0; update(); });
+      document.getElementById('reset').addEventListener('click', () => {
+        player.pause(); sizeSel.value = '3'; setIterMax(); gCtl.reset(true); iCtl.set(0, true); mode = 'both'; selected = 0; update();
+      });
+
+      setIterMax();
+      update();
+    })();
+  </script>
+</body>
+</html>

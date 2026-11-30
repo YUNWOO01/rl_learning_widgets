@@ -174,6 +174,129 @@
     return v;
   }
 
+  /* ------------------------------------------------------------------
+   * max / argmax (일반)
+   * ------------------------------------------------------------------ */
+
+  /** @returns {{max:number, argmax:number[]}} argmax는 동률인 모든 index */
+  function maxArgmax(values) {
+    const max = Math.max(...values);
+    const argmax = [];
+    values.forEach((v, i) => { if (nearlyEqual(v, max)) argmax.push(i); });
+    return { max, argmax };
+  }
+
+  /** f(x) = −(x − a)² + b,  max = b,  argmax = a */
+  function quadratic(a, b, x) {
+    return -((x - a) ** 2) + b;
+  }
+
+  /* ------------------------------------------------------------------
+   * GridWorld value iteration (deterministic)
+   *   Q_k(s,a)   = r(s,a) + γ V_k(s')
+   *   V_{k+1}(s) = max_a Q_k(s,a)         (synchronous)
+   *   π_k(s)     = argmax_a Q_k(s,a)
+   *   - goal은 terminal: V(goal) = 0 고정, action 없음
+   *   - goal에 진입하는 transition만 reward +1
+   *   - 경계 밖 이동은 제자리 (reward 0)
+   * ------------------------------------------------------------------ */
+
+  const GRID_ACTIONS = [
+    { name: 'Up', dr: -1, dc: 0, arrow: '↑' },
+    { name: 'Down', dr: 1, dc: 0, arrow: '↓' },
+    { name: 'Left', dr: 0, dc: -1, arrow: '←' },
+    { name: 'Right', dr: 0, dc: 1, arrow: '→' },
+  ];
+
+  function makeGrid(rows, cols, goal, goalReward = 1) {
+    const n = rows * cols;
+    const goalIdx = goal ? goal[0] * cols + goal[1] : n - 1; // 기본: 오른쪽 아래
+    const next = [], reward = [];
+    for (let s = 0; s < n; s++) {
+      const r = Math.floor(s / cols), c = s % cols;
+      next.push(GRID_ACTIONS.map((a) => {
+        const nr = r + a.dr, nc = c + a.dc;
+        return nr < 0 || nr >= rows || nc < 0 || nc >= cols ? s : nr * cols + nc;
+      }));
+      reward.push(next[s].map((sp) => (s !== goalIdx && sp === goalIdx ? goalReward : 0)));
+    }
+    return { rows, cols, n, goal: goalIdx, next, reward, actions: GRID_ACTIONS };
+  }
+
+  /** V가 주어졌을 때 모든 state의 Q(s,·). terminal은 null */
+  function gridQ(grid, V, gamma) {
+    return V.map((_, s) => (s === grid.goal ? null : grid.next[s].map((sp, a) => grid.reward[s][a] + gamma * V[sp])));
+  }
+
+  /** @returns {{V:number[][], Q:(number[]|null)[][], policy:(number[]|null)[][], delta:number[]}}
+   *  V[k]: k번째 iteration의 value, Q[k]/policy[k]: V[k]로 계산한 Q_k와 greedy action들,
+   *  delta[k] = max_s |V[k] − V[k−1]| (delta[0] = null) */
+  function gridValueIteration(grid, gamma, K) {
+    const V = [new Array(grid.n).fill(0)], Q = [], policy = [], delta = [null];
+    for (let k = 0; k <= K; k++) {
+      const q = gridQ(grid, V[k], gamma);
+      Q.push(q);
+      policy.push(q.map((row) => (row === null ? null : maxArgmax(row).argmax)));
+      if (k === K) break;
+      const nextV = q.map((row) => (row === null ? 0 : Math.max(...row)));
+      delta.push(Math.max(...nextV.map((v, s) => Math.abs(v - V[k][s]))));
+      V.push(nextV);
+    }
+    return { V, Q, policy, delta };
+  }
+
+  /* ------------------------------------------------------------------
+   * Curse of dimensionality: |S| = m^d 를 log10으로 다룬다 (overflow 방지)
+   * ------------------------------------------------------------------ */
+
+  function stateSpaceLog10(m, d) {
+    return d * Math.log10(m);
+  }
+
+  /** log10 값 → { mantissa, exponent } (mantissa ∈ [1,10)) */
+  function sciFromLog10(l) {
+    let exponent = Math.floor(l + 1e-12);
+    let mantissa = 10 ** (l - exponent);
+    if (mantissa >= 9.995) { mantissa = Math.max(1, mantissa / 10); exponent += 1; } // 표시 반올림으로 "10.00 × 10^k"가 되는 것 방지
+    return { mantissa, exponent };
+  }
+
+  /** 정확한 정수(BigInt) — 자릿수가 maxDigits 이하일 때만, 아니면 null */
+  function exactPow(m, d, maxDigits = 40) {
+    if (stateSpaceLog10(m, d) >= maxDigits) return null;
+    return BigInt(m) ** BigInt(d);
+  }
+
+  /* ------------------------------------------------------------------
+   * Function approximation: 최소제곱 선형 회귀 V(s) = w s + b
+   * ------------------------------------------------------------------ */
+
+  function linearRegression(xs, ys) {
+    const n = xs.length;
+    const mx = xs.reduce((a, b) => a + b, 0) / n;
+    const my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0;
+    for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
+    const w = sxx > EPS ? sxy / sxx : 0;
+    const b = my - w * mx;
+    const pred = xs.map((x) => w * x + b);
+    const mse = pred.reduce((s, p, i) => s + (p - ys[i]) ** 2, 0) / n;
+    return { w, b, pred, mse };
+  }
+
+  /* ------------------------------------------------------------------
+   * Bellman target regression: L(θ) = ½(θ − y)²
+   * ------------------------------------------------------------------ */
+
+  function regressionLoss(theta, y) { return 0.5 * (theta - y) ** 2; }
+
+  /** θ_0 … θ_steps (gradient descent, target y 고정) */
+  function gradientDescentPath(theta0, y, alpha, steps) {
+    const path = [theta0];
+    for (let t = 0; t < steps; t++) path.push(path[t] - alpha * (path[t] - y));
+    return path;
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -191,5 +314,9 @@
     expectation, qFromExpectation, setProbability,
     discountIterate, discountFixedPoint, discountClosedForm, iterationsToTolerance, classifyDiscount,
     chainRewards, chainHistory, chainTrueValue,
+    maxArgmax, quadratic,
+    GRID_ACTIONS, makeGrid, gridQ, gridValueIteration,
+    stateSpaceLog10, sciFromLog10, exactPow,
+    linearRegression, regressionLoss, gradientDescentPath,
   };
 });
