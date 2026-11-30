@@ -81,9 +81,9 @@
       <h2>해설 및 주의</h2>
       <ul>
         <li><b>Tabular.</b> state마다 칸 하나에 값을 저장합니다. 표에 있는 state(여기서는 거리 0, 1, 2, 3, 4 m)만 값을 알고, 1.5 m처럼 표에 없는 state는 <b>미학습</b>입니다. 비슷한 state끼리 정보를 공유하지 않습니다.</li>
-        <li><b>Function approximation.</b> <var>V̂</var>(<var>s</var>) = <var>w s</var> + <var>b</var>처럼 몇 개의 파라미터로 모든 state의 값을 표현합니다. 파라미터 수는 state 수와 무관하므로 큰 state space에서도 쓸 수 있습니다(Widget 08 참고).</li>
-        <li><b>Generalization.</b> 학습 데이터 범위 안의 새 state는 <b>interpolation</b>, 범위 밖은 <b>extrapolation</b>입니다. extrapolation은 데이터가 없는 곳을 함수 모양만으로 추측하므로 더 위험합니다. 예: 기본 데이터에서 <var>s</var> = 8이면 <var>V̂</var> = −6이 되는데, 이 값이 맞다는 근거는 데이터에 없습니다.</li>
-        <li><b>Linear regression.</b> 학습 데이터 값을 바꾸면 최소제곱법으로 <var>w</var>, <var>b</var>를 다시 계산합니다. Loss는 평균제곱오차 MSE = (1/<var>N</var>)Σ(<var>V̂</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)²입니다. 데이터가 직선 위에 있지 않으면 근사 함수는 학습 데이터도 정확히 맞히지 못합니다(MSE &gt; 0).</li>
+        <li><b>Function approximation.</b> <var class="acc-hat">V</var>(<var>s</var>) = <var>w s</var> + <var>b</var>처럼 몇 개의 파라미터로 모든 state의 값을 표현합니다. 파라미터 수는 state 수와 무관하므로 큰 state space에서도 쓸 수 있습니다(Widget 08 참고).</li>
+        <li><b>Generalization.</b> 학습 데이터 범위 안의 새 state는 <b>interpolation</b>, 범위 밖은 <b>extrapolation</b>입니다. extrapolation은 데이터가 없는 곳을 함수 모양만으로 추측하므로 더 위험합니다. 예: 기본 데이터에서 <var>s</var> = 8이면 <var class="acc-hat">V</var> = −6이 되는데, 이 값이 맞다는 근거는 데이터에 없습니다.</li>
+        <li><b>Linear regression.</b> 학습 데이터 값을 바꾸면 최소제곱법으로 <var>w</var>, <var>b</var>를 다시 계산합니다. Loss는 평균제곱오차 MSE = (1/<var>N</var>)Σ(<var class="acc-hat">V</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)²입니다. 데이터가 직선 위에 있지 않으면 근사 함수는 학습 데이터도 정확히 맞히지 못합니다(MSE &gt; 0).</li>
         <li><b>Neural network가 아닙니다.</b> 원리를 보이기 위해 1차 함수(파라미터 2개)를 썼습니다. 실제 deep RL은 neural network를 gradient descent로 학습하며, 더 복잡한 모양을 표현할 수 있는 대신 generalization 방식도 더 복잡합니다.</li>
         <li>학습 데이터 값(거리에 따라 2씩 줄어드는 value)은 설명용 예시입니다.</li>
       </ul>
@@ -129,12 +129,12 @@
         const { w, b, mse } = st.fit;
         const sign = b < 0 ? ' − ' : ' + ';
         document.getElementById('eq-fit').innerHTML =
-          '<var>V̂</var>(<var>s</var>) = <var>w s</var> + <var>b</var> = <span class="t-blue">' + fmt(w, 3) + '</span><var>s</var>' + sign + '<span class="t-blue">' + fmt(Math.abs(b), 3) + '</span>' +
+          '<var class="acc-hat">V</var>(<var>s</var>) = <var>w s</var> + <var>b</var> = <span class="t-blue">' + fmt(w, 3) + '</span><var>s</var>' + sign + '<span class="t-blue">' + fmt(Math.abs(b), 3) + '</span>' +
           ' <span class="faint">(학습 데이터 ' + XS.length + '개로 least squares fit)</span>';
         document.getElementById('eq-pred').innerHTML =
-          '<var>V̂</var>(<span class="t-orange">' + fmt(st.s, 1) + '</span>) = ' + fmt(w, 3) + ' × ' + fmt(st.s, 1) + sign + fmt(Math.abs(b), 3) + ' = <b class="t-orange">' + fmt(st.pred, 3) + '</b>';
+          '<var class="acc-hat">V</var>(<span class="t-orange">' + fmt(st.s, 1) + '</span>) = ' + fmt(w, 3) + ' × ' + fmt(st.s, 1) + sign + fmt(Math.abs(b), 3) + ' = <b class="t-orange">' + fmt(st.pred, 3) + '</b>';
         document.getElementById('eq-loss').innerHTML =
-          'Regression loss: MSE = (1/' + XS.length + ') Σ<sub><var>i</var></sub> (<var>V̂</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)² = <b class="' + (mse > 1e-9 ? 't-red' : 't-green') + '">' + fmt(mse, 4) + '</b>' +
+          'Regression loss: MSE = (1/' + XS.length + ') Σ<sub><var>i</var></sub> (<var class="acc-hat">V</var>(<var>s<sub>i</sub></var>) − <var>V<sub>i</sub></var>)² = <b class="' + (mse > 1e-9 ? 't-red' : 't-green') + '">' + fmt(mse, 4) + '</b>' +
           (mse <= 1e-9 ? ' <span class="faint">(모든 점이 한 직선 위)</span>' : '');
 
         const regionBadge = st.region === 'training' ? '<span class="badge badge--blue">학습 데이터 state</span>'

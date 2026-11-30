@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Long-horizon Exploration Probability · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="특정 action sequence를 무작위 탐색으로 발견할 확률이 길이에 따라 지수적으로 줄어드는 것과, 방문 횟수 기반 state-space 탐색과의 차이를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .seq { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .chip { min-width: 30px; height: 30px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 13px; }
+    .chip.is-ok { border-color: var(--c-green); background: var(--c-green-bg); color: var(--c-green); font-weight: 700; }
+    .chip.is-bad { border-color: var(--c-red); background: var(--c-red-bg); color: var(--c-red); font-weight: 700; }
+    .chip.is-skip { color: var(--fg-faint); border-style: dashed; }
+    .seed input, #M { width: 8em; }
+    .charts { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 680px) { .charts { grid-template-columns: minmax(0,1fr); } }
+    .gw2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 560px) { .gw2 { grid-template-columns: minmax(0,1fr); } }
+    .gw2 svg { max-width: 320px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 20</div>
+      <h1>Long-horizon Exploration Probability</h1>
+      <p class="lead standalone-only">action을 무작위로 고르는 탐색으로 특정 action sequence를 발견할 확률은 sequence가 길어질수록 지수적으로 줄어듭니다. 실제 random trial과 작은 GridWorld 비교로 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Long-horizon Exploration Probability widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">특정 action sequence를 균등 랜덤으로 맞출 확률</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-p"></div>
+          <div class="eq eq--wrap" id="eq-e"></div>
+          <div class="eq eq--wrap" id="eq-m"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="N"><span class="name">action 개수 <var>N</var></span><span class="hint">2 – 10</span></label>
+              <div class="control__row"><input type="range" id="N" min="2" max="10" step="1" value="4"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="H"><span class="name">sequence length <var>H</var></span><span class="hint">1 – 20</span></label>
+              <div class="control__row"><input type="range" id="H" min="1" max="20" step="1" value="5"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control"><label class="control__label" for="M"><span class="name">시도 횟수 <var>M</var></span></label><input type="number" id="M" value="1000" min="1" max="1000000000" step="1"></div>
+              <div class="control seed"><label class="control__label" for="seed"><span class="name">random seed</span></label><input type="number" id="seed" value="1" min="0" step="1"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="t1">Random trial × 1</button>
+              <button type="button" class="btn" id="t100">× 100</button>
+              <button type="button" class="btn" id="t1000">× 1000</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">목표 sequence</div>
+          <div class="seq" id="target"></div>
+          <div class="panel__title" style="margin-top:12px">마지막 random trial</div>
+          <div class="seq" id="lastTrial"></div>
+          <div class="notes" id="trial-note" style="margin-top:6px"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="btn-row" style="justify-content: space-between; margin-bottom: 8px">
+          <div class="panel__title" style="margin:0">Sequence length <var>H</var>에 따른 변화 (<var>N</var> = <span id="chart-n"></span>)</div>
+          <div class="seg" role="group" aria-label="y축 스케일"><button type="button" data-scale="linear">Linear</button><button type="button" data-scale="log" aria-pressed="true">Log</button></div>
+        </div>
+        <div class="charts">
+          <div><div class="notes">Graph A — 성공 확률 (1/N)<sup>H</sup></div><svg class="viz" id="chartA" role="img" aria-label="H에 따른 성공 확률"></svg></div>
+          <div><div class="notes">Graph B — 평균 필요 시도 횟수 N<sup>H</sup></div><svg class="viz" id="chartB" role="img" aria-label="H에 따른 평균 시도 횟수"></svg></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">비교 — action-space 랜덤 탐색 vs 방문 횟수 기반 state-space 탐색 (8×8 GridWorld, 같은 step budget)</div>
+        <div class="row2" style="margin-bottom:8px">
+          <div class="control accent-blue">
+              <label class="control__label" for="budget"><span class="name">step budget</span><span class="hint">20 – 400</span></label>
+              <div class="control__row"><input type="range" id="budget" min="20" max="400" step="10" value="120"><input type="number" data-for="budget" step="10" aria-label="budget 값"></div>
+            </div>
+          <div class="btn-row"><button type="button" class="btn btn--primary" id="run-grid">같은 seed로 다시 실행</button></div>
+        </div>
+        <div class="gw2">
+          <div><div class="notes"><b>Uniform random action</b></div><svg class="viz" id="g-rand" role="img" aria-label="랜덤 action 탐색 방문 heatmap과 경로"></svg><div class="stats" id="s-rand"></div></div>
+          <div><div class="notes"><b>Count-based (방문 적은 이웃 우선)</b></div><svg class="viz" id="g-count" role="img" aria-label="방문 횟수 기반 탐색 방문 heatmap과 경로"></svg><div class="stats" id="s-count"></div></div>
+        </div>
+        <p class="notes" style="margin:8px 0 0">Count-based는 <b>알려진 deterministic transition</b>으로 각 action의 다음 state를 미리 계산하고, 지금까지 방문 횟수가 가장 적은 곳으로 이동하는 설명용 heuristic입니다(동률은 무작위). exploration bonus를 학습하는 실제 알고리즘이 아닙니다.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>지수적 감소.</b> 매 step 독립적으로 <var>N</var>개 action 중 하나를 균등하게 고르면, 길이 <var>H</var>인 특정 sequence를 한 번에 맞출 확률은 (1/<var>N</var>)<sup><var>H</var></sup>입니다. <var>N</var> = 4, <var>H</var> = 5에서 1/1024 ≈ 0.0977%이고, <var>H</var>가 하나 늘 때마다 <var>N</var>배씩 어려워집니다.</li>
+        <li><b>평균 시도 횟수</b> <var>N</var><sup><var>H</var></sup>는 독립 시도를 가정한 기댓값(기하분포)입니다. 반드시 그만큼 시도해야 한다는 뜻은 아니며, <var>M</var>번 시도해서 한 번 이상 성공할 확률은 1 − (1 − <var>P</var>)<sup><var>M</var></sup>입니다(아주 작은 <var>P</var>에서도 정확하도록 log1p·expm1로 계산).</li>
+        <li><b>이 확률의 범위.</b> “특정 action sequence 하나”를 맞출 확률이며, 일반적인 MDP에서 어떤 state에 도달할 확률과 같지 않습니다(여러 경로가 같은 state로 갈 수 있음).</li>
+        <li><b>Action-space vs state-space.</b> action을 무작위로 고르는 탐색은 같은 곳을 맴돌기 쉽습니다. 아래 GridWorld 비교에서 방문 횟수 기반 탐색은 같은 budget으로 더 많은 state를 방문합니다. 이것이 state 방문 빈도를 고려하는 탐색(예: count-based exploration bonus)의 동기입니다.</li>
+        <li><b>실제 sampling.</b> Random trial과 GridWorld 경로는 seed가 있는 난수 생성기로 실제 실행한 결과입니다. 실패하는 순간 그 시도를 종료합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ARROWS = ['↑', '↓', '←', '→'];
+      const ctl = { N: RLW.control('N', newTarget), H: RLW.control('H', newTarget), budget: RLW.control('budget', runGrid) };
+      const Min = document.getElementById('M'), seedIn = document.getElementById('seed');
+      Min.addEventListener('input', update); seedIn.addEventListener('change', () => { newTarget(); runGrid(); });
+      let scale = 'log', target = [], trials = 0, succ = 0, last = null, trng = null, grid = null;
+      const lab = (a, N) => (N === 4 ? ARROWS[a] : 'a' + (a + 1));
+      function newTarget() {
+        const N = Math.round(ctl.N.get()), H = Math.round(ctl.H.get()), seed = parseInt(seedIn.value, 10) || 0;
+        const r = M.makeRng(seed * 7919 + 17);
+        target = Array.from({ length: H }, () => Math.floor(r() * N));
+        trials = 0; succ = 0; last = null; trng = M.makeRng(seed);
+        update();
+      }
+      function trial(k) {
+        const N = Math.round(ctl.N.get());
+        for (let i = 0; i < k; i++) { last = M.randomSequenceTrial(target, N, trng); trials++; if (last.success) succ++; }
+        update();
+      }
+      // --- GridWorld 비교 ---
+      const G = 8;
+      function explore(kind, budget, seed) {
+        const rng = M.makeRng(seed + (kind === 'count' ? 101 : 0));
+        const visits = new Array(G * G).fill(0), path = [0];
+        let s = 0; visits[0] = 1;
+        const nextOf = (st, a) => { const r = Math.floor(st / G), c = st % G, d = [[-1, 0], [1, 0], [0, -1], [0, 1]][a]; const nr = r + d[0], nc = c + d[1]; return nr < 0 || nr >= G || nc < 0 || nc >= G ? st : nr * G + nc; };
+        for (let t = 0; t < budget; t++) {
+          let a;
+          if (kind === 'rand') a = Math.floor(rng() * 4);
+          else {
+            const cands = [0, 1, 2, 3].map((x) => ({ a: x, v: visits[nextOf(s, x)], wall: nextOf(s, x) === s }));
+            const ok = cands.filter((c) => !c.wall); const minV = Math.min(...ok.map((c) => c.v));
+            const best = ok.filter((c) => c.v === minV); a = best[Math.floor(rng() * best.length)].a;
+          }
+          s = nextOf(s, a); visits[s] += 1; path.push(s);
+        }
+        const unique = visits.filter((v) => v > 0).length;
+        return { visits, path, unique, coverage: unique / (G * G), moves: budget };
+      }
+      function runGrid() {
+        const b = Math.round(ctl.budget.get()), seed = parseInt(seedIn.value, 10) || 0;
+        grid = { rand: explore('rand', b, seed), count: explore('count', b, seed) };
+        update();
+      }
+      function bigSci(log10v, digits) {
+        if (log10v < 15) { const v = Math.round(10 ** log10v); return v.toLocaleString('en-US'); }
+        const e = Math.floor(log10v + 1e-12); return fmt(10 ** (log10v - e), digits || 2) + ' × 10<sup>' + e + '</sup>';
+      }
+      function probText(l) { // l = log10 P
+        if (l > -4) return fmt(10 ** l, 6);
+        const e = Math.floor(l + 1e-12); return fmt(10 ** (l - e), 3) + ' × 10<sup>' + String(e).replace('-', '−') + '</sup>';
+      }
+      function compute() {
+        const N = Math.round(ctl.N.get()), H = Math.round(ctl.H.get());
+        const Mv = Math.max(1, Math.floor(Number(Min.value) || 1));
+        const lp = M.sequenceProbLog10(N, H), p = 10 ** lp;
+        return { N, H, M: Mv, lp, p, le: -lp, atLeast: M.atLeastOneSuccess(p, Mv) };
+      }
+      function render(s) {
+        document.getElementById('eq-p').innerHTML = 'P(success) = (1/<var>N</var>)<sup><var>H</var></sup> = (1/' + s.N + ')<sup>' + s.H + '</sup> = <b class="t-orange">' + probText(s.lp) + '</b>' +
+          (s.lp > -12 ? ' = 1/' + bigSci(s.le) : '') + ' ≈ <b>' + (s.lp > -6 ? fmt(s.p * 100, 8).replace(/0+$/, '').replace(/\.$/, '') + '%' : probText(s.lp + 2) + '%') + '</b>';
+        document.getElementById('eq-e').innerHTML = 'E[trials] = 1/P = <var>N</var><sup><var>H</var></sup> = <b>' + bigSci(s.le) + '</b>';
+        document.getElementById('eq-m').innerHTML = 'P(<var>M</var>번 중 한 번 이상 성공) = 1 − (1 − P)<sup><var>M</var></sup>, <var>M</var> = ' + s.M.toLocaleString('en-US') + ' → <b class="t-blue">' + (s.atLeast < 1e-4 ? probText(Math.log10(s.atLeast)) : fmt(s.atLeast * 100, 4) + '%') + '</b>';
+        document.getElementById('stats').innerHTML = [
+          stat('성공 확률', probText(s.lp), 'orange'), stat('평균 필요 시도', bigSci(s.le), ''), stat('M회 후 ≥1 성공', s.atLeast < 1e-4 ? probText(Math.log10(s.atLeast)) : fmt(s.atLeast * 100, 2) + '%', 'blue'),
+          stat('실행한 random trial', trials.toLocaleString('en-US'), ''), stat('실제 성공 횟수', String(succ), succ ? 'green' : ''), stat('실제 성공률', trials ? fmt(succ / trials * 100, 4) + '%' : '—', ''),
+        ].join('');
+        document.getElementById('target').innerHTML = target.map((a, i) => '<span class="chip" title="step ' + (i + 1) + '">' + lab(a, s.N) + '</span>').join('');
+        document.getElementById('lastTrial').innerHTML = !last ? '<span class="muted">아직 실행하지 않았습니다.</span>' : target.map((a, i) =>
+          i < last.matched ? '<span class="chip is-ok">' + lab(a, s.N) + '</span>' : i === last.matched && !last.success ? '<span class="chip is-bad">' + lab(last.wrong, s.N) + '</span>' : '<span class="chip is-skip">·</span>').join('');
+        document.getElementById('trial-note').innerHTML = !last ? 'N = 4이면 action을 ↑↓←→로, 그 밖에는 a1…aN으로 표시합니다.' : last.success ? '<b class="t-green">성공!</b> ' + s.H + '개 action을 모두 맞췄습니다.' : (last.matched + 1) + '번째 action에서 틀려 시도를 종료했습니다(초록: 맞춘 action, 빨강: 틀린 action).';
+
+        document.getElementById('chart-n').textContent = String(s.N);
+        const Hs = Array.from({ length: 20 }, (_, i) => i + 1);
+        const elA = document.getElementById('chartA'), elB = document.getElementById('chartB');
+        const cw = Math.max(280, Math.min(430, elA.clientWidth || 400));
+        if (scale === 'log') {
+          const minL = Math.floor(M.sequenceProbLog10(s.N, 20));
+          const step = minL < -40 ? 10 : 5, tA = []; for (let t = 0; t >= minL; t -= step) tA.push(t);
+          RLW.xyChart(elA, { width: cw, height: 230, xDomain: [1, 20], yDomain: [minL, 0], xTicks: [1, 5, 10, 15, 20], yTicks: tA, xLabel: 'H', yLabel: 'P (log)', yFormat: (t) => '1e' + String(t).replace('-', '−'),
+            lines: [{ points: Hs.map((h) => [h, M.sequenceProbLog10(s.N, h)]), className: 'stroke-orange', dots: true, dotClass: 'fill-orange' }], points: [{ x: s.H, y: s.lp, className: 'fill-blue', r: 6, label: 'H = ' + s.H }] });
+          const tB = tA.map((t) => -t);
+          RLW.xyChart(elB, { width: cw, height: 230, xDomain: [1, 20], yDomain: [0, -minL], xTicks: [1, 5, 10, 15, 20], yTicks: tB, xLabel: 'H', yLabel: 'E[trials] (log)', yFormat: (t) => '1e' + String(t).replace('-', '−'),
+            lines: [{ points: Hs.map((h) => [h, -M.sequenceProbLog10(s.N, h)]), className: 'stroke-red', dots: true, dotClass: 'fill-red' }], points: [{ x: s.H, y: s.le, className: 'fill-blue', r: 6, label: 'H = ' + s.H }] });
+        } else {
+          RLW.xyChart(elA, { width: cw, height: 230, xDomain: [1, 20], yDomain: [0, 1 / s.N], xTicks: [1, 5, 10, 15, 20], xLabel: 'H', yLabel: 'P', yFormat: (t) => fmt(t, 2),
+            lines: [{ points: Hs.map((h) => [h, s.N ** -h]), className: 'stroke-orange', dots: true, dotClass: 'fill-orange' }], points: [{ x: s.H, y: s.p, className: 'fill-blue', r: 6 }] });
+          const top = s.N ** 20;
+          RLW.xyChart(elB, { width: cw, height: 230, xDomain: [1, 20], yDomain: [0, top], xTicks: [1, 5, 10, 15, 20], xLabel: 'H', yLabel: 'E[trials]', yFormat: (t) => (t === 0 ? '0' : t.toExponential(0).replace('+', '')),
+            lines: [{ points: Hs.map((h) => [h, s.N ** h]), className: 'stroke-red', dots: true, dotClass: 'fill-red' }], points: [{ x: s.H, y: s.N ** s.H, className: 'fill-blue', r: 6 }] });
+        }
+        document.querySelectorAll('[data-scale]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scale === scale)));
+
+        if (grid) [['rand', 'g-rand', 's-rand'], ['count', 'g-count', 's-count']].forEach(([k, gid, sid]) => {
+          const r = grid[k], el = document.getElementById(gid); clear(el);
+          const C = 30, W = G * C; el.setAttribute('viewBox', '0 0 ' + W + ' ' + W);
+          const vmax = Math.max(...r.visits);
+          r.visits.forEach((v, i) => {
+            const x = (i % G) * C, y = Math.floor(i / G) * C;
+            svg('rect', { x: x + 1, y: y + 1, width: C - 2, height: C - 2, class: v ? 'fill-blue' : 'fill-gray-bg', opacity: v ? (0.12 + 0.6 * v / vmax).toFixed(3) : 1 }, el);
+            if (v) svg('text', { x: x + C / 2, y: y + C / 2 + 4, 'text-anchor': 'middle', 'font-size': 9, class: 'mono', text: v }, el);
+          });
+          svg('polyline', { points: r.path.map((p) => ((p % G) * C + C / 2) + ',' + (Math.floor(p / G) * C + C / 2)).join(' '), fill: 'none', class: 'stroke-orange', 'stroke-width': 1.2, opacity: 0.7 }, el);
+          svg('circle', { cx: C / 2, cy: C / 2, r: 5, class: 'fill-green' }, el);
+          const end = r.path[r.path.length - 1];
+          svg('circle', { cx: (end % G) * C + C / 2, cy: Math.floor(end / G) * C + C / 2, r: 5, class: 'fill-red' }, el);
+          document.getElementById(sid).innerHTML = stat('이동 횟수', String(r.moves), '') + stat('방문한 고유 state', r.unique + ' / ' + G * G, 'blue') + stat('coverage', fmt(r.coverage * 100, 1) + '%', k === 'count' ? 'green' : '');
+        });
+      }
+      function update() { render(compute()); }
+      document.getElementById('t1').addEventListener('click', () => trial(1));
+      document.getElementById('t100').addEventListener('click', () => trial(100));
+      document.getElementById('t1000').addEventListener('click', () => trial(1000));
+      document.getElementById('run-grid').addEventListener('click', runGrid);
+      document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { scale = b.dataset.scale; update(); }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); Min.value = '1000'; seedIn.value = '1'; scale = 'log'; newTarget(); runGrid(); });
+      newTarget(); runGrid();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -58,7 +58,10 @@ const bodyHasBadValues = (page) => page.evaluate(() => /\bNaN\b|undefined|Infini
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
 const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', 'bootstrapping',
-  'max-argmax-function', 'max-argmax-actions', 'value-iteration', 'curse-of-dimensionality', 'function-approximation', 'bellman-target-regression'].map((s) => `lectures/lecture-07/${s}.html`);
+  'max-argmax-function', 'max-argmax-actions', 'value-iteration', 'curse-of-dimensionality', 'function-approximation', 'bellman-target-regression',
+  'shared-parameters', 'approximate-bellman-convergence', 'q-network-architecture',
+  'target-update-vs-gradient-steps', 'off-policy-bellman-target', 'bellman-error-policy-performance', 'watkins-q-learning-update',
+  'exploration-greedy-trap', 'exploration-strategies', 'long-horizon-exploration', 'experience-replay'].map((s) => `lectures/lecture-07/${s}.html`);
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -373,6 +376,320 @@ for (const w of WIDGETS) {
   await ctx.close();
 }
 
+/* ---------- Widget 03 확장: Step / 비교 모드 / contraction ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[2]);
+  const stats = () => text(page, '#stats');
+  check('W03+ 기본 화면 유지: 비교 모드 꺼짐, 50 / 50', !(await page.isChecked('#compare')) && (await stats()).includes('50 / 50') && (await page.locator('#eq-contract').isHidden()));
+  check('W03+ k=K에서 Step ▶ 비활성', await page.isDisabled('#fwd'));
+  for (let i = 0; i < 47; i++) await page.click('#back');
+  check('W03+ ◀ Step 47회 → k=3, V3 = 2.71', (await stats()).includes('3 / 50') && (await text(page, '#eq-step')).includes('2.7100'));
+  await page.click('#back'); await page.click('#back');
+  check('W03+ k=1 → V1 = 1.0000', (await text(page, '#eq-step')).includes('= 1.0000'));
+  await page.click('#fwd');
+  check('W03+ Step ▶ → k=2, V2 = 1.9', (await text(page, '#eq-step')).includes('1.9000'));
+  check('W03+ contraction ratio = 0.9000', (await stats()).includes('0.9000'));
+  const dashed = await page.evaluate(() => document.querySelectorAll('#chart polyline[stroke-dasharray]').length);
+  check('W03+ 예상 경로(점선) 표시', dashed >= 1);
+  await page.check('#compare');
+  check('W03+ 비교 모드 → V′0 = 20 trajectory, V′1 = 19', (await page.locator('#eq-contract').isVisible()) && (await stats()).includes('V′'));
+  for (let i = 0; i < 49; i++) await page.click('#back'); // 비교 모드 전환 시 k = K(50)로 돌아가므로 49번 → k = 1
+  check('W03+ 비교 모드 k=1 → V′1 = 19.0000, 거리 = 0.9 × 20 = 18.0000', (await stats()).includes('19.0000') && (await text(page, '#eq-contract')).includes('18.0000'), await text(page, '#eq-contract'));
+  await page.click('#reset');
+  check('W03+ Reset → 비교 모드 해제, 50 / 50', !(await page.isChecked('#compare')) && (await stats()).includes('50 / 50'));
+  check('W03+ 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 11: shared-parameters ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[10]);
+  const tbl = (which) => page.evaluate((w) => Array.from(document.querySelectorAll('[data-table="' + w + '"] tbody tr')).map((r) => r.children[3].textContent), which);
+  check('W11 초기 FA (2,4,6), tabular (2,4,6)', JSON.stringify(await tbl('fa')) === '["2.00","4.00","6.00"]' && JSON.stringify(await tbl('tab')) === '["2.00","4.00","6.00"]');
+  await page.click('#fit');
+  check('W11 s1 target 3 fit → FA (3,6,9)', JSON.stringify(await tbl('fa')) === '["3.00","6.00","9.00"]', JSON.stringify(await tbl('fa')));
+  check('W11 s1 target 3 fit → tabular (3,4,6)', JSON.stringify(await tbl('tab')) === '["3.00","4.00","6.00"]');
+  const roles = await page.evaluate(() => Array.from(document.querySelectorAll('[data-table="fa"] tbody tr')).map((r) => r.children[5].textContent));
+  check('W11 FA: s1 학습 대상, s2·s3 공유로 변경', JSON.stringify(roles) === '["학습 대상","공유로 변경","공유로 변경"]', JSON.stringify(roles));
+  const rolesT = await page.evaluate(() => Array.from(document.querySelectorAll('[data-table="tab"] tbody tr')).map((r) => r.children[5].textContent));
+  check('W11 Tabular: s2·s3 변화 없음', JSON.stringify(rolesT) === '["학습 대상","변화 없음","변화 없음"]');
+  check('W11 θ 슬라이더 = 3', (await page.inputValue('#theta')) === '3');
+  await page.selectOption('#target-state', '0'); await setRange(page, 'y', 12); await page.click('#fit');
+  check('W11 θ = 12 (s1 target 12) → FA (12,24,36), NaN 없음', JSON.stringify(await tbl('fa')) === '["12.00","24.00","36.00"]' && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  await page.selectOption('#method', 'gd');
+  check('W11 GD 모드 → α 표시', await page.locator('#alpha-wrap').isVisible());
+  await page.selectOption('#target-state', '2'); await page.click('#fit');
+  check('W11 GD s3 target 3, α=0.1 → θ = 1.1, FA (1.10, 2.20, 3.30)', JSON.stringify(await tbl('fa')) === '["1.10","2.20","3.30"]', JSON.stringify(await tbl('fa')));
+  check('W11 GD tabular s3: 6 − 0.1×(6−3) = 5.70', JSON.stringify(await tbl('tab')) === '["2.00","4.00","5.70"]');
+  await page.click('[data-view="tab"]');
+  check('W11 Tabular 모드 → FA 표 숨김', (await page.locator('[data-table="fa"]').count()) === 0 && (await page.locator('[data-table="tab"]').count()) === 1);
+  await setRange(page, 'theta', 0);
+  check('W11 θ=0 (최솟값) → NaN 없음', !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('W11 Reset', JSON.stringify(await tbl('fa')) === '["2.00","4.00","6.00"]' && (await page.inputValue('#method')) === 'exact');
+  check('W11 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 12: approximate-bellman-convergence ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[11]);
+  const stats = () => text(page, '#stats');
+  const status = () => text(page, '#status');
+  check('W12 초기 (constant 0.4) → Biased, Ṽ* 14, V* 10', (await status()).includes('Biased') && (await stats()).includes('14.0000') && (await stats()).includes('10.0000'));
+  await page.click('[data-preset="exact"]');
+  check('W12 preset 1 → Convergent', (await status()).includes('Convergent'));
+  const e1 = await page.evaluate(() => { const t = document.getElementById('stats').innerText; return t; });
+  check('W12 preset 1 → 절대 오차 0', /\|Ṽk − Vk\|\s*0\.0000/.test(e1), e1);
+  await page.click('[data-preset="osc"]');
+  check('W12 preset 3 → Oscillating, 진동 폭 0.4211', (await status()).includes('Oscillating') && (await text(page, '#eq-fp')).includes('0.4211'));
+  await page.click('[data-preset="lin"]');
+  check('W12 preset 4 → Divergent (linear), c = 1.00, Ṽ60 = 60', (await status()).includes('linear') && (await stats()).includes('60.0000'));
+  await page.click('[data-preset="exp"]');
+  await setRange(page, 'K', 200);
+  check('W12 preset 5, K=200 → exponential, 과학적 표기, NaN/Infinity 없음', (await status()).includes('exponential') && (await stats()).includes('× 10') && !(await bodyHasBadValues(page)), await stats());
+  await page.click('[data-scale="log"]');
+  check('W12 Log scale 전환', (await page.getAttribute('[data-scale="log"]', 'aria-pressed')) === 'true' && !(await bodyHasBadValues(page)));
+  await page.selectOption('#mode', 'proportional'); await setRange(page, 'gamma', 0.99); await setRange(page, 'eps', 1);
+  check('W12 극값 γ=0.99, ε=1, K=200 → 유한한 값', !(await bodyHasBadValues(page)));
+  await setRange(page, 'gamma', 0); await page.selectOption('#mode', 'constant'); await setRange(page, 'eps', 0);
+  check('W12 γ=0, ε=0 → V* = 1', (await stats()).includes('1.0000') && (await status()).includes('Convergent'));
+  await page.click('#play'); await page.waitForTimeout(200);
+  check('W12 Play 중 k < K', /\b\d+ \/ 200/.test(await stats()) && !(await stats()).includes('200 / 200'));
+  await page.click('#reset');
+  check('W12 Reset → constant 0.4, 60 / 60, Linear', (await page.inputValue('#mode')) === 'constant' && (await stats()).includes('60 / 60') && (await page.getAttribute('[data-scale="linear"]', 'aria-pressed')) === 'true');
+  check('W12 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 13: q-network-architecture ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[12]);
+  const res = () => text(page, '#results');
+  check('W13 초기 s1, |A|=4 → [3,7,5,2], max 7, argmax a2, 일치', (await res()).includes('[3.0, 7.0, 5.0, 2.0]') && (await res()).includes('= 7.0') && (await res()).includes('a2') && (await res()).includes('일치'));
+  check('W13 scalar 입력 4개, vector output node 4개', (await page.locator('#svg-scalar rect').count()) === 9 && (await page.locator('#svg-vector circle').count()) === 4);
+  await setRange(page, 'n', 8);
+  check('W13 |A|=8 → max 8, argmax a8, output node 8개', (await res()).includes('= 8.0') && (await res()).includes('a8') && (await page.locator('#svg-vector circle').count()) === 8);
+  await page.selectOption('#state', '2');
+  check('W13 s3, |A|=8 → max 9, argmax a4', (await res()).includes('= 9.0') && (await res()).includes('a4'));
+  await setRange(page, 'n', 2);
+  check('W13 |A|=2 (최솟값) → s3 [2,4], argmax a2', (await res()).includes('[2.0, 4.0]') && (await res()).includes('a2'));
+  await page.fill('#q-edit input[data-a="0"]', '4');
+  check('W13 Q 수정으로 동률 → 후보 {a1, a2}, 첫 번째 a1 선택', (await res()).includes('{a1, a2}') && (await res()).includes('첫 번째 index') && (await text(page, '#compare-tbl')).includes('a1, a2'));
+  await page.click('#forward');
+  await page.waitForTimeout(150);
+  check('W13 Forward pass 중 vector는 ?', (await page.evaluate(() => document.getElementById('svg-vector').textContent)).includes('?'));
+  await page.waitForTimeout(800);
+  check('W13 Forward pass 완료 안내', (await text(page, '#fp-note')).includes('완료'));
+  await page.click('[data-arch="scalar"]');
+  check('W13 Scalar 모드 → vector 패널 숨김', await page.locator('[data-panel="vector"]').isHidden());
+  await page.click('#reset');
+  check('W13 Reset → s1, |A|=4, Q 원래 값', (await res()).includes('[3.0, 7.0, 5.0, 2.0]') && (await page.inputValue('#state')) === '0');
+  check('W13 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 14: target-update-vs-gradient-steps ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[13]);
+  const st = () => text(page, '#stats');
+  check('W14 초기 Q=0, y=1, Q*=10', (await st()).includes('0.0000') && (await st()).includes('1.0000') && (await st()).includes('10.0000'));
+  await page.click('#gd1');
+  check('W14 GD×1 → Q=0.2, target 그대로 1', (await st()).includes('0.2000') && /고정된 target y\s*1\.0000/.test(await st()));
+  for (let i = 0; i < 5; i++) await page.click('#gd20');
+  check('W14 GD 반복 → Q≈1, target 1 고정, Regression만 수렴 경고', /현재 Q\s*1\.0000/.test(await st()) && (await text(page, '#status')).includes('Regression만 수렴'));
+  check('W14 target 계산 1회, gradient step 101회', /target 계산 횟수\s*1/.test(await st()) && /gradient step 횟수\s*101/.test(await st()));
+  await page.click('#recompute');
+  check('W14 Q=1에서 재계산 → y = 1.9', /고정된 target y\s*1\.9000/.test(await st()) && /target 계산 횟수\s*2/.test(await st()));
+  const verticals = await page.evaluate(() => document.querySelectorAll('#chart line[stroke-dasharray="6 4"]').length);
+  check('W14 재계산 시점 표시선', verticals >= 2);
+  for (let i = 0; i < 80; i++) await page.click('#cycle');
+  check('W14 재계산 반복 → Q*에 가까워짐', parseFloat((await st()).match(/현재 Q\s*([\d.]+)/)[1]) > 9.5, await st());
+  await setRange(page, 'gamma', 0.99); await setRange(page, 'alpha', 1);
+  check('W14 γ 변경 → 새 실험, NaN 없음', /gradient step 횟수\s*0/.test(await st()) && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('W14 Reset', /현재 Q\s*0\.0000/.test(await st()) && (await page.inputValue('#alpha')) === '0.2');
+  check('W14 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 15: off-policy-bellman-target ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[14]);
+  const y = () => text(page, '#eq-y');
+  check('W15 초기 y = 1 + 0.90 × 8.0 = 8.200', (await y()).includes('8.200'));
+  for (const b of ['past', 'random', 'current']) { await page.click(`[data-beta="${b}"]`); check(`W15 behavior=${b} → target 8.200 불변`, (await y()).includes('8.200') && (await text(page, '#transition')).includes('Forward')); }
+  const tbl = await text(page, '#policy-tbl');
+  check('W15 세 policy 표 모두 8.200', (tbl.match(/8\.200/g) || []).length === 3);
+  await setRange(page, 'qL', 10);
+  check('W15 Q(s′,Left)=10 → greedy Left, y = 10.000', (await y()).includes('10.000') && (await text(page, '#greedy-info')).includes('Left'));
+  await page.check('#done');
+  check('W15 terminal → y = r = 1.000', (await y()).includes('= 1.000'));
+  await page.uncheck('#done'); await setRange(page, 'qL', -10); await setRange(page, 'qF', -10); await setRange(page, 'qR', -10); await setRange(page, 'r', -5);
+  check('W15 음수 Q, r → y = −5 + 0.9×(−10) = −14.000', (await y()).includes('−14.000'));
+  await page.click('#reset');
+  check('W15 Reset', (await y()).includes('8.200') && !(await page.isChecked('#done')));
+  check('W15 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 16: bellman-error-policy-performance ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[15]);
+  const st = () => text(page, '#stats');
+  check('W16 Preset A (초기): MSE 0.36, B, return 9, gap 1', (await st()).includes('0.3600') && (await st()).includes('B (최적 아님)') && /return\s*9/.test(await st()) && /gap\s*1/.test(await st()));
+  await page.click('[data-preset="b"]');
+  check('W16 Preset B: MSE 44.5, A, return 10, gap 0', (await st()).includes('44.5000') && (await st()).includes('A (최적)') && /gap\s*0/.test(await st()));
+  await page.click('[data-preset="c"]');
+  check('W16 Preset C: MSE 0', (await st()).includes('0.0000') && (await st()).includes('A (최적)'));
+  await setRange(page, 'qa', 7); await setRange(page, 'qb', 7);
+  check('W16 동률 → A 선택 표시', (await text(page, '#eq-greedy')).includes('동률'));
+  await setRange(page, 'qa', 0); await setRange(page, 'qb', 20);
+  check('W16 극값 (0, 20) → NaN 없음, B 선택', !(await bodyHasBadValues(page)) && (await st()).includes('B'));
+  await page.click('#reset');
+  check('W16 Reset', (await st()).includes('0.3600'));
+  check('W16 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 17: watkins-q-learning-update ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[16]);
+  const st = () => text(page, '#stats');
+  check('W17 초기 y 8.2, δ 6.2, Q_new 3.86', (await st()).includes('8.2000') && (await st()).includes('6.2000') && (await st()).includes('3.8600'));
+  await page.click('[data-alpha="0"]');
+  check('W17 α=0 → Q_new = Q_old = 2', /Qnew\s*2\.0000/.test(await st()));
+  await page.click('[data-alpha="0.5"]');
+  check('W17 α=0.5 → 중간값 5.1', /Qnew\s*5\.1000/.test(await st()));
+  await page.click('[data-alpha="1"]');
+  check('W17 α=1 → target 8.2', /Qnew\s*8\.2000/.test(await st()));
+  await setRange(page, 'alpha', 0.3); await page.click('#apply');
+  check('W17 Apply → Q_old = 3.86, 1회', /Qold\s*3\.8600/.test(await st()) && /update 횟수\s*1/.test(await st()));
+  await page.click('#apply10');
+  check('W17 ×10 → 11회, target에 접근', /update 횟수\s*11/.test(await st()) && parseFloat((await st()).match(/Qold\s*([\d.]+)/)[1]) > 8.0);
+  await page.check('#done');
+  check('W17 terminal → y = r = 1', /target y\s*1\.0000/.test(await st()));
+  await page.uncheck('#done'); await setRange(page, 'q', -15); await setRange(page, 'r', -5); await setRange(page, 'maxq', -10);
+  check('W17 음수 → y = −14.0000, NaN 없음', (await st()).includes('−14.0000') && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('W17 Reset', (await st()).includes('3.8600') && /update 횟수\s*0/.test(await st()));
+  check('W17 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 18: exploration-greedy-trap ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[17]);
+  const ag = () => text(page, '#agents');
+  await page.click('[data-exp="greedy"]'); await page.click('#s100');
+  check('W18 ε=0, 100 step → Right 0회, 발견 아니오, Q(Right)=0.100', (await ag()).includes('100 / 0') && (await ag()).includes('아니오') && (await ag()).includes('0.100'), await ag());
+  await page.click('[data-exp="explore"]'); await page.click('#s100');
+  const a1 = await ag();
+  check('W18 ε=0.2, 100 step → Right 발견, greedy Right', a1.includes('예') && /greedy action\s*Right/.test(a1), a1);
+  await page.click('#reset'); await page.click('[data-exp="explore"]'); await page.click('#s100');
+  check('W18 같은 seed 재실행 → 같은 결과 (재현성)', (await ag()) === a1);
+  await page.fill('#seed', '7'); await page.dispatchEvent('#seed', 'change'); await page.click('#s100');
+  check('W18 seed 변경 → 새 실험 실행', (await ag()).includes('100'));
+  await page.click('[data-exp="compare"]'); await page.click('#s20');
+  check('W18 비교 모드 → Agent A, B 두 패널', (await page.locator('#agents .panel').count()) === 2 && (await ag()).includes('Agent A (ε = 0)'));
+  await page.click('#play'); await page.waitForTimeout(500); await page.click('#play');
+  check('W18 Play/Pause 진행', parseInt((await ag()).match(/step \(경험 수\)\s*(\d+)/)[1], 10) > 20);
+  await page.selectOption('#mode', 'include');
+  check('W18 정의 변경 → 새 실험 (step 0)', /step \(경험 수\)\s*0/.test(await ag()));
+  await page.click('#reset');
+  check('W18 Reset', (await page.locator('#agents .panel').count()) === 1 && (await page.inputValue('#seed')) === '1');
+  check('W18 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 19: exploration-strategies ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[18]);
+  const dist = (k) => text(page, `[data-dist="${k}"]`);
+  check('W19 ε=0.3 exclude → 70% / 10% ×3', (await dist('eps')).includes('70.00%') && ((await dist('eps')).match(/10\.00%/g) || []).length === 3);
+  await page.click('[data-mode="include"]');
+  check('W19 include → 77.50% / 7.50% ×3', (await dist('eps')).includes('77.50%') && ((await dist('eps')).match(/(^|[^7])7\.50%/g) || []).length === 3);
+  const sums = await page.evaluate(() => Array.from(document.querySelectorAll('[data-sum]')).map((e) => e.textContent));
+  check('W19 세 분포 합계 = 1', sums.every((x) => x === '1.000000'), JSON.stringify(sums));
+  await page.click('[data-preset="p2"]');
+  check('W19 Preset 2 → 모두 25%', ((await dist('eps')).match(/25\.00%/g) || []).length === 4);
+  await page.click('[data-preset="p3"]');
+  check('W19 Preset 3 → ε-greedy Stop 10%, Boltzmann Stop 과학적 표기', (await dist('eps')).includes('10.00%') && /×10/.test(await dist('boltz')), await dist('boltz'));
+  await page.click('[data-preset="p4"]');
+  check('W19 Preset 4 (T=0.1) → Boltzmann Forward ≈ 100%', (await dist('boltz')).includes('100.00%'));
+  await page.click('[data-preset="p5"]');
+  check('W19 Preset 5 (T=20) → 더 균등', !(await dist('boltz')).includes('100.00%') && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  await page.click('#n1000');
+  const tbl = await text(page, '#sample-tbl');
+  const fr = parseFloat(tbl.match(/Forward\s*70\.00%\s*(\d+)/)[1]);
+  check('W19 1000 sample → Forward 빈도 ≈ 70% (±5%)', Math.abs(fr / 1000 - 0.7) < 0.05, tbl);
+  await page.click('#reset'); await page.click('#n1000');
+  check('W19 같은 seed → 같은 sampling 결과', (await text(page, '#sample-tbl')) === tbl);
+  await setRange(page, 'q0', 9);
+  check('W19 동률 Q → greedy는 첫 action(Forward), Boltzmann은 같은 확률', (await dist('greedy')).includes('100.00%') && ((await dist('boltz')).match(/(\d+\.\d+%)/g) || []).slice(0, 2).every((x, _, a) => x === a[0]));
+  check('W19 입력 변경 → sampling 기록 초기화', (await text(page, '#sample-tbl')).includes('—'));
+  check('W19 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 20: long-horizon-exploration ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[19]);
+  check('W20 N=4, H=5 → 1/1,024, 0.09765625%, E = 1,024', (await text(page, '#eq-p')).includes('1/1,024') && (await text(page, '#eq-p')).includes('0.09765625%') && (await text(page, '#eq-e')).includes('1,024'));
+  check('W20 M=1000 → 62.3576%', (await text(page, '#eq-m')).includes('62.3576%'));
+  await page.click('#t1000');
+  check('W20 random trial 1000회 실행', /실행한 random trial\s*1,000/.test(await text(page, '#stats')));
+  await setRange(page, 'N', 10); await setRange(page, 'H', 20);
+  check('W20 N=10, H=20 → 1.000 × 10^−20 과학적 표기, NaN 없음', (await text(page, '#eq-p')).includes('× 10') && (await text(page, '#eq-p')).includes('−20') && !(await bodyHasBadValues(page)));
+  await page.fill('#M', '1000000');
+  check('W20 아주 작은 P에서도 P(≥1 성공) 계산 (≈1e−14)', (await text(page, '#eq-m')).includes('−14'), await text(page, '#eq-m'));
+  await page.click('[data-scale="linear"]');
+  check('W20 Linear scale → NaN 없음', !(await bodyHasBadValues(page)));
+  const cov = await page.evaluate(() => [document.getElementById('s-rand').innerText, document.getElementById('s-count').innerText]);
+  check('W20 GridWorld: count-based coverage ≥ random', parseFloat(cov[1].match(/([\d.]+)%/)[1]) >= parseFloat(cov[0].match(/([\d.]+)%/)[1]), JSON.stringify(cov));
+  await page.click('#run-grid');
+  check('W20 같은 seed 재실행 → 같은 결과', JSON.stringify(cov) === JSON.stringify(await page.evaluate(() => [document.getElementById('s-rand').innerText, document.getElementById('s-count').innerText])));
+  await page.click('#reset');
+  check('W20 Reset', (await text(page, '#eq-p')).includes('1/1,024') && /실행한 random trial\s*0/.test(await text(page, '#stats')));
+  check('W20 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- Widget 21: experience-replay ---------- */
+{
+  const { page, ctx, errors } = await open(WIDGETS[20]);
+  const st = () => text(page, '#stats');
+  const ids = () => page.evaluate(() => Array.from(document.querySelectorAll('.tcard[data-id]')).map((b) => +b.dataset.id));
+  check('W21 초기 8 / 12, #1 ~ #8', (await st()).includes('8 / 12') && JSON.stringify(await ids()) === '[1,2,3,4,5,6,7,8]');
+  await page.click('#c5');
+  check('W21 Collect ×5 → 12/12, #2 ~ #13 (FIFO로 #1 제거)', (await st()).includes('12 / 12') && JSON.stringify(await ids()) === '[2,3,4,5,6,7,8,9,10,11,12,13]' && (await text(page, '#evicted')).includes('#1'));
+  check('W21 새 transition 5개 주황 표시', (await page.locator('.tcard.is-new').count()) === 5);
+  await page.click('#sample');
+  check('W21 mini-batch 4개, 중복 없음', (await page.locator('.tcard.is-batch').count()) === 4);
+  await page.click('#targets');
+  const bt = await text(page, '#batch-tbl');
+  check('W21 target·δ·loss 계산', bt.includes('batch loss') && !(await bodyHasBadValues(page)));
+  check('W21 train 버튼 활성화', !(await page.isDisabled('#train')));
+  await page.click('#train');
+  check('W21 training step 적용 안내', (await text(page, '#train-note')).includes('Training step'));
+  for (let i = 0; i < 30; i++) { await page.click('#c5'); await page.click('#sample'); await page.click('#targets'); await page.click('#train'); }
+  check('W21 반복 학습 → Q(s3, R) > 0 (goal reward 전파)', parseFloat((await text(page, '#qtab')).split('\n').find((l) => l.startsWith('s3')).split('\t')[2]) > 0, await text(page, '#qtab'));
+  await setRange(page, 'cap', 4);
+  check('W21 capacity 4로 축소 → 최근 4개 유지', (await st()).includes('4 / 4') && (await ids()).length === 4);
+  await setRange(page, 'batch', 8); await page.click('#sample');
+  check('W21 batch 8 > 저장 4 → 4개만 sampling, 제한 표시', (await page.locator('.tcard.is-batch').count()) === 4 && (await st()).includes('저장 수로 제한'));
+  await page.locator('.tcard[data-id]').first().click();
+  check('W21 transition 클릭 → 세부 정보', (await text(page, '#detail')).includes('Transition ID'));
+  await page.click('#clear');
+  check('W21 Clear → 0 / 4, sample 비활성', (await st()).includes('0 / 4') && await page.isDisabled('#sample'));
+  await page.click('#reset');
+  check('W21 Reset → 8 / 12, #1~#8 (seed 재현)', (await st()).includes('8 / 12') && JSON.stringify(await ids()) === '[1,2,3,4,5,6,7,8]');
+  check('W21 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- W04 mobile with N=10 (history table width) ---------- */
 {
   const { page, ctx } = await open(WIDGETS[3], { width: 375 });
@@ -388,16 +705,23 @@ for (const w of WIDGETS) {
 for (const width of [1000, 375]) {
   const { page, ctx, errors } = await open('', { width });
   await page.waitForSelector('.card');
-  check(`Dashboard ${width}px: 위젯 10개 표시`, (await page.locator('.card').count()) === 10);
+  check(`Dashboard ${width}px: 위젯 21개 표시`, (await page.locator('.card').count()) === 21);
   check(`Dashboard ${width}px: 에러 없음`, errors.length === 0, errors.join(' | '));
   check(`Dashboard ${width}px: 가로 스크롤 없음`, await noHScroll(page));
   if (width === 1000) {
+    // 기대 개수는 registry에서 직접 계산 (위젯이 늘어도 테스트가 깨지지 않게)
+    const reg = JSON.parse(await readFile(join(ROOT, 'data/widgets.json'), 'utf8')).widgets;
+    const expect = (terms) => reg.filter((w) => terms.every((t) => [w.title, w.description, w.timestamp || '', (w.concepts || []).join(' '), (w.tags || []).join(' '), 'lecture ' + w.lecture].join(' ').toLowerCase().includes(t))).length;
     await page.fill('#q', 'gridworld');
-    check('Dashboard 검색 "gridworld" → 1개', (await page.locator('.card').count()) === 1);
+    check('Dashboard 검색 "gridworld" = registry 기대값 (' + expect(['gridworld']) + ')', (await page.locator('.card').count()) === expect(['gridworld']) && expect(['gridworld']) >= 2);
+    await page.fill('#q', 'replay');
+    check('Dashboard 검색 "replay" → experience replay 포함', (await text(page, '#list')).includes('Experience Replay'));
+    await page.fill('#q', '45:09');
+    check('Dashboard timestamp 검색 "45:09" → 2개', (await page.locator('.card').count()) === 2);
     await page.fill('#q', '회귀');
     check('Dashboard 한국어 검색 "회귀" → 1개', (await page.locator('.card').count()) === 1);
     await page.fill('#q', 'bellman q-function');
-    check('Dashboard 다중 검색어 AND', (await page.locator('.card').count()) === 2);
+    check('Dashboard 다중 검색어 AND = registry 기대값', (await page.locator('.card').count()) === expect(['bellman', 'q-function']));
     await page.fill('#q', 'zzzz');
     check('Dashboard 검색 결과 없음 메시지', (await text(page, '#list')).includes('검색 결과가 없습니다'));
     await page.fill('#q', '');

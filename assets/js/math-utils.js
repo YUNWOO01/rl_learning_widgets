@@ -297,6 +297,221 @@
     return path;
   }
 
+  /* ------------------------------------------------------------------
+   * Shared parameters: V_θ(s) = θ s  vs  tabular V[s]
+   *   exact fit:  θ_new = y / s_i
+   *   GD:         θ_new = θ − α (θ s_i − y) s_i       (L = ½(θ s_i − y)²)
+   *   tabular GD: V_i ← V_i − α (V_i − y)              (L = ½(V_i − y)²)
+   * ------------------------------------------------------------------ */
+
+  function fitSharedTheta(theta, s, y, method, alpha) {
+    if (method === 'exact') return s !== 0 ? y / s : theta; // s = 0이면 θ로 맞출 수 없음
+    return theta - alpha * (theta * s - y) * s;
+  }
+
+  function fitTabular(values, i, y, method, alpha) {
+    const out = values.slice();
+    out[i] = method === 'exact' ? y : values[i] - alpha * (values[i] - y);
+    return out;
+  }
+
+  /* ------------------------------------------------------------------
+   * Exact vs approximate Bellman update (single state, r = reward)
+   *   exact:        V_{k+1} = r + γ V_k
+   *   none:         ε_k = 0
+   *   constant:     ε_k = ε
+   *   alternating:  ε_k = (−1)^k ε
+   *   proportional: ε_k = ε Ṽ_k   ⇒ Ṽ_{k+1} = r + (γ + ε) Ṽ_k
+   * ------------------------------------------------------------------ */
+
+  function approxError(mode, eps, k, v) {
+    if (mode === 'constant') return eps;
+    if (mode === 'alternating') return (k % 2 === 0 ? 1 : -1) * eps;
+    if (mode === 'proportional') return eps * v;
+    return 0;
+  }
+
+  function approxBellmanPath(mode, r, gamma, eps, v0, K) {
+    const out = [v0];
+    for (let k = 0; k < K; k++) out.push(r + gamma * out[k] + approxError(mode, eps, k, out[k]));
+    return out;
+  }
+
+  /**
+   * 이론적 분석 (r > 0, 0 ≤ γ < 1, ε ≥ 0 가정)
+   * @returns {{status:string, fp:number|null, low?:number, high?:number, width?:number, c:number, bias:number|null}}
+   *   status: 'convergent' | 'biased' | 'oscillating' | 'linear' | 'divergent'
+   */
+  function approxBellmanAnalysis(mode, r, gamma, eps) {
+    const exactFp = r / (1 - gamma);
+    const zero = Math.abs(eps) <= EPS;
+    if (mode === 'none' || zero) return { status: 'convergent', fp: exactFp, c: gamma, bias: 0 };
+    if (mode === 'constant') {
+      const fp = (r + eps) / (1 - gamma);
+      return { status: 'biased', fp, c: gamma, bias: fp - exactFp };
+    }
+    if (mode === 'alternating') {
+      // 짝수 k → low, 홀수 k → high 로 수렴하는 2-cycle
+      const half = eps / (1 + gamma);
+      return { status: 'oscillating', fp: null, low: exactFp - half, high: exactFp + half, width: 2 * half, c: gamma, bias: null };
+    }
+    const c = gamma + eps; // proportional
+    if (c < 1 - EPS) { const fp = r / (1 - c); return { status: 'biased', fp, c, bias: fp - exactFp }; }
+    if (Math.abs(c - 1) <= EPS) return { status: 'linear', fp: null, c, bias: null };
+    return { status: 'divergent', fp: null, c, bias: null };
+  }
+
+  /* ------------------------------------------------------------------
+   * Q-network: argmax with explicit tie-breaking (첫 번째 index, np.argmax와 같은 규칙)
+   * ------------------------------------------------------------------ */
+
+  function greedyFromQ(q) {
+    const { max, argmax } = maxArgmax(q);
+    return { max, candidates: argmax, chosen: argmax[0] };
+  }
+
+  /* ------------------------------------------------------------------
+   * Seeded RNG (mulberry32) — 확률적 실험의 재현성
+   * ------------------------------------------------------------------ */
+
+  function makeRng(seed) {
+    let a = (Math.floor(Number(seed)) >>> 0) || 0x9e3779b9;
+    return function rng() {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** 확률 벡터에서 index 하나를 뽑는다 */
+  function sampleIndex(probs, rng) {
+    const u = rng();
+    let acc = 0;
+    for (let i = 0; i < probs.length; i++) { acc += probs[i]; if (u < acc) return i; }
+    for (let i = probs.length - 1; i >= 0; i--) if (probs[i] > 0) return i; // 반올림 오차 대비
+    return probs.length - 1;
+  }
+
+  /* ------------------------------------------------------------------
+   * Exploration policies
+   *   greedy: argmax (동률이면 첫 번째 index)
+   *   ε-greedy 'exclude' (강의 방식): greedy 1−ε, 나머지 각 ε/(|A|−1)
+   *   ε-greedy 'include' (흔한 구현):  greedy 1−ε+ε/|A|, 나머지 각 ε/|A|
+   *   Boltzmann: p_i = exp((Q_i − max Q)/T) / Σ_j exp((Q_j − max Q)/T)
+   * ------------------------------------------------------------------ */
+
+  function greedyProbs(q) {
+    const g = maxArgmax(q).argmax[0];
+    return q.map((_, i) => (i === g ? 1 : 0));
+  }
+
+  function epsGreedyProbs(q, eps, mode) {
+    const n = q.length, g = maxArgmax(q).argmax[0];
+    if (n === 1) return [1];
+    if (mode === 'include') return q.map((_, i) => (i === g ? 1 - eps + eps / n : eps / n));
+    return q.map((_, i) => (i === g ? 1 - eps : eps / (n - 1)));
+  }
+
+  function softmaxProbs(q, T) {
+    const m = Math.max(...q);
+    const e = q.map((v) => Math.exp((v - m) / T)); // 최댓값 항은 exp(0) = 1 → overflow 없음
+    const z = e.reduce((s, v) => s + v, 0);
+    return e.map((v) => v / z);
+  }
+
+  /** ε-greedy 한 번 선택: { action, explored } */
+  function epsGreedyAct(q, eps, mode, rng) {
+    const g = maxArgmax(q).argmax[0];
+    const probs = epsGreedyProbs(q, eps, mode);
+    const a = sampleIndex(probs, rng);
+    return { action: a, explored: a !== g };
+  }
+
+  /* ------------------------------------------------------------------
+   * Q-learning (Watkins) / TD update
+   *   y = r + γ (1 − done) max_a' Q(s',a'),  δ = y − Q,  Q_new = Q + α δ
+   * ------------------------------------------------------------------ */
+
+  function bellmanTarget(r, gamma, maxNextQ, done) {
+    return r + gamma * (done ? 0 : 1) * maxNextQ;
+  }
+
+  function tdUpdate(q, r, gamma, maxNextQ, alpha, done) {
+    const y = bellmanTarget(r, gamma, maxNextQ, done);
+    const delta = y - q;
+    return { y, delta, qNew: q + alpha * delta };
+  }
+
+  /** 1-step 환경의 MSE와 greedy policy 성능 (동률이면 첫 action) */
+  function bellmanErrorPerformance(qPred, qTrue) {
+    const mse = 0.5 * qPred.reduce((s, v, i) => s + (v - qTrue[i]) ** 2, 0);
+    const chosen = maxArgmax(qPred).argmax[0];
+    const optimal = Math.max(...qTrue);
+    return { mse, chosen, ret: qTrue[chosen], optimal, gap: optimal - qTrue[chosen] };
+  }
+
+  /* ------------------------------------------------------------------
+   * Long-horizon exploration: 특정 action sequence를 균등 랜덤으로 맞출 확률
+   *   P = (1/N)^H,  E[trials] = N^H,  P(≥1 success in M) = 1 − (1 − P)^M
+   * ------------------------------------------------------------------ */
+
+  function sequenceProbLog10(N, H) { return -H * Math.log10(N); }
+
+  /** 1 − (1 − p)^M 를 p가 매우 작아도 정확하게 계산 */
+  function atLeastOneSuccess(p, M) {
+    if (p >= 1) return 1;
+    if (p <= 0 || M <= 0) return 0;
+    return -Math.expm1(M * Math.log1p(-p));
+  }
+
+  /** 한 번의 시도: 맞춘 길이(앞에서부터)와 성공 여부. 틀리는 순간 종료 */
+  function randomSequenceTrial(target, N, rng) {
+    for (let h = 0; h < target.length; h++) {
+      const a = Math.floor(rng() * N);
+      if (a !== target[h]) return { success: false, matched: h, wrong: a };
+    }
+    return { success: true, matched: target.length, wrong: null };
+  }
+
+  /* ------------------------------------------------------------------
+   * Replay buffer: 고정 용량 FIFO + 비복원 uniform mini-batch sampling
+   * ------------------------------------------------------------------ */
+
+  function createReplayBuffer(capacity) {
+    return { capacity, items: [], evicted: [] };
+  }
+
+  /** 새 transition 추가, 가득 차 있으면 가장 오래된 것 제거. 제거된 것 반환 */
+  function replayPush(buf, tr) {
+    buf.items.push(tr);
+    const removed = [];
+    while (buf.items.length > buf.capacity) removed.push(buf.items.shift());
+    buf.evicted.push(...removed);
+    return removed;
+  }
+
+  /** 용량 변경: 줄이면 가장 최근 transition을 남긴다 */
+  function replaySetCapacity(buf, capacity) {
+    buf.capacity = capacity;
+    const removed = [];
+    while (buf.items.length > capacity) removed.push(buf.items.shift());
+    buf.evicted.push(...removed);
+    return removed;
+  }
+
+  /** 비복원 uniform sampling (partial Fisher–Yates). 저장된 수보다 많으면 저장된 수만큼 */
+  function replaySample(buf, B, rng) {
+    const idx = buf.items.map((_, i) => i);
+    const k = Math.min(B, idx.length);
+    for (let i = 0; i < k; i++) {
+      const j = i + Math.floor(rng() * (idx.length - i));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    return idx.slice(0, k).map((i) => buf.items[i]);
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -318,5 +533,12 @@
     GRID_ACTIONS, makeGrid, gridQ, gridValueIteration,
     stateSpaceLog10, sciFromLog10, exactPow,
     linearRegression, regressionLoss, gradientDescentPath,
+    fitSharedTheta, fitTabular,
+    approxError, approxBellmanPath, approxBellmanAnalysis,
+    greedyFromQ,
+    makeRng, sampleIndex, greedyProbs, epsGreedyProbs, softmaxProbs, epsGreedyAct,
+    bellmanTarget, tdUpdate, bellmanErrorPerformance,
+    sequenceProbLog10, atLeastOneSuccess, randomSequenceTrial,
+    createReplayBuffer, replayPush, replaySetCapacity, replaySample,
   };
 });

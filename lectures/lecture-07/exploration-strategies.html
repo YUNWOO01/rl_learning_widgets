@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exploration Strategy Comparison · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Greedy, ε-greedy(두 정의), Boltzmann exploration의 action 확률 분포를 같은 Q-value에서 비교하고 실제 sampling 빈도와 대조하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .dists { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--sp-3); }
+    @media (max-width: 760px) { .dists { grid-template-columns: minmax(0,1fr); } }
+    .seed input { width: 7em; }
+    .qgrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-2) var(--sp-3); }
+    @media (max-width: 480px) { .qgrid { grid-template-columns: minmax(0,1fr); } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 19</div>
+      <h1>Exploration Strategy Comparison</h1>
+      <p class="lead standalone-only">같은 Q-value에서 greedy, ε-greedy, Boltzmann이 각 action에 어떤 확률을 주는지 나란히 비교하고, 실제로 뽑아 본 빈도와 대조합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Exploration Strategy Comparison widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Action probability</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-eps"></div>
+          <div class="eq eq--wrap"><span class="t-orange t-strong">Boltzmann</span>: <var>p</var>(<var>a</var>|<var>s</var>) = exp((<var>Q</var>(<var>s</var>,<var>a</var>) − max<sub><var>a′</var></sub> <var>Q</var>)/<var>T</var>) / Σ<sub><var>a′</var></sub> exp((<var>Q</var>(<var>s</var>,<var>a′</var>) − max <var>Q</var>)/<var>T</var>) &nbsp;<span class="faint">(numerically stable softmax)</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Preset</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="dists" id="dists" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Q-values (현재 추정)</div>
+          <div class="qgrid"><div class="control accent-blue">
+              <label class="control__label" for="q0"><span class="name"><var>Q</var>(<var>s</var>, Forward)</span><span class="hint">−100 – 15</span></label>
+              <div class="control__row"><input type="range" id="q0" min="-100" max="15" step="0.5" value="10"><input type="number" data-for="q0" step="0.5" aria-label="q0 값"></div>
+            </div>
+<div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name"><var>Q</var>(<var>s</var>, Left)</span><span class="hint">−100 – 15</span></label>
+              <div class="control__row"><input type="range" id="q1" min="-100" max="15" step="0.5" value="9"><input type="number" data-for="q1" step="0.5" aria-label="q1 값"></div>
+            </div>
+<div class="control accent-blue">
+              <label class="control__label" for="q2"><span class="name"><var>Q</var>(<var>s</var>, Right)</span><span class="hint">−100 – 15</span></label>
+              <div class="control__row"><input type="range" id="q2" min="-100" max="15" step="0.5" value="3"><input type="number" data-for="q2" step="0.5" aria-label="q2 값"></div>
+            </div>
+<div class="control accent-blue">
+              <label class="control__label" for="q3"><span class="name"><var>Q</var>(<var>s</var>, Stop)</span><span class="hint">−100 – 15</span></label>
+              <div class="control__row"><input type="range" id="q3" min="-100" max="15" step="0.5" value="-10"><input type="number" data-for="q3" step="0.5" aria-label="q3 값"></div>
+            </div></div>
+          <div class="controls" style="margin-top:12px">
+            <div class="control accent-blue">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+            <div class="control">
+              <span class="control__label"><span class="name">ε-greedy 정의</span></span>
+              <div class="seg" role="group" aria-label="ε-greedy 정의">
+                <button type="button" data-mode="exclude" aria-pressed="true">Greedy 제외 (강의)</button>
+                <button type="button" data-mode="include">전체 action 포함</button>
+              </div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="temp"><span class="name">temperature <var>T</var></span><span class="hint">0.1 – 20</span></label>
+              <div class="control__row"><input type="range" id="temp" min="0.1" max="20" step="0.1" value="1"><input type="number" data-for="temp" step="0.1" aria-label="temp 값"></div>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Sampling — 이론 확률 vs 실제 빈도</div>
+          <div class="row2">
+            <div class="control">
+              <label class="control__label" for="strategy"><span class="name">sampling할 strategy</span></label>
+              <select id="strategy"><option value="greedy">Greedy</option><option value="eps" selected>ε-greedy</option><option value="boltz">Boltzmann</option></select>
+            </div>
+            <div class="control seed">
+              <label class="control__label" for="seed"><span class="name">random seed</span></label>
+              <input type="number" id="seed" value="1" min="0" step="1">
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button type="button" class="btn" id="n1">Sample × 1</button>
+            <button type="button" class="btn" id="n100">Sample × 100</button>
+            <button type="button" class="btn" id="n1000">Sample × 1000</button>
+          </div>
+          <div class="table-wrap" style="margin-top:10px"><table class="data" id="sample-tbl"></table></div>
+          <div class="notes" id="sample-note" style="margin-top:6px"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>ε-greedy</b>는 Q 값의 크기와 관계없이 greedy가 아닌 action에 같은 확률을 줍니다. 그래서 매우 나쁜 action(예: Q = −100)도 ε/(|A| − 1) 확률로 선택됩니다. <b>Boltzmann</b>은 Q 차이에 따라 확률을 주므로 나쁜 action일수록 거의 선택하지 않습니다.</li>
+        <li><b>두 ε-greedy 정의.</b> ε = 0.3, |A| = 4일 때 greedy 제외 방식은 greedy 70%, 나머지 각 10%이고, 전체 포함 방식은 greedy 77.5%, 나머지 각 7.5%입니다. 전체 포함 방식에서 ε = 1이면 완전히 균등합니다.</li>
+        <li><b>Temperature.</b> <var>T</var> → 0이면 최댓값 action들에 확률이 몰리고(greedy에 가까움), <var>T</var> → ∞이면 균등분포에 가까워집니다.</li>
+        <li><b>Numerically stable softmax.</b> 모든 Q에서 max Q를 빼고 exp를 계산하면 가장 큰 항이 exp(0) = 1이 되어 overflow가 생기지 않습니다. 확률이 매우 작으면 과학적 표기법으로 표시합니다.</li>
+        <li><b>동률.</b> Greedy와 ε-greedy는 Q가 같은 action 중 <b>첫 번째</b>를 greedy로 봅니다. Boltzmann은 같은 Q에 같은 확률을 줍니다.</li>
+        <li><b>추정 Q에 의존합니다.</b> 이 분포들은 현재 추정된 Q로 계산되므로, Q 추정이 틀리면 Boltzmann도 실제로 나쁜 action을 선호할 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ACT = ['Forward', 'Left', 'Right', 'Stop'];
+      const STRAT = { greedy: { name: 'Greedy', cls: 'fill-gray' }, eps: { name: 'ε-greedy', cls: 'fill-blue' }, boltz: { name: 'Boltzmann', cls: 'fill-orange' } };
+      let mode = 'exclude';
+      let activePreset = null;
+      let counts = null, nSamples = 0, sampled = null, rng = null, lastSig = '';
+      const manual = () => { activePreset = null; update(); };
+      const qc = [0, 1, 2, 3].map((i) => RLW.control('q' + i, manual));
+      const ctl = { eps: RLW.control('eps', manual), temp: RLW.control('temp', manual) };
+      const stratSel = document.getElementById('strategy'), seedIn = document.getElementById('seed');
+      stratSel.addEventListener('change', update); seedIn.addEventListener('change', () => { lastSig = ''; update(); });
+      const PRESETS = [
+        { id: 'p1', label: '1 — Greedy only', desc: 'ε = 0', apply: () => ctl.eps.set(0, true) },
+        { id: 'p2', label: '2 — Uniform exploration', desc: '전체 포함, ε = 1', apply: () => { mode = 'include'; ctl.eps.set(1, true); } },
+        { id: 'p3', label: '3 — Very bad action', desc: 'Q = [10, 9, 3, −100]', apply: () => [10, 9, 3, -100].forEach((v, i) => qc[i].set(v, true)) },
+        { id: 'p4', label: '4 — Low temperature', desc: 'T = 0.1', apply: () => ctl.temp.set(0.1, true) },
+        { id: 'p5', label: '5 — High temperature', desc: 'T = 20', apply: () => ctl.temp.set(20, true) },
+      ];
+      function resetInputs() { mode = 'exclude'; qc.forEach((c) => c.reset(true)); Object.values(ctl).forEach((c) => c.reset(true)); }
+      document.getElementById('presets').innerHTML = PRESETS.map((p) => '<button type="button" class="btn preset" data-preset="' + p.id + '"><b>' + p.label + '</b><small>' + p.desc + '</small></button>').join('');
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { resetInputs(); PRESETS.find((p) => p.id === b.dataset.preset).apply(); activePreset = b.dataset.preset; update(); }));
+
+      function compute() {
+        const q = qc.map((c) => c.get()), eps = ctl.eps.get(), T = ctl.temp.get();
+        const probs = { greedy: M.greedyProbs(q), eps: M.epsGreedyProbs(q, eps, mode), boltz: M.softmaxProbs(q, T) };
+        const best = M.maxArgmax(q);
+        const sig = JSON.stringify([q, eps, T, mode, stratSel.value, seedIn.value]);
+        return { q, eps, T, probs, best, sig };
+      }
+      // 아주 작은 확률은 과학적 표기
+      function pct(p) {
+        if (p === 0) return '0%';
+        if (p < 1e-4) { const e = Math.floor(Math.log10(p)); return fmt(p / 10 ** e, 2) + '×10<sup>' + String(e).replace('-', '−') + '</sup>'; }
+        return fmt(p * 100, p < 0.01 ? 4 : 2) + '%';
+      }
+      function render(s) {
+        // 입력(분포)이 바뀌면 sampling 기록 초기화 — 같은 분포에서 뽑은 것끼리만 비교
+        if (s.sig !== lastSig) { lastSig = s.sig; counts = [0, 0, 0, 0]; nSamples = 0; sampled = stratSel.value; rng = M.makeRng(parseInt(seedIn.value, 10) || 0); }
+        const n = ACT.length, g = s.best.argmax[0];
+        document.getElementById('eq-eps').innerHTML = '<span class="t-blue t-strong">ε-greedy</span> (' + (mode === 'exclude' ? 'greedy 제외' : '전체 포함') + '): greedy ' +
+          (mode === 'exclude' ? '1 − ε = ' + fmt(1 - s.eps, 3) + ', 나머지 각 ε/(|A| − 1) = ' + fmt(s.eps / (n - 1), 4) : '1 − ε + ε/|A| = ' + fmt(1 - s.eps + s.eps / n, 4) + ', 나머지 각 ε/|A| = ' + fmt(s.eps / n, 4));
+
+        document.getElementById('dists').innerHTML = Object.keys(STRAT).map((k) => '<div class="panel" data-dist="' + k + '"><div class="panel__title">' + STRAT[k].name +
+          (k === 'eps' ? ' (ε = ' + fmt(s.eps, 2) + ')' : k === 'boltz' ? ' (T = ' + fmt(s.T, 1) + ')' : '') + '</div><svg class="viz" role="img" aria-label="' + STRAT[k].name + ' 확률 분포"></svg>' +
+          '<div class="notes">합계 = <span class="mono" data-sum>' + fmt(s.probs[k].reduce((a, b) => a + b, 0), 6) + '</span></div></div>').join('');
+        Object.keys(STRAT).forEach((k) => {
+          const el = document.querySelector('[data-dist="' + k + '"] svg');
+          const W = 300, rowH = 34, H = 12 + n * rowH;
+          el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+          ACT.forEach((a, i) => {
+            const y = 6 + i * rowH, p = s.probs[k][i], top = s.best.argmax.includes(i);
+            svg('text', { x: 0, y: y + 14, 'font-size': 12, 'font-weight': top ? 700 : 400, class: top ? 'fill-green' : '', text: a + (top ? ' ★' : '') }, el);
+            svg('text', { x: 0, y: y + 27, 'font-size': 10, class: 'label-muted mono', text: 'Q=' + fmt(s.q[i], 1) }, el);
+            svg('rect', { x: 92, y: y + 4, width: 150, height: 18, class: 'fill-gray-bg' }, el);
+            svg('rect', { x: 92, y: y + 4, width: Math.max(p > 0 ? 1 : 0, 150 * p), height: 18, class: STRAT[k].cls }, el);
+            if (sampled === k && nSamples > 0) { const f = counts[i] / nSamples; svg('line', { x1: 92 + 150 * f, x2: 92 + 150 * f, y1: y + 1, y2: y + 25, class: 'stroke-fg', 'stroke-width': 2 }, el); }
+            const t = svg('text', { x: W, y: y + 18, 'text-anchor': 'end', 'font-size': 11, class: 'mono' }, el);
+            t.innerHTML = pct(p).replace(/<sup>(.*)<\/sup>/, '<tspan baseline-shift="super" font-size="8">$1</tspan>');
+          });
+        });
+
+        const probs = s.probs[stratSel.value];
+        document.getElementById('sample-tbl').innerHTML = '<thead><tr><th>action</th><th>이론 확률</th><th>표본 수</th><th>실제 빈도</th></tr></thead><tbody>' +
+          ACT.map((a, i) => '<tr><td>' + a + '</td><td class="mono">' + pct(probs[i]) + '</td><td class="mono">' + counts[i] + '</td><td class="mono">' + (nSamples ? fmt(counts[i] / nSamples * 100, 1) + '%' : '—') + '</td></tr>').join('') +
+          '<tr class="is-total"><td>합계</td><td class="mono">' + fmt(probs.reduce((a, b) => a + b, 0) * 100, 2) + '%</td><td class="mono">' + nSamples + '</td><td class="mono">' + (nSamples ? '100%' : '—') + '</td></tr></tbody>';
+        document.getElementById('sample-note').innerHTML = nSamples ? STRAT[stratSel.value].name + '에서 ' + nSamples + '번 뽑았습니다 (seed ' + seedIn.value + '). 그래프의 검은 세로선이 실제 빈도입니다. 입력을 바꾸면 기록이 초기화됩니다.'
+          : 'Sample 버튼으로 선택한 strategy에서 action을 실제로 뽑아 빈도를 비교합니다.';
+        document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+        document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === activePreset)));
+      }
+      function sample(k) {
+        const s = compute(); render(s); // 분포가 바뀌었으면 기록 초기화
+        const probs = s.probs[stratSel.value];
+        for (let i = 0; i < k; i++) counts[M.sampleIndex(probs, rng)] += 1;
+        nSamples += k; render(s);
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; activePreset = null; update(); }));
+      [1, 100, 1000].forEach((k) => document.getElementById('n' + k).addEventListener('click', () => sample(k)));
+      document.getElementById('reset').addEventListener('click', () => { resetInputs(); activePreset = null; stratSel.value = 'eps'; seedIn.value = '1'; lastSig = ''; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

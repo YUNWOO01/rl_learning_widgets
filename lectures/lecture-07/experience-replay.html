@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experience Replay Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="FIFO replay buffer에 transition을 저장하고 무작위 mini-batch로 Bellman target, TD error, batch loss를 계산해 tabular Q-learning을 수행하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .buf { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+    .tcard { font: inherit; text-align: left; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--fg); border-radius: var(--radius-sm); padding: 5px 6px; cursor: pointer; min-width: 0; }
+    .tcard .id { font-size: 11px; font-weight: 700; display: flex; justify-content: space-between; gap: 4px; }
+    .tcard .body { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); overflow-wrap: anywhere; }
+    .tcard.is-new { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tcard.is-batch { border-color: var(--c-green); background: var(--c-green-bg); box-shadow: inset 0 0 0 1px var(--c-green); }
+    .tcard.is-sel { outline: 2px solid var(--c-blue); outline-offset: 1px; }
+    .tcard.is-empty { border-style: dashed; background: var(--bg); color: var(--fg-faint); cursor: default; text-align: center; }
+    .evicted { display: flex; flex-wrap: wrap; gap: 4px; }
+    .evicted span { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--c-red); background: var(--c-red-bg); color: var(--c-red); border-radius: var(--radius-sm); padding: 1px 6px; text-decoration: line-through; }
+    .seed input { width: 7em; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 21</div>
+      <h1>Experience Replay Simulator</h1>
+      <p class="lead standalone-only">Replay buffer가 transition을 저장하고, 학습할 때 최신 것만이 아니라 무작위 mini-batch를 뽑아 재사용하는 과정을 실제 tabular Q-learning으로 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Experience Replay Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Mini-batch Bellman target (γ = 0.9)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>y<sub>i</sub></var> = <var>r<sub>i</sub></var> + γ(1 − done<sub><var>i</var></sub>) max<sub><var>a′</var></sub> <var>Q</var>(<var>s′<sub>i</sub></var>,<var>a′</var>), &nbsp; δ<sub><var>i</var></sub> = <var>y<sub>i</sub></var> − <var>Q</var>(<var>s<sub>i</sub></var>,<var>a<sub>i</sub></var>), &nbsp; batch loss = (1/<var>B</var>) Σ δ<sub><var>i</var></sub>²</div>
+          <div class="eq eq--wrap faint" style="font-size:.92rem">환경: state s0–s4가 일렬로 있는 chain, action L/R, s4(goal, terminal)에 진입하면 r = +1. Behavior policy는 무작위 action입니다.</div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn" id="c1">Collect × 1</button>
+        <button type="button" class="btn" id="c5">Collect × 5</button>
+        <button type="button" class="btn btn--primary" id="sample">① Sample mini-batch</button>
+        <button type="button" class="btn" id="targets">② Compute Bellman targets</button>
+        <button type="button" class="btn" id="train">③ Apply training step</button>
+        <button type="button" class="btn" id="clear">Clear buffer</button>
+        <button type="button" class="btn" id="reset">↺ Reset</button>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="btn-row" style="justify-content: space-between; margin-bottom: 8px">
+          <div class="panel__title" style="margin:0" id="buf-title">Replay buffer</div>
+          <div class="tags">
+            <span class="badge badge--gray">저장됨</span><span class="badge badge--orange">새로 수집</span><span class="badge badge--green">현재 mini-batch</span><span class="badge badge--red">제거됨</span>
+          </div>
+        </div>
+        <div class="buf" id="buf"></div>
+        <div class="panel__title" style="margin-top:10px">용량 제한으로 제거된 transition (FIFO)</div>
+        <div class="evicted" id="evicted"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="cap"><span class="name">buffer capacity</span><span class="hint">4 – 20</span></label>
+              <div class="control__row"><input type="range" id="cap" min="4" max="20" step="1" value="12"><input type="number" data-for="cap" step="1" aria-label="cap 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="batch"><span class="name">mini-batch size <var>B</var></span><span class="hint">1 – 8</span></label>
+              <div class="control__row"><input type="range" id="batch" min="1" max="8" step="1" value="4"><input type="number" data-for="batch" step="1" aria-label="batch 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var> (training step)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.05" max="1" step="0.05" value="0.5"><input type="number" data-for="alpha" step="0.05" aria-label="alpha 값"></div>
+            </div>
+            <div class="control seed"><label class="control__label" for="seed"><span class="name">random seed</span></label><input type="number" id="seed" value="1" min="0" step="1"></div>
+          </div>
+          <div class="panel__title" style="margin-top:14px">선택한 transition</div>
+          <div id="detail" class="notes"></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Tabular Q(s, a)</div>
+          <div class="table-wrap"><table class="data" id="qtab"></table></div>
+          <div class="notes" id="train-note" style="margin-top:6px"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="batch-title">Mini-batch</div>
+        <div class="table-wrap"><table class="data" id="batch-tbl"></table></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>저장과 학습의 분리.</b> 데이터 수집(Collect)은 transition을 buffer에 넣기만 하고, 학습은 buffer에서 무작위로 뽑은 mini-batch로 합니다. 학습에 꼭 최신 transition만 쓰는 것이 아니며, 같은 transition이 여러 batch에서 재사용됩니다.</li>
+        <li><b>FIFO.</b> 용량이 가득 차면 가장 오래된 transition부터 제거합니다. 용량을 줄이면 가장 최근 transition을 남깁니다.</li>
+        <li><b>Sampling.</b> 한 batch 안에서는 비복원(중복 없음) uniform sampling, 서로 다른 batch끼리는 같은 transition이 다시 뽑힐 수 있습니다. batch 크기가 저장된 수보다 크면 저장된 수만큼만 뽑습니다.</li>
+        <li><b>장점.</b> 과거 경험 재사용, 수집과 학습의 분리, 연속 transition 사이의 시간적 correlation 완화, off-policy 데이터 활용. 다만 무작위로 뽑는다고 transition들이 완전히 독립이 되지는 않으며(같은 episode, 같은 behavior policy), replay buffer만으로 neural network 기반 Q-learning의 수렴이 보장되지도 않습니다.</li>
+        <li><b>실제 학습.</b> 작은 tabular Q-learning을 실제로 수행합니다. ②에서 target을 계산해 고정하고, ③에서 batch의 각 (s, a)에 <var>Q</var> ← <var>Q</var> + <var>α</var>(<var>y</var> − <var>Q</var>)를 차례로 적용합니다(같은 (s, a)가 두 번 있으면 두 번 적용).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NS = 5, GOAL = 4, GAMMA = 0.9, ACT = ['L', 'R'];
+      const ctl = { cap: RLW.control('cap', onCap), batch: RLW.control('batch', update), alpha: RLW.control('alpha', update) };
+      const seedIn = document.getElementById('seed'); seedIn.addEventListener('change', fullReset);
+      let buf, nextId, collected, samplings, envS, rng, Q, newIds, batch, targets, sel, trainNote, lastRemoved;
+      function fullReset() {
+        rng = M.makeRng(parseInt(seedIn.value, 10) || 0);
+        buf = M.createReplayBuffer(Math.round(ctl.cap.get())); nextId = 1; collected = 0; samplings = 0; envS = 0;
+        Q = Array.from({ length: NS }, () => [0, 0]); newIds = new Set(); batch = []; targets = null; sel = null; trainNote = ''; lastRemoved = [];
+        collect(8, true);
+      }
+      function stepEnv() {
+        const a = Math.floor(rng() * 2); // behavior policy: 무작위
+        const s = envS, s2 = Math.max(0, Math.min(GOAL, s + (a === 1 ? 1 : -1)));
+        const done = s2 === GOAL, r = done ? 1 : 0;
+        envS = done ? 0 : s2; // episode 종료 시 s0에서 다시 시작
+        return { id: nextId++, order: ++collected, s, a, r, s2, done, sampled: 0 };
+      }
+      function collect(n, initial) {
+        newIds = new Set(); lastRemoved = [];
+        for (let i = 0; i < n; i++) { const tr = stepEnv(); lastRemoved.push(...M.replayPush(buf, tr)); newIds.add(tr.id); }
+        if (initial) newIds = new Set();
+        batch = batch.filter((id) => buf.items.some((t) => t.id === id)); targets = null;
+        update();
+      }
+      function onCap(v) { lastRemoved = M.replaySetCapacity(buf, Math.round(v)); batch = batch.filter((id) => buf.items.some((t) => t.id === id)); targets = null; update(); }
+      function sample() {
+        const picked = M.replaySample(buf, Math.round(ctl.batch.get()), rng);
+        picked.forEach((t) => { t.sampled += 1; });
+        batch = picked.map((t) => t.id); targets = null; samplings += 1; newIds = new Set(); trainNote = ''; update();
+      }
+      const maxQ = (s) => Math.max(...Q[s]);
+      function computeTargets() {
+        if (!batch.length) return;
+        targets = batch.map((id) => { const t = buf.items.find((x) => x.id === id); return M.bellmanTarget(t.r, GAMMA, maxQ(t.s2), t.done); });
+        update();
+      }
+      function train() {
+        if (!targets) return;
+        const alpha = ctl.alpha.get(), changes = [];
+        batch.forEach((id, i) => { const t = buf.items.find((x) => x.id === id); const before = Q[t.s][t.a]; Q[t.s][t.a] = before + alpha * (targets[i] - before); changes.push('Q(s' + t.s + ',' + ACT[t.a] + '): ' + fmt(before, 3) + ' → ' + fmt(Q[t.s][t.a], 3)); });
+        trainNote = 'Training step 적용 (target 고정, α = ' + fmt(alpha, 2) + '): ' + changes.join(', ');
+        targets = null; update();
+      }
+      function compute() {
+        const B = Math.round(ctl.batch.get());
+        const rows = batch.map((id, i) => {
+          const t = buf.items.find((x) => x.id === id); const q = Q[t.s][t.a];
+          const y = targets ? targets[i] : null; const d = y === null ? null : y - q;
+          return { t, q, mq: maxQ(t.s2), y, d };
+        });
+        const loss = targets && rows.length ? rows.reduce((s, r) => s + r.d * r.d, 0) / rows.length : null;
+        return { B, rows, loss, n: buf.items.length };
+      }
+      const trText = (t) => '(s' + t.s + ', ' + ACT[t.a] + ', ' + t.r + ', s' + t.s2 + ', ' + (t.done ? 'T' : 'F') + ')';
+      function render(s) {
+        const items = buf.items;
+        document.getElementById('stats').innerHTML = [
+          stat('buffer occupancy', s.n + ' / ' + buf.capacity, s.n === buf.capacity ? 'orange' : 'blue'),
+          stat('가장 오래된', items.length ? '#' + items[0].id : '—', ''), stat('가장 최신', items.length ? '#' + items[items.length - 1].id : '—', 'orange'),
+          stat('전체 수집 횟수', String(collected), ''), stat('전체 sampling 횟수', String(samplings), ''),
+          stat('batch 크기', s.B > s.n ? s.n + ' (요청 ' + s.B + ', 저장 수로 제한)' : String(s.B), s.B > s.n ? 'red' : ''),
+        ].join('');
+        document.getElementById('buf-title').textContent = 'Replay buffer — ' + s.n + ' / ' + buf.capacity + ' (왼쪽이 가장 오래된 것)';
+        const cells = items.map((t) => '<button type="button" class="tcard' + (batch.includes(t.id) ? ' is-batch' : newIds.has(t.id) ? ' is-new' : '') + (sel === t.id ? ' is-sel' : '') + '" data-id="' + t.id + '" aria-label="transition ' + t.id + '">' +
+          '<div class="id"><span>#' + t.id + '</span><span class="faint">×' + t.sampled + '</span></div><div class="body">' + trText(t) + '</div></button>');
+        for (let i = items.length; i < buf.capacity; i++) cells.push('<div class="tcard is-empty">빈 칸</div>');
+        document.getElementById('buf').innerHTML = cells.join('');
+        document.querySelectorAll('.tcard[data-id]').forEach((b) => b.addEventListener('click', () => { sel = +b.dataset.id; update(); }));
+        const ev = buf.evicted.slice(-16);
+        document.getElementById('evicted').innerHTML = ev.length ? ev.map((t) => '<span' + (lastRemoved.includes(t) ? ' style="font-weight:700"' : '') + '>#' + t.id + ' ' + trText(t) + '</span>').join('') : '<span class="muted" style="text-decoration:none;border:0;background:none;color:var(--fg-muted)">아직 없음</span>';
+
+        const st = sel !== null ? items.find((t) => t.id === sel) || buf.evicted.find((t) => t.id === sel) : null;
+        document.getElementById('detail').innerHTML = !st ? 'buffer의 transition을 클릭하면 세부 정보를 볼 수 있습니다.' :
+          '<table class="data"><tbody><tr><td>Transition ID</td><td class="mono">#' + st.id + '</td></tr><tr><td>state s</td><td class="mono">s' + st.s + '</td></tr><tr><td>action a</td><td class="mono">' + ACT[st.a] + '</td></tr><tr><td>reward r</td><td class="mono">' + st.r +
+          '</td></tr><tr><td>next state s′</td><td class="mono">s' + st.s2 + '</td></tr><tr><td>terminal</td><td class="mono">' + (st.done ? 'True' : 'False') + '</td></tr><tr><td>수집 순서</td><td class="mono">' + st.order + '번째</td></tr><tr><td>누적 sampling 횟수</td><td class="mono">' + st.sampled +
+          '</td></tr><tr><td>상태</td><td>' + (items.includes(st) ? '저장됨' : '<span class="t-red">제거됨</span>') + '</td></tr></tbody></table>';
+
+        document.getElementById('qtab').innerHTML = '<thead><tr><th>state</th><th>Q(s, L)</th><th>Q(s, R)</th><th>max Q</th></tr></thead><tbody>' +
+          Q.map((row, i) => '<tr><td>s' + i + (i === GOAL ? ' (goal, terminal)' : '') + '</td><td class="mono">' + fmt(row[0], 3) + '</td><td class="mono">' + fmt(row[1], 3) + '</td><td class="mono">' + fmt(Math.max(...row), 3) + '</td></tr>').join('') + '</tbody>';
+        document.getElementById('train-note').textContent = trainNote;
+
+        document.getElementById('batch-title').textContent = 'Mini-batch' + (s.rows.length ? ' — ' + s.rows.length + '개' + (targets ? ' · target 계산됨 (고정)' : ' · ②를 눌러 target 계산') : '');
+        document.getElementById('batch-tbl').innerHTML = !s.rows.length ? '<tbody><tr><td class="muted">① Sample mini-batch를 누르세요.</td></tr></tbody>' :
+          '<thead><tr><th>#</th><th>(s, a, r, s′, done)</th><th>Q(s,a)</th><th>r</th><th>max Q(s′)</th><th>done</th><th>target y</th><th>TD error δ</th><th>δ²</th></tr></thead><tbody>' +
+          s.rows.map((r) => '<tr><td class="mono">#' + r.t.id + '</td><td class="mono">' + trText(r.t) + '</td><td class="mono t-blue">' + fmt(r.q, 3) + '</td><td class="mono">' + r.t.r + '</td><td class="mono">' + fmt(r.mq, 3) + '</td><td class="mono">' + (r.t.done ? 1 : 0) +
+            '</td><td class="mono t-orange">' + (r.y === null ? '—' : fmt(r.y, 3)) + '</td><td class="mono">' + (r.d === null ? '—' : fmt(r.d, 3)) + '</td><td class="mono">' + (r.d === null ? '—' : fmt(r.d * r.d, 4)) + '</td></tr>').join('') +
+          (s.loss !== null ? '<tr class="is-total"><td colspan="8">batch loss = (1/' + s.rows.length + ') Σ δ²</td><td class="mono t-red">' + fmt(s.loss, 4) + '</td></tr>' : '') + '</tbody>';
+        document.getElementById('targets').disabled = !batch.length || !!targets;
+        document.getElementById('train').disabled = !targets;
+        document.getElementById('sample').disabled = !items.length;
+      }
+      function update() { render(compute()); }
+      document.getElementById('c1').addEventListener('click', () => collect(1));
+      document.getElementById('c5').addEventListener('click', () => collect(5));
+      document.getElementById('sample').addEventListener('click', sample);
+      document.getElementById('targets').addEventListener('click', computeTargets);
+      document.getElementById('train').addEventListener('click', train);
+      document.getElementById('clear').addEventListener('click', () => { buf.items = []; batch = []; targets = null; newIds = new Set(); sel = null; update(); });
+      document.getElementById('reset').addEventListener('click', () => { seedIn.value = '1'; Object.values(ctl).forEach((c) => c.reset(true)); fullReset(); });
+      fullReset();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

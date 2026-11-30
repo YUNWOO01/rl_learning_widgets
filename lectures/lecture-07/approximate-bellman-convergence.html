@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exact vs Approximate Bellman Update · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="정확한 Bellman update와 근사 오차가 들어간 update를 비교하며 수렴, 편향된 수렴, 진동, 발산을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 12</div>
+      <h1>Exact vs Approximate Bellman Update</h1>
+      <p class="lead standalone-only">매 update에 근사 오차 ε<sub><var>k</var></sub>가 섞이면, 오차의 형태에 따라 정확한 fixed point로 수렴하거나, 편향된 값으로 수렴하거나, 진동하거나, 발산할 수 있음을 단순한 수학 모델로 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="exact vs approximate bellman update widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Update rules (단일 state, r = 1)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="t-green t-strong">Exact</span>: <var>V</var><sub><var>k</var>+1</sub> = 1 + γ<var>V</var><sub><var>k</var></sub>, &nbsp; <var>V</var>* = 1/(1−γ) = <b class="t-green" id="vstar"></b></div>
+          <div class="eq eq--wrap"><span class="t-orange t-strong">Approx.</span>: <var class="acc-tilde">V</var><sub><var>k</var>+1</sub> = 1 + γ<var class="acc-tilde">V</var><sub><var>k</var></sub> + ε<sub><var>k</var></sub>, &nbsp; <span id="eq-eps"></span></div>
+          <div class="eq eq--wrap" id="eq-step"></div>
+          <div class="eq eq--wrap" id="eq-fp"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Preset</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control">
+              <label class="control__label" for="mode"><span class="name">Error mode ε<sub><var>k</var></sub></span></label>
+              <select id="mode">
+                <option value="none">A — No error (ε_k = 0)</option>
+                <option value="constant" selected>B — Constant (ε_k = ε)</option>
+                <option value="alternating">C — Alternating (ε_k = (−1)^k ε)</option>
+                <option value="proportional">D — Proportional (ε_k = ε·Ṽ_k)</option>
+              </select>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="eps"><span class="name">approximation error ε</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="1" step="0.01" value="0.4"><input type="number" data-for="eps" step="0.01" aria-label="ε 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="v0"><span class="name">초기 value <var>V</var><sub>0</sub> = <var class="acc-tilde">V</var><sub>0</sub></span><span class="hint">0 – 20</span></label>
+              <div class="control__row"><input type="range" id="v0" min="0" max="20" step="0.5" value="0"><input type="number" data-for="v0" step="0.5" aria-label="초기 value"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="K"><span class="name">iteration 횟수 <var>K</var></span><span class="hint">5 – 200</span></label>
+              <div class="control__row"><input type="range" id="K" min="5" max="200" step="1" value="60"><input type="number" data-for="K" step="1" aria-label="iteration 횟수"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="btn-row" style="justify-content: space-between; margin-bottom: 8px">
+            <div class="panel__title" style="margin: 0" id="chart-title">V<sub>k</sub> vs Ṽ<sub>k</sub></div>
+            <div class="seg" role="group" aria-label="y축 스케일">
+              <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
+              <button type="button" data-scale="log">Log</button>
+            </div>
+          </div>
+          <svg class="viz" id="chart" role="img" aria-label="exact와 approximate update의 iteration별 값"></svg>
+          <div class="legend" style="margin-top: 6px">
+            <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">Exact V<sub>k</sub></span></span>
+            <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">Approx. Ṽ<sub>k</sub></span></span>
+            <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">true fixed point V*</span></span>
+            <span class="legend__item t-orange"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">approx. fixed point / 진동 극한</span></span>
+          </div>
+          <p class="notes" id="scale-note" style="margin: 6px 0 0"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 주의</h2>
+      <ul>
+        <li><b>수학 모델입니다.</b> neural network를 학습한 결과가 아니라, “매 update에 이런 형태의 근사 오차가 섞인다면 어떻게 되는가”를 보여주는 단순화된 모델입니다.</li>
+        <li><b>Constant error.</b> <var class="acc-tilde">V</var>* = (1 + ε)/(1 − γ). 오차는 작아도 bootstrapping을 거치며 1/(1 − γ)배로 누적되어 편향(bias) ε/(1 − γ)이 됩니다. γ = 0.9, ε = 0.4이면 편향은 4입니다. 그래도 수렴은 합니다.</li>
+        <li><b>Alternating error.</b> 부호가 번갈아 바뀌면 하나의 값이 아니라 두 값 사이를 오가는 2-cycle로 수렴합니다: 짝수 <var>k</var>는 1/(1−γ) − ε/(1+γ), 홀수 <var>k</var>는 1/(1−γ) + ε/(1+γ), 진동 폭 2ε/(1+γ).</li>
+        <li><b>Proportional error.</b> <var class="acc-tilde">V</var><sub><var>k</var>+1</sub> = 1 + (γ + ε)<var class="acc-tilde">V</var><sub><var>k</var></sub>. 실질 계수 <var>c</var> = γ + ε가 1보다 작으면 1/(1 − <var>c</var>)로 (편향되어) 수렴하고, <var>c</var> = 1이면 매 iteration 1씩 선형 증가, <var>c</var> &gt; 1이면 지수적으로 커집니다. 이 분류는 r = 1, γ ≥ 0, ε ≥ 0인 이 예시 기준입니다.</li>
+        <li><b>유계인 오차 ≠ 발산.</b> 일정한 크기의 오차(B, C)는 결과를 편향시키거나 진동시킬 뿐 이 모델에서 발산을 만들지 않습니다. 발산은 오차가 값에 비례해 update 연산자 자체의 계수를 1 이상으로 만들 때(D) 나타납니다.</li>
+        <li><b>실제 fitted value/Q-iteration과의 관계.</b> 정확한 Bellman operator는 γ-contraction이라 수렴이 보장되지만, regression(근사)을 거친 전체 update 연산자는 일반적으로 contraction이라는 보장이 없습니다. 이 위젯의 오차 주입 실험은 그 직관을 보여줄 뿐이며, 실제 fitted Q-iteration이 발산한다는 증명은 아닙니다.</li>
+        <li><b>Log scale.</b> 값이 0.1 이하이면 0.1로 표시합니다(예: 초기값 0). 수치 카드는 실제 값을 표시합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const R = 1;
+      const LOG_FLOOR = 0.1;
+      const PRESETS = [
+        { id: 'exact', label: '1. Exact convergence', mode: 'none', gamma: 0.9, eps: 0 },
+        { id: 'biased', label: '2. Biased convergence', mode: 'constant', gamma: 0.9, eps: 0.4 },
+        { id: 'osc', label: '3. Oscillation', mode: 'alternating', gamma: 0.9, eps: 0.4 },
+        { id: 'lin', label: '4. Linear divergence', mode: 'proportional', gamma: 0.9, eps: 0.1 },
+        { id: 'exp', label: '5. Exponential divergence', mode: 'proportional', gamma: 0.9, eps: 0.3 },
+      ];
+      const modeSel = document.getElementById('mode');
+      let scale = 'linear';
+      let k = null; // 표시 중인 iteration (null이면 K)
+
+      const ctl = {
+        gamma: RLW.control('gamma', onParam), eps: RLW.control('eps', onParam),
+        v0: RLW.control('v0', onParam), K: RLW.control('K', onParam),
+      };
+      modeSel.addEventListener('change', onParam);
+
+      document.getElementById('presets').innerHTML = PRESETS.map((p) =>
+        '<button type="button" class="btn preset" data-preset="' + p.id + '"><b>' + p.label + '</b><small>γ = ' + p.gamma + ', ' +
+        (p.mode === 'none' ? 'ε = 0' : p.mode + ' ε = ' + p.eps) + '</small></button>').join('');
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+        const p = PRESETS.find((x) => x.id === b.dataset.preset);
+        modeSel.value = p.mode; ctl.gamma.set(p.gamma, true); ctl.eps.set(p.eps, true); onParam();
+      }));
+
+      const player = RLW.Player({
+        button: document.getElementById('play'), interval: 60,
+        onStart() { k = 0; update(); },
+        onTick() {
+          const K = Math.round(ctl.K.get());
+          k = Math.min(K, k + Math.max(1, Math.round(K / 60)));
+          update();
+          if (k >= K) { k = null; return false; }
+          return true;
+        },
+      });
+      function onParam() { if (player.playing) player.pause(); k = null; update(); }
+
+      function compute() {
+        const mode = modeSel.value, gamma = ctl.gamma.get(), eps = ctl.eps.get(), v0 = ctl.v0.get(), K = Math.round(ctl.K.get());
+        const kk = k === null ? K : Math.min(k, K);
+        const exact = M.discountIterate(R, gamma, v0, K);
+        const approx = M.approxBellmanPath(mode, R, gamma, eps, v0, K);
+        const an = M.approxBellmanAnalysis(mode, R, gamma, eps);
+        const ve = exact[kk], va = approx[kk];
+        const absErr = Math.abs(va - ve);
+        return {
+          mode, gamma, eps, v0, K, k: kk, exact, approx, an, ve, va, absErr,
+          relErr: Math.abs(ve) > 1e-12 ? absErr / Math.abs(ve) : null,
+          vstar: R / (1 - gamma),
+          epsK: kk > 0 ? M.approxError(mode, eps, kk - 1, approx[kk - 1]) : null,
+          preset: PRESETS.find((p) => p.mode === mode && Math.abs(p.gamma - gamma) < 1e-9 && Math.abs(p.eps - eps) < 1e-9) || null,
+        };
+      }
+
+      // 큰 수는 과학적 표기법
+      function big(v, d) {
+        if (!Number.isFinite(v)) return v > 0 ? '∞' : '−∞';
+        if (Math.abs(v) >= 1e6) { const e = Math.floor(Math.log10(Math.abs(v))); return (v < 0 ? '−' : '') + fmt(Math.abs(v) / 10 ** e, 2) + '×10^' + e; }
+        return fmt(v, d === undefined ? 4 : d);
+      }
+      function bigHTML(v, d) { return big(v, d).replace(/×10\^(\d+)/, ' × 10<sup>$1</sup>'); }
+
+      const STATUS = {
+        convergent: { label: 'Convergent', cls: 'green', text: '정확한 fixed point V*로 수렴합니다.' },
+        biased: { label: 'Biased Convergence', cls: 'orange', text: '수렴하지만 V*가 아닌 다른 값으로 수렴합니다.' },
+        oscillating: { label: 'Oscillating', cls: 'orange', text: '하나의 값이 아니라 두 값 사이를 번갈아 오갑니다(2-cycle).' },
+        linear: { label: 'Divergent (linear)', cls: 'red', text: 'c = 1이라 매 iteration 1씩 계속 증가합니다.' },
+        divergent: { label: 'Divergent (exponential)', cls: 'red', text: 'c > 1이라 값이 지수적으로 커집니다.' },
+      };
+
+      function render(s) {
+        const an = s.an;
+        document.getElementById('vstar').textContent = fmt(s.vstar, 4);
+        document.getElementById('eq-eps').innerHTML = {
+          none: 'ε<sub><var>k</var></sub> = 0',
+          constant: 'ε<sub><var>k</var></sub> = ε = ' + fmt(s.eps, 2),
+          alternating: 'ε<sub><var>k</var></sub> = (−1)<sup><var>k</var></sup> ε = ±' + fmt(s.eps, 2),
+          proportional: 'ε<sub><var>k</var></sub> = ε<var class="acc-tilde">V</var><sub><var>k</var></sub> ⇒ <var class="acc-tilde">V</var><sub><var>k</var>+1</sub> = 1 + (γ + ε)<var class="acc-tilde">V</var><sub><var>k</var></sub>, &nbsp;<var>c</var> = γ + ε = <b>' + fmt(an.c, 2) + '</b>',
+        }[s.mode];
+        document.getElementById('eq-step').innerHTML = s.k === 0
+          ? '<var>V</var><sub>0</sub> = <var class="acc-tilde">V</var><sub>0</sub> = ' + fmt(s.v0, 2) + ' <span class="faint">(초기값)</span>'
+          : '<var>k</var> = ' + s.k + ': <span class="t-green"><var>V</var><sub>' + s.k + '</sub> = 1 + ' + fmt(s.gamma, 2) + '×' + bigHTML(s.exact[s.k - 1]) + ' = <b>' + bigHTML(s.ve) + '</b></span>' +
+            ' &nbsp;·&nbsp; <span class="t-orange"><var class="acc-tilde">V</var><sub>' + s.k + '</sub> = 1 + ' + fmt(s.gamma, 2) + '×' + bigHTML(s.approx[s.k - 1]) + ' + (' + bigHTML(s.epsK) + ') = <b>' + bigHTML(s.va) + '</b></span>';
+        let fpHTML;
+        if (an.status === 'convergent') fpHTML = '<var class="acc-tilde">V</var>* = <var>V</var>* = ' + fmt(s.vstar, 4) + ' <span class="faint">(오차 없음)</span>';
+        else if (s.mode === 'constant') fpHTML = '<var class="acc-tilde">V</var>* = (1 + ε)/(1 − γ) = ' + fmt(1 + s.eps, 2) + '/' + fmt(1 - s.gamma, 2) + ' = <b class="t-orange">' + fmt(an.fp, 4) + '</b>, &nbsp;bias = ε/(1 − γ) = <b class="t-orange">' + fmt(an.bias, 4) + '</b>';
+        else if (an.status === 'oscillating') fpHTML = '극한 2-cycle: ' + fmt(an.low, 4) + ' (짝수 <var>k</var>) ↔ ' + fmt(an.high, 4) + ' (홀수 <var>k</var>), &nbsp;진동 폭 2ε/(1+γ) = <b class="t-orange">' + fmt(an.width, 4) + '</b>';
+        else if (an.status === 'biased') fpHTML = '<var class="acc-tilde">V</var>* = 1/(1 − <var>c</var>) = 1/' + fmt(1 - an.c, 2) + ' = <b class="t-orange">' + fmt(an.fp, 4) + '</b>, &nbsp;bias = <b class="t-orange">' + fmt(an.bias, 4) + '</b>';
+        else fpHTML = '<span class="t-red"><var>c</var> = ' + fmt(an.c, 2) + ' ≥ 1 → 유한한 fixed point로 수렴하지 않음</span>';
+        document.getElementById('eq-fp').innerHTML = fpHTML;
+
+        const st = STATUS[an.status];
+        const approxFpText = an.status === 'oscillating' ? fmt(an.low, 3) + ' ↔ ' + fmt(an.high, 3) : an.fp !== null ? fmt(an.fp, 4) : '없음';
+        document.getElementById('stats').innerHTML = [
+          stat('iteration k', s.k + ' / ' + s.K, ''),
+          stat('Exact V<sub>k</sub>', bigHTML(s.ve), 'green'),
+          stat('Approx. Ṽ<sub>k</sub>', bigHTML(s.va), 'orange'),
+          stat('|Ṽ<sub>k</sub> − V<sub>k</sub>|', bigHTML(s.absErr), ''),
+          stat('relative error', s.relErr === null ? '— (V<sub>k</sub> = 0)' : bigHTML(s.relErr * 100, 2) + '%', ''),
+          stat('true fixed point V*', fmt(s.vstar, 4), 'green'),
+          stat('approx. fixed point', approxFpText, an.fp === null && an.status !== 'oscillating' ? 'red' : 'orange'),
+          stat('effective coefficient c', fmt(an.c, 2), an.c >= 1 - 1e-9 ? 'red' : ''),
+        ].join('');
+        document.getElementById('status').innerHTML = '<div class="callout callout--' + (st.cls === 'green' ? 'ok' : st.cls === 'red' ? 'error' : 'warn') + '"><span class="badge badge--' + st.cls + '">' +
+          st.label + '</span> ' + st.text + '</div>';
+
+        // chart
+        const tf = scale === 'log' ? (v) => Math.log10(Math.max(LOG_FLOOR, v)) : (v) => v;
+        const hlines = [{ value: tf(s.vstar), className: 'stroke-green', textClass: 'fill-green', label: 'V* = ' + fmt(s.vstar, 2) }];
+        if (an.status === 'oscillating') hlines.push({ value: tf(an.low), className: 'stroke-orange' }, { value: tf(an.high), className: 'stroke-orange' });
+        else if (an.fp !== null && an.status !== 'convergent') hlines.push({ value: tf(an.fp), className: 'stroke-orange', textClass: 'fill-orange', label: 'Ṽ* = ' + fmt(an.fp, 2) });
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(560, el.clientWidth || 520));
+        RLW.lineChart(el, {
+          width: cw, height: 270, xMax: s.K, xLabel: 'iteration k',
+          yFormat: scale === 'log' ? (t) => (Number.isInteger(t) ? '1e' + t : '') : (t) => (Math.abs(t) >= 1e5 ? t.toExponential(0).replace('+', '') : fmt(t, Number.isInteger(t) ? 0 : 1)),
+          series: [
+            { values: s.exact.slice(0, s.k + 1).map(tf), className: 'stroke-green', highlight: s.k, dotClass: 'fill-green' },
+            { values: s.approx.slice(0, s.k + 1).map(tf), className: 'stroke-orange', highlight: s.k, dotClass: 'fill-orange' },
+          ],
+          hlines, marker: s.k,
+        });
+        document.getElementById('scale-note').innerHTML = scale === 'log' ? 'Log scale (log<sub>10</sub>). 0.1 이하 값은 0.1로 표시합니다.' : (an.status === 'divergent' ? 'Linear scale에서는 발산이 급격히 보입니다. Log scale로 바꾸면 지수 증가가 직선으로 보입니다.' : '');
+        document.querySelectorAll('[data-scale]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scale === scale)));
+        document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(!!s.preset && s.preset.id === b.dataset.preset)));
+        ctl.eps.el.disabled = s.mode === 'none';
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { scale = b.dataset.scale; update(); }));
+      document.getElementById('reset').addEventListener('click', () => {
+        player.pause(); k = null; scale = 'linear'; modeSel.value = 'constant';
+        Object.values(ctl).forEach((c) => c.reset(true));
+        update();
+      });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

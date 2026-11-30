@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Greedy vs Exploratory Learning · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="초기 Q가 부정확할 때 greedy policy는 더 좋은 action을 발견하지 못할 수 있고, ε-greedy exploration은 발견할 기회를 준다는 것을 seed 고정 실험으로 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .agents { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    .agents.is-single { grid-template-columns: minmax(0,1fr); }
+    @media (max-width: 640px) { .agents { grid-template-columns: minmax(0,1fr); } }
+    .seed input { width: 7em; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 18</div>
+      <h1>Greedy vs Exploratory Learning</h1>
+      <p class="lead standalone-only">초기 Q-function이 틀렸을 때 greedy만 따르면 더 좋은 action을 끝내 시도하지 않을 수 있습니다. 같은 환경에서 greedy agent와 ε-greedy agent를 실제로 학습시켜 비교합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Greedy vs Exploratory Learning widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">1-step bandit — Left: reward 1, Right: reward 10 (agent는 모름)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>Q</var>(<var>a</var>) ← <var>Q</var>(<var>a</var>) + <var>α</var>(<var>r</var> − <var>Q</var>(<var>a</var>)) &nbsp;<span class="faint">(선택한 action만 갱신)</span></div>
+          <div class="eq eq--wrap" id="eq-policy"></div>
+          <div class="eq eq--wrap" id="eq-last"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Experiment</div>
+        <div class="presets">
+          <button type="button" class="btn preset" data-exp="greedy"><b>A — Greedy only</b><small>ε = 0</small></button>
+          <button type="button" class="btn preset" data-exp="explore"><b>B — Exploration</b><small>ε = 0.2</small></button>
+          <button type="button" class="btn preset" data-exp="compare"><b>비교: A vs B 동시 실행</b><small>ε = 0 vs ε = 0.2</small></button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn" id="s1">Action × 1</button>
+        <button type="button" class="btn" id="s20">Action × 20</button>
+        <button type="button" class="btn" id="s100">Action × 100</button>
+        <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+        <button type="button" class="btn" id="reset">↺ Reset</button>
+      </div>
+
+      <div class="agents" id="agents" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="eps"><span class="name">exploration probability ε</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control">
+                <label class="control__label" for="mode"><span class="name">ε-greedy 정의</span></label>
+                <select id="mode"><option value="exclude" selected>greedy 제외 (강의 방식)</option><option value="include">전체 action 포함</option></select>
+              </div>
+              <div class="control seed">
+                <label class="control__label" for="seed"><span class="name">random seed</span></label>
+                <input type="number" id="seed" value="1" min="0" step="1">
+              </div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.05" max="1" step="0.05" value="0.3"><input type="number" data-for="alpha" step="0.05" aria-label="alpha 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="q0L"><span class="name">초기 <var>Q</var>(Left)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="q0L" min="0" max="10" step="0.1" value="0.5"><input type="number" data-for="q0L" step="0.1" aria-label="q0L 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="q0R"><span class="name">초기 <var>Q</var>(Right)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="q0R" min="0" max="10" step="0.1" value="0.1"><input type="number" data-for="q0R" step="0.1" aria-label="q0R 값"></div>
+            </div>
+            <div class="notes" id="run-note"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Q-value 변화</div>
+          <svg class="viz" id="qchart" role="img" aria-label="step에 따른 Q(Left), Q(Right)"></svg>
+          <div class="legend" style="margin-top:6px" id="qlegend"></div>
+          <div class="panel__title" style="margin-top:12px">Action selection frequency</div>
+          <svg class="viz" id="freq" role="img" aria-label="action별 선택 횟수"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>Greedy trap.</b> 초기 추정이 Q(Left) = 0.5 &gt; Q(Right) = 0.1이면 greedy agent(ε = 0)는 Left만 고릅니다. Right는 한 번도 시도되지 않아 Q(Right)가 갱신되지 않으므로, 실제 reward 10을 영영 알 수 없습니다.</li>
+        <li><b>Exploration.</b> ε &gt; 0이면 가끔 greedy가 아닌 action을 고릅니다. Right를 한 번이라도 경험하면 Q(Right)가 커져 greedy action이 바뀔 수 있습니다. 탐색에는 비용이 있어서(나쁜 action도 고름) exploration이 매번 더 좋은 결과를 보장하지는 않습니다. 이 예시에서 Right가 더 좋은 것은 환경을 그렇게 정했기 때문입니다.</li>
+        <li><b>ε-greedy의 두 정의.</b> 강의 방식은 탐색할 때 greedy action을 <b>제외</b>합니다(greedy 1 − ε, 나머지 ε/(|A| − 1)). 흔한 구현은 탐색할 때 전체 action에서 균등하게 고르므로 greedy 확률이 1 − ε + ε/|A|입니다. action이 2개이면 강의 방식에서 ε는 곧 “다른 action을 고를 확률”입니다.</li>
+        <li><b>실제 sampling.</b> 결과는 미리 정해진 것이 아니라 seed가 있는 난수 생성기(mulberry32)로 매번 실제로 뽑습니다. 같은 seed와 설정이면 같은 실험이 재현됩니다. 비교 모드에서 두 agent는 같은 seed로 각자의 난수열을 씁니다.</li>
+        <li><b>Tie-breaking.</b> 두 Q가 같으면 greedy action은 Left(첫 action)입니다. reward는 deterministic입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ACT = ['Left', 'Right'], REW = [1, 10], MAX_STEPS = 5000;
+      const ctl = { eps: RLW.control('eps', () => newRun('ε')), alpha: RLW.control('alpha', () => newRun('α')), q0L: RLW.control('q0L', () => newRun('초기 Q')), q0R: RLW.control('q0R', () => newRun('초기 Q')) };
+      const modeSel = document.getElementById('mode'), seedIn = document.getElementById('seed');
+      modeSel.addEventListener('change', () => newRun('ε-greedy 정의'));
+      seedIn.addEventListener('change', () => newRun('seed'));
+      let compare = false, agents = [], note = '';
+      function makeAgent(name, eps) {
+        const q = [ctl.q0L.get(), ctl.q0R.get()];
+        return { name, eps, q, cnt: [0, 0], total: 0, steps: 0, last: null, explored: false, hist: [q.slice()], rng: M.makeRng(parseInt(seedIn.value, 10) || 0) };
+      }
+      function newRun(what) {
+        if (player.playing) player.pause();
+        agents = compare ? [makeAgent('Agent A (ε = 0)', 0), makeAgent('Agent B (ε = ' + fmt(ctl.eps.get(), 2) + ')', ctl.eps.get())] : [makeAgent('Agent (ε = ' + fmt(ctl.eps.get(), 2) + ')', ctl.eps.get())];
+        note = what ? what + '이(가) 바뀌어 새 실험을 시작했습니다.' : '';
+        update();
+      }
+      function step(n) {
+        const alpha = ctl.alpha.get(), mode = modeSel.value;
+        for (const ag of agents) for (let i = 0; i < n && ag.steps < MAX_STEPS; i++) {
+          const { action, explored } = M.epsGreedyAct(ag.q, ag.eps, mode, ag.rng);
+          const r = REW[action];
+          ag.q[action] += alpha * (r - ag.q[action]);
+          ag.cnt[action] += 1; ag.total += r; ag.steps += 1; ag.last = action; ag.explored = explored;
+          ag.hist.push(ag.q.slice());
+        }
+        update();
+      }
+      const player = RLW.Player({ button: document.getElementById('play'), interval: 120, onTick() { step(1); return agents[0].steps < MAX_STEPS; } });
+      function compute() {
+        const eps = ctl.eps.get(), mode = modeSel.value;
+        return { eps, mode, agents: agents.map((ag) => ({ ...ag, greedy: M.maxArgmax(ag.q).argmax[0], probs: M.epsGreedyProbs(ag.q, ag.eps, mode) })) };
+      }
+      function render(s) {
+        const main = s.agents[s.agents.length - 1];
+        const p = main.probs;
+        document.getElementById('eq-policy').innerHTML = (s.mode === 'exclude'
+          ? 'ε-greedy (greedy 제외): greedy action 확률 1 − ε, 나머지 action 각 ε/(|A| − 1)'
+          : 'ε-greedy (전체 포함): greedy action 확률 1 − ε + ε/|A|, 나머지 각 ε/|A|') +
+          ' → 현재 ' + main.name + ': P(Left) = ' + fmt(p[0], 3) + ', P(Right) = ' + fmt(p[1], 3);
+        document.getElementById('eq-last').innerHTML = main.last === null ? '<span class="faint">아직 action을 선택하지 않았습니다.</span>'
+          : '마지막 선택: <b>' + ACT[main.last] + '</b> ' + (main.explored ? '<span class="badge badge--orange">exploration</span>' : '<span class="badge badge--green">greedy</span>') + ' → r = ' + REW[main.last] + ', <var>Q</var>(' + ACT[main.last] + ') = ' + fmt(main.q[main.last], 4);
+
+        const box = document.getElementById('agents');
+        box.className = 'agents' + (s.agents.length > 1 ? '' : ' is-single');
+        box.innerHTML = s.agents.map((ag) => '<div class="panel" data-agent="' + (ag.eps === 0 && s.agents.length > 1 ? 'A' : 'B') + '"><div class="panel__title">' + ag.name + '</div><div class="stats">' + [
+          stat('step (경험 수)', String(ag.steps), ''),
+          stat('Q(Left) / Q(Right)', fmt(ag.q[0], 3) + ' / ' + fmt(ag.q[1], 3), 'blue'),
+          stat('선택 횟수 L / R', ag.cnt[0] + ' / ' + ag.cnt[1], ''),
+          stat('누적 reward', String(ag.total), 'orange'),
+          stat('평균 reward', ag.steps ? fmt(ag.total / ag.steps, 3) : '—', ''),
+          stat('현재 greedy action', ACT[ag.greedy], ag.greedy === 1 ? 'green' : ''),
+          stat('Right 발견', ag.cnt[1] > 0 ? '예' : '아니오', ag.cnt[1] > 0 ? 'green' : 'red'),
+        ].join('') + '</div></div>').join('');
+
+        const series = [];
+        s.agents.forEach((ag, k) => {
+          const dashed = s.agents.length > 1 && k === 0;
+          series.push({ values: ag.hist.map((h) => h[0]), className: 'stroke-gray', dashed }, { values: ag.hist.map((h) => h[1]), className: 'stroke-blue', dashed });
+        });
+        const qe = document.getElementById('qchart');
+        const cw = Math.max(300, Math.min(560, qe.clientWidth || 520));
+        RLW.lineChart(qe, { width: cw, height: 220, xMax: Math.max(20, main.steps), xLabel: 'step', series,
+          hlines: [{ value: 10, className: 'stroke-green', textClass: 'fill-green', label: 'Right 실제 reward 10' }, { value: 1, className: 'stroke-gray', label: 'Left 실제 reward 1' }] });
+        document.getElementById('qlegend').innerHTML = '<span class="legend__item t-gray"><span class="legend__swatch"></span><span class="muted">Q(Left)</span></span><span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">Q(Right)</span></span>' +
+          (s.agents.length > 1 ? '<span class="legend__item"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">점선 = Agent A (ε = 0)</span></span>' : '');
+        const bars = [];
+        s.agents.forEach((ag) => { const tag = s.agents.length > 1 ? (ag.eps === 0 ? 'A ' : 'B ') : ''; bars.push({ label: tag + 'Left', value: ag.cnt[0], className: 'fill-gray', valueLabel: String(ag.cnt[0]) }, { label: tag + 'Right', value: ag.cnt[1], className: 'fill-blue', valueLabel: String(ag.cnt[1]) }); });
+        RLW.barChart(document.getElementById('freq'), bars, { height: 180 });
+        document.getElementById('run-note').textContent = note;
+        document.querySelectorAll('[data-exp]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.exp === 'compare') === compare && (compare || (b.dataset.exp === 'greedy') === (s.eps === 0)))));
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-exp]').forEach((b) => b.addEventListener('click', () => {
+        const e = b.dataset.exp;
+        compare = e === 'compare';
+        ctl.eps.set(e === 'greedy' ? 0 : 0.2, true);
+        newRun(null);
+      }));
+      document.getElementById('s1').addEventListener('click', () => { player.pause(); step(1); });
+      document.getElementById('s20').addEventListener('click', () => { player.pause(); step(20); });
+      document.getElementById('s100').addEventListener('click', () => { player.pause(); step(100); });
+      document.getElementById('reset').addEventListener('click', () => { compare = false; modeSel.value = 'exclude'; seedIn.value = '1'; Object.values(ctl).forEach((c) => c.reset(true)); newRun(null); });
+      newRun(null);
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

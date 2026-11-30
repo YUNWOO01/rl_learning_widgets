@@ -17,6 +17,7 @@ for (const w of data.widgets) {
   for (const f of required) if (w[f] === undefined || w[f] === '') errors.push(`${w.id || '?'}: missing "${f}"`);
   if (ids.has(w.id)) errors.push(`duplicate id: ${w.id}`);
   ids.add(w.id);
+  if (w.timestamp !== undefined && !/^\d{1,2}:\d{2}(:\d{2})?–\d{1,2}:\d{2}(:\d{2})?$/.test(w.timestamp)) errors.push(`${w.id}: timestamp must look like "35:30–36:44" (${w.timestamp})`);
   if (!lectureNums.has(w.lecture)) errors.push(`${w.id}: lecture ${w.lecture} not defined in "lectures"`);
   if (w.path.startsWith('/') || /^https?:/.test(w.path)) errors.push(`${w.id}: path must be relative (${w.path})`);
   const file = join(root, w.path);

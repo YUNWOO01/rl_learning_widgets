@@ -37,6 +37,7 @@
           <div class="eq" id="eq-step"></div>
           <div class="eq" id="eq-fixed"></div>
           <div class="eq" id="eq-closed"></div>
+          <div class="eq" id="eq-contract" hidden></div>
         </div>
       </div>
 
@@ -49,8 +50,8 @@
               <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
             </div>
             <div class="control accent-orange">
-              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">−2 – 2</span></label>
-              <div class="control__row"><input type="range" id="r" min="-2" max="2" step="0.1" value="1"><input type="number" data-for="r" step="0.1" aria-label="reward 값"></div>
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">−2 – 3</span></label>
+              <div class="control__row"><input type="range" id="r" min="-2" max="3" step="0.1" value="1"><input type="number" data-for="r" step="0.1" aria-label="reward 값"></div>
             </div>
             <div class="control accent-blue">
               <label class="control__label" for="v0"><span class="name">초기 value <var>V</var><sub>0</sub></span><span class="hint">−20 – 20</span></label>
@@ -61,8 +62,15 @@
               <div class="control__row"><input type="range" id="K" min="1" max="200" step="1" value="50"><input type="number" data-for="K" step="1" aria-label="iteration 횟수"></div>
             </div>
             <div class="btn-row">
+              <button type="button" class="btn" id="back" aria-label="이전 iteration">◀ Step</button>
+              <button type="button" class="btn" id="fwd" aria-label="다음 iteration">Step ▶</button>
               <button type="button" class="btn btn--primary" id="play">▶ Play</button>
               <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+            <label class="toggle"><input type="checkbox" id="compare"> 초기값 비교 모드 (두 번째 trajectory)</label>
+            <div class="control accent-orange" id="v0b-wrap">
+              <label class="control__label" for="v0b"><span class="name">비교용 초기 value <var>V′</var><sub>0</sub></span><span class="hint">−20 – 20</span></label>
+              <div class="control__row"><input type="range" id="v0b" min="-20" max="20" step="0.5" value="20"><input type="number" data-for="v0b" step="0.5" aria-label="비교용 V0 값"></div>
             </div>
           </div>
         </div>
@@ -80,6 +88,9 @@
         <div class="legend" style="margin-top: 6px">
           <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">V<sub>k</sub> (반복 계산)</span></span>
           <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">이론적 수렴값 r/(1−γ)</span></span>
+          <span class="legend__item t-blue"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">아직 진행하지 않은 iteration (예상 경로)</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch" style="height:6px;width:3px"></span><span class="muted">현재 오차 |V<sub>k</sub> − V<sub>∞</sub>|</span></span>
+          <span class="legend__item t-orange" id="legend-b" hidden><span class="legend__swatch"></span><span class="muted">비교 trajectory V′<sub>k</sub></span></span>
         </div>
       </div>
     </section>
@@ -92,6 +103,9 @@
         <li><b>수렴 속도.</b> 오차는 매 iteration마다 정확히 γ배가 됩니다: |<var>V</var><sub><var>k</var></sub> − <var>V</var><sub>∞</sub>| = γ<sup><var>k</var></sup> |<var>V</var><sub>0</sub> − <var>V</var><sub>∞</sub>|. γ가 1에 가까울수록 느리게 수렴합니다. 초기값 <var>V</var><sub>0</sub>는 수렴값에 영향을 주지 않고 속도(초기 오차)에만 영향을 줍니다.</li>
         <li><b>γ = 0.</b> <var>V</var><sub>1</sub> = <var>r</var>로 한 번에 수렴합니다. (미래를 전혀 고려하지 않음)</li>
         <li><b>γ = 1.</b> <var>r</var>/(1−γ)는 0으로 나누게 되어 정의되지 않습니다. <var>V</var><sub><var>k</var></sub> = <var>V</var><sub>0</sub> + <var>k r</var>이므로 <var>r</var> ≠ 0이면 선형으로 발산하고, <var>r</var> = 0이면 모든 값이 fixed point가 되어 <var>V</var><sub>0</sub>에 머무릅니다. (유일한 fixed point가 없음) 실제 episodic task에서는 terminal state가 있으면 γ = 1도 사용할 수 있지만, 이 예시에는 terminal state가 없습니다.</li>
+        <li><b>Fixed point의 존재 ≠ 반복 갱신의 수렴.</b> <var>V</var> = <var>r</var> + γ<var>V</var>를 만족하는 값(fixed point)이 있다는 것과, 아무 초기값에서 update를 반복했을 때 그 값으로 다가간다는 것은 별개의 명제입니다. 예를 들어 γ &gt; 1이어도 fixed point <var>r</var>/(1−γ)는 존재하지만, 반복하면 그 점에서 멀어집니다.</li>
+        <li><b>γ-contraction.</b> 이 예시에서 수렴이 보장되는 이유는 Bellman operator <var>B</var>(<var>V</var>) = <var>r</var> + γ<var>V</var>가 |<var>B</var>(<var>V</var>) − <var>B</var>(<var>V′</var>)| = γ|<var>V</var> − <var>V′</var>| 를 만족하는 γ-contraction(0 ≤ γ &lt; 1)이기 때문입니다. 비교 모드에서 두 trajectory 사이의 거리가 매 iteration 정확히 γ배로 줄어드는 것을 확인할 수 있고, 그래서 초기값과 관계없이 같은 fixed point로 모입니다.</li>
+        <li><b>V<sub>∞</sub>와 V*.</b> 이 MDP는 state와 action이 하나뿐이라 policy도 하나이므로, 수렴값 <var>V</var><sub>∞</sub>는 그 policy의 value이자 optimal value <var>V</var>*입니다.</li>
         <li>‘effective horizon’ 1/(1−γ)은 대략 몇 step 앞까지의 reward가 의미 있게 반영되는지를 나타내는 직관적 지표입니다.</li>
       </ul>
     </section>
@@ -120,7 +134,10 @@
         r: RLW.control('r', onParam),
         v0: RLW.control('v0', onParam),
         K: RLW.control('K', onParam),
+        v0b: RLW.control('v0b', onParam),
       };
+      const cmpBox = document.getElementById('compare');
+      cmpBox.addEventListener('change', onParam);
 
       const player = RLW.Player({
         button: document.getElementById('play'),
@@ -145,8 +162,13 @@
         const fp = M.discountFixedPoint(r, gamma);
         const vk = values[kk];
         const closed = M.discountClosedForm(r, gamma, v0, kk);
+        const compare = cmpBox.checked, v0b = ctl.v0b.get();
+        const valuesB = compare ? M.discountIterate(r, gamma, v0b, K) : null;
+        const errPrev = fp !== null && kk > 0 ? Math.abs(values[kk - 1] - fp) : null;
         return {
-          gamma, r, v0, K, k: kk, values, vk, closed, fp,
+          gamma, r, v0, K, k: kk, values, vk, closed, fp, compare, v0b, valuesB,
+          vkB: valuesB ? valuesB[kk] : null,
+          ratio: errPrev !== null && errPrev > 1e-12 ? Math.abs(vk - fp) / errPrev : null,
           prev: kk > 0 ? values[kk - 1] : null,
           err: fp === null ? null : Math.abs(vk - fp),
           kind: M.classifyDiscount(r, gamma),
@@ -175,6 +197,17 @@
           : '<var>V</var><sub><var>k</var></sub> − <var>V</var><sub>∞</sub> = γ<sup><var>k</var></sup>(<var>V</var><sub>0</sub> − <var>V</var><sub>∞</sub>) = <span class="num">' + fmt(s.gamma, 2) + '</span><sup>' + s.k +
             '</sup> × <span class="num">' + paren(s.v0 - s.fp, 3) + '</span> = <b>' + fmt(s.closed - s.fp, 4) + '</b> <span class="faint">(closed form)</span>';
 
+        const ce = document.getElementById('eq-contract');
+        ce.hidden = !s.compare;
+        if (s.compare) {
+          const dist = Math.abs(s.vk - s.vkB);
+          ce.innerHTML = '|<var>V</var><sub><var>k</var></sub> − <var>V′</var><sub><var>k</var></sub>| = γ<sup><var>k</var></sup>|<var>V</var><sub>0</sub> − <var>V′</var><sub>0</sub>| = ' +
+            fmt(s.gamma, 2) + '<sup>' + s.k + '</sup> × ' + fmt(Math.abs(s.v0 - s.v0b), 1) + ' = <b class="t-orange">' + fmt(dist, 4) + '</b> <span class="faint">(두 trajectory 사이 거리)</span>';
+        }
+        document.getElementById('legend-b').hidden = !s.compare;
+        document.getElementById('back').disabled = s.k <= 0;
+        document.getElementById('fwd').disabled = s.k >= s.K;
+
         let status;
         if (s.kind === 'converges') {
           status = '<div class="callout callout--ok"><b class="t-green">수렴</b> — γ = ' + fmt(s.gamma, 2) + ' &lt; 1 이므로 오차가 매 iteration마다 γ배로 줄어듭니다.' +
@@ -194,18 +227,31 @@
           stat('|V<sub>k</sub> − V<sub>∞</sub>|', s.err === null ? '—' : fmt(s.err, 4), s.err === null ? '' : ''),
           stat('|오차| ≤ 0.001 까지', s.kTol === null ? '도달 불가' : s.kTol + ' iter', s.kTol === null ? 'red' : ''),
           stat('effective horizon 1/(1−γ)', Number.isFinite(s.horizon) ? fmt(s.horizon, 1) : '∞', ''),
-        ].join('');
+          stat('contraction ratio |V<sub>k</sub>−V<sub>∞</sub>| / |V<sub>k−1</sub>−V<sub>∞</sub>|', s.ratio === null ? '—' : fmt(s.ratio, 4), ''),
+        ].join('') + (s.compare ? stat('비교: V′<sub>k</sub> (V′<sub>0</sub> = ' + fmt(s.v0b, 1) + ')', fmt(s.vkB, 4), 'orange') +
+          stat('|V<sub>k</sub> − V′<sub>k</sub>|', fmt(Math.abs(s.vk - s.vkB), 4), 'orange') : '');
 
         const shown = s.values.slice(0, s.k + 1);
         const chartEl = document.getElementById('chart');
         const cw = Math.max(300, Math.min(860, chartEl.clientWidth || 640));
         RLW.lineChart(chartEl, {
           width: cw, height: cw < 500 ? 240 : 260, xMax: s.K, xLabel: 'iteration k',
-          series: [{ values: shown, className: 'stroke-blue', dots: true, dotClass: 'fill-blue', highlight: s.k }],
+          series: [
+            { values: future(s.values, s.k), className: 'stroke-blue', dashed: true },
+            ...(s.compare ? [
+              { values: future(s.valuesB, s.k), className: 'stroke-orange', dashed: true },
+              { values: s.valuesB.slice(0, s.k + 1), className: 'stroke-orange', dots: true, dotClass: 'fill-orange', highlight: s.k },
+            ] : []),
+            { values: shown, className: 'stroke-blue', dots: true, dotClass: 'fill-blue', highlight: s.k },
+          ],
           hlines: s.fp === null ? [] : [{ value: s.fp, className: 'stroke-green', textClass: 'fill-green', label: 'V∞ = ' + fmt(s.fp, 2) }],
+          segments: s.fp === null || s.err < 1e-9 ? [] : [{ x: s.k, y1: s.vk, y2: s.fp, className: 'stroke-orange', label: s.k < s.K * 0.8 ? '오차 ' + fmt(s.err, 2) : null }],
           marker: s.k,
         });
       }
+
+      // k 이후의 예상 경로 (k 이전은 NaN → 그리지 않음)
+      function future(values, k) { return values.map((v, i) => (i >= k ? v : NaN)); }
 
       function stat(label, value, color) {
         return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
@@ -213,8 +259,14 @@
 
       function update() { render(compute()); }
 
+      document.getElementById('back').addEventListener('click', () => {
+        player.pause(); const K = Math.round(ctl.K.get()); k = Math.max(0, (k === null ? K : k) - 1); update();
+      });
+      document.getElementById('fwd').addEventListener('click', () => {
+        player.pause(); const K = Math.round(ctl.K.get()); const nk = Math.min(K, (k === null ? K : k) + 1); k = nk >= K ? null : nk; update();
+      });
       document.getElementById('reset').addEventListener('click', () => {
-        player.pause(); k = null;
+        player.pause(); k = null; cmpBox.checked = false;
         Object.values(ctl).forEach((c) => c.reset(true));
         update();
       });

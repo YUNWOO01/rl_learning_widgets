@@ -6,7 +6,7 @@
       "number": 7,
       "id": "lecture-07",
       "title": "Lecture 7",
-      "summary": "Bellman equation, value iteration, curse of dimensionality, fitted value iteration"
+      "summary": "Bellman equation, value/fitted Q-iteration, convergence, Q-learning, exploration, replay buffer"
     }
   ],
   "widgets": [
@@ -56,19 +56,23 @@
       "lecture": 7,
       "order": 3,
       "title": "Discount Factor and Convergence",
-      "description": "V(k+1) = r + γV(k)를 반복할 때 γ에 따른 수렴 속도, 수렴값 r/(1−γ), γ = 1에서의 발산을 확인한다.",
+      "description": "V(k+1) = r + γV(k)를 반복할 때 γ에 따른 수렴 속도, fixed point r/(1−γ), γ = 1에서의 발산을 확인한다. 초기값 두 개를 비교해 γ-contraction도 본다.",
       "path": "lectures/lecture-07/discount-convergence.html",
       "concepts": [
         "discount factor",
         "contraction",
         "fixed point",
-        "convergence"
+        "convergence",
+        "γ-contraction"
       ],
       "tags": [
         "gamma",
         "γ",
         "divergence",
-        "horizon"
+        "horizon",
+        "fixed point",
+        "Step",
+        "비교 모드"
       ],
       "added": "2026-11-30"
     },
@@ -209,6 +213,236 @@
         "argmin",
         "learning rate",
         "loss"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-shared-parameters",
+      "lecture": 7,
+      "order": 11,
+      "title": "Shared Parameters and Function Approximation",
+      "description": "한 state를 학습할 때 tabular는 그 칸만, 공유 파라미터 θ를 쓰는 V_θ(s) = θs는 다른 state의 value도 함께 바뀌는 것을 비교한다.",
+      "path": "lectures/lecture-07/shared-parameters.html",
+      "concepts": [
+        "shared parameters",
+        "function approximation",
+        "generalization",
+        "tabular representation"
+      ],
+      "tags": [
+        "θ",
+        "exact fit",
+        "gradient descent"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-approximate-bellman-convergence",
+      "lecture": 7,
+      "order": 12,
+      "title": "Exact vs Approximate Bellman Update",
+      "description": "근사 오차 ε_k의 형태(없음·상수·교대·비례)에 따라 Bellman update가 수렴, 편향된 수렴, 진동, 발산하는 모습을 비교한다.",
+      "path": "lectures/lecture-07/approximate-bellman-convergence.html",
+      "concepts": [
+        "approximation error",
+        "convergence guarantee",
+        "contraction mapping",
+        "fixed point"
+      ],
+      "tags": [
+        "bias",
+        "oscillation",
+        "divergence",
+        "fitted Q-iteration"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-q-network-architecture",
+      "lecture": 7,
+      "order": 13,
+      "title": "Q-Network Architecture Comparison",
+      "description": "(s, a) → scalar Q와 s → vector Q 두 구조를 비교하고, 두 방식에서 max와 argmax(동률 처리 포함)가 같음을 확인한다.",
+      "path": "lectures/lecture-07/q-network-architecture.html",
+      "concepts": [
+        "Q-network",
+        "scalar vs vector output",
+        "max vs argmax",
+        "discrete action"
+      ],
+      "tags": [
+        "DQN",
+        "SAC",
+        "DDPG",
+        "forward pass",
+        "tie-breaking"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-target-update-vs-gradient-steps",
+      "lecture": 7,
+      "order": 14,
+      "timestamp": "35:30–36:44",
+      "title": "Bellman Target Update vs Gradient Steps",
+      "description": "고정된 target에 대한 gradient step과 Bellman target 재계산을 구분해, regression loss가 0이어도 Q*가 아닐 수 있음을 계단형 target 그래프로 본다.",
+      "path": "lectures/lecture-07/target-update-vs-gradient-steps.html",
+      "concepts": [
+        "fitted Q-iteration",
+        "Bellman target",
+        "regression",
+        "convergence"
+      ],
+      "tags": [
+        "target 재계산",
+        "gradient step",
+        "hyperparameter"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-off-policy-bellman-target",
+      "lecture": 7,
+      "order": 15,
+      "timestamp": "38:01–39:25",
+      "title": "Behavior Policy vs Target Policy",
+      "description": "behavior policy가 달라도 같은 transition과 같은 Q-function이면 Bellman target이 같다는 off-policy 성질을 확인한다.",
+      "path": "lectures/lecture-07/off-policy-bellman-target.html",
+      "concepts": [
+        "off-policy learning",
+        "behavior policy",
+        "target policy",
+        "Bellman target"
+      ],
+      "tags": [
+        "transition",
+        "coverage",
+        "terminal"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-bellman-error-policy-performance",
+      "lecture": 7,
+      "order": 16,
+      "timestamp": "39:33–42:05",
+      "title": "Bellman Error vs Policy Performance",
+      "description": "Q 예측 오차(MSE)와 greedy policy의 실제 return·optimality gap이 일대일 관계가 아님을 preset으로 비교한다.",
+      "path": "lectures/lecture-07/bellman-error-policy-performance.html",
+      "concepts": [
+        "Bellman error",
+        "policy performance",
+        "greedy policy"
+      ],
+      "tags": [
+        "MSE",
+        "optimality gap",
+        "tie-breaking"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-watkins-q-learning-update",
+      "lecture": 7,
+      "order": 17,
+      "timestamp": "42:05–43:25",
+      "title": "Watkins Q-learning Update",
+      "description": "Bellman target, TD error δ, learning rate α로 tabular Q-learning update가 Q를 target 쪽으로 옮기는 과정을 단계별로 본다.",
+      "path": "lectures/lecture-07/watkins-q-learning-update.html",
+      "concepts": [
+        "Q-learning",
+        "TD error",
+        "learning rate",
+        "terminal state"
+      ],
+      "tags": [
+        "Watkins",
+        "tabular",
+        "update"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-exploration-greedy-trap",
+      "lecture": 7,
+      "order": 18,
+      "timestamp": "43:25–45:09",
+      "title": "Greedy vs Exploratory Learning",
+      "description": "초기 Q가 틀린 bandit에서 greedy agent는 좋은 action을 발견하지 못하고 ε-greedy는 발견할 기회를 얻는 것을 seed 고정 실험으로 비교한다.",
+      "path": "lectures/lecture-07/exploration-greedy-trap.html",
+      "concepts": [
+        "exploration–exploitation",
+        "ε-greedy",
+        "greedy trap"
+      ],
+      "tags": [
+        "bandit",
+        "random seed",
+        "비교 모드"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-exploration-strategies",
+      "lecture": 7,
+      "order": 19,
+      "timestamp": "45:09–48:39",
+      "title": "Exploration Strategy Comparison",
+      "description": "greedy, ε-greedy(두 정의), Boltzmann의 action 확률을 같은 Q에서 비교하고 실제 sampling 빈도와 대조한다.",
+      "path": "lectures/lecture-07/exploration-strategies.html",
+      "concepts": [
+        "ε-greedy",
+        "Boltzmann exploration",
+        "softmax",
+        "temperature"
+      ],
+      "tags": [
+        "sampling",
+        "numerically stable",
+        "random seed"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-long-horizon-exploration",
+      "lecture": 7,
+      "order": 20,
+      "timestamp": "48:49–49:33",
+      "title": "Long-horizon Exploration Probability",
+      "description": "특정 action sequence를 무작위로 맞출 확률 (1/N)^H가 지수적으로 줄어드는 것과, GridWorld에서 랜덤 탐색 vs 방문 횟수 기반 탐색의 coverage를 비교한다.",
+      "path": "lectures/lecture-07/long-horizon-exploration.html",
+      "concepts": [
+        "exploration",
+        "long horizon",
+        "state-space exploration"
+      ],
+      "tags": [
+        "random trial",
+        "coverage",
+        "count-based",
+        "log scale"
+      ],
+      "added": "2026-11-30"
+    },
+    {
+      "id": "l07-experience-replay",
+      "lecture": 7,
+      "order": 21,
+      "timestamp": "49:38–50:26",
+      "title": "Experience Replay Simulator",
+      "description": "FIFO replay buffer에 transition을 모으고 무작위 mini-batch로 Bellman target, TD error, batch loss를 계산해 tabular Q-learning을 수행한다.",
+      "path": "lectures/lecture-07/experience-replay.html",
+      "concepts": [
+        "experience replay",
+        "replay buffer",
+        "mini-batch",
+        "Q-learning"
+      ],
+      "tags": [
+        "FIFO",
+        "uniform sampling",
+        "TD error",
+        "batch loss"
       ],
       "added": "2026-11-30"
     }

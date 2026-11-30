@@ -267,6 +267,7 @@
    * series: [{values:number[], className, dashed, dots}]
    * hlines: [{value, className, label}]
    * marker: index (현재 iteration 표시)
+   * yFormat: (tick) => string  (선택, 예: log scale 눈금을 '1e3'으로)
    */
   function lineChart(el, cfg) {
     const W = cfg.width || 600, H = cfg.height || 260;
@@ -285,7 +286,7 @@
     const ga = svg('g', { class: 'axis' }, el);
     niceTicks(lo, hi, 5).forEach((t) => {
       svg('line', { x1: m.left, x2: W - m.right, y1: y(t), y2: y(t) }, gx);
-      svg('text', { x: m.left - 6, y: y(t) + 4, 'text-anchor': 'end', text: fmt(t, Math.abs(t) >= 100 || Number.isInteger(t) ? 0 : 1) }, ga);
+      svg('text', { x: m.left - 6, y: y(t) + 4, 'text-anchor': 'end', text: cfg.yFormat ? cfg.yFormat(t) : fmt(t, Math.abs(t) >= 100 || Number.isInteger(t) ? 0 : 1) }, ga);
     });
     niceTicks(0, Math.max(1, n), 6).filter((t) => Number.isInteger(t)).forEach((t) => {
       svg('text', { x: x(t), y: H - m.bottom + 16, 'text-anchor': 'middle', text: String(t) }, ga);
@@ -302,6 +303,13 @@
     if (cfg.marker !== undefined && cfg.marker !== null) {
       svg('line', { x1: x(cfg.marker), x2: x(cfg.marker), y1: m.top, y2: H - m.bottom, class: 'stroke-gray', 'stroke-width': 1, 'stroke-dasharray': '2 3' }, el);
     }
+
+    // 세로 구간 (예: 현재 값과 fixed point 사이의 오차) — segments: [{ x, y1, y2, className, label }]
+    (cfg.segments || []).forEach((sg) => {
+      if (!Number.isFinite(sg.y1) || !Number.isFinite(sg.y2)) return;
+      svg('line', { x1: x(sg.x), x2: x(sg.x), y1: y(sg.y1), y2: y(sg.y2), class: sg.className || 'stroke-orange', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.85 }, el);
+      if (sg.label) svg('text', { x: x(sg.x) + 7, y: (y(sg.y1) + y(sg.y2)) / 2 + 4, 'font-size': 11, class: (sg.textClass || 'fill-orange') + ' halo', text: sg.label }, el);
+    });
 
     cfg.series.forEach((s) => {
       const pts = [];

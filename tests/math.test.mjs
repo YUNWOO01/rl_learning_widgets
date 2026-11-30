@@ -268,3 +268,220 @@ test('W10: α=1 한 step, 1<α<2 진동 수렴, α=2 진동, α>2 발산 (유한
   const div = M.gradientDescentPath(2, 6.5, 2.2, 60);
   assert.ok(Math.abs(div[60] - 6.5) > 1e4 && div.every(Number.isFinite));
 });
+
+/* ---------------- Widget 03 확장: fixed point / contraction ---------------- */
+test('W03+: r=1, γ=0.9 검증 수치 (V*=10, V1=1, V2=1.9, V3=2.71, V0=20→V1=19)', () => {
+  close(M.discountFixedPoint(1, 0.9), 10);
+  const a = M.discountIterate(1, 0.9, 0, 3);
+  close(a[1], 1); close(a[2], 1.9); close(a[3], 2.71);
+  close(M.discountIterate(1, 0.9, 20, 1)[1], 19);
+});
+test('W03+: γ-contraction — 두 trajectory 거리 = γ^k|V0 − V0′|, 같은 fixed point', () => {
+  const a = M.discountIterate(1, 0.9, 0, 100), b = M.discountIterate(1, 0.9, 20, 100);
+  for (const k of [0, 1, 5, 50, 100]) close(Math.abs(a[k] - b[k]), 0.9 ** k * 20, 1e-9);
+  close(a[100], 10, 1e-3); close(b[100], 10, 1e-3);
+  for (let k = 1; k <= 30; k++) close(Math.abs(a[k] - 10) / Math.abs(a[k - 1] - 10), 0.9, 1e-9); // contraction ratio
+});
+
+/* ---------------- Widget 11: shared parameters ---------------- */
+test('W11: θ=2, s1 target 3 exact → θ=3, FA (3,6,9), tabular (3,4,6)', () => {
+  const S = [1, 2, 3];
+  const th = M.fitSharedTheta(2, S[0], 3, 'exact');
+  close(th, 3);
+  assert.deepEqual(S.map((s) => th * s), [3, 6, 9]);
+  assert.deepEqual(M.fitTabular([2, 4, 6], 0, 3, 'exact'), [3, 4, 6]);
+});
+test('W11: 공유 파라미터 갱신 시 모든 state의 value가 변함 (tabular는 한 칸만)', () => {
+  const S = [1, 2, 3];
+  const th = M.fitSharedTheta(2, S[2], 3, 'exact'); // s3 target 3 → θ = 1
+  close(th, 1);
+  S.forEach((s, j) => assert.notEqual(th * s, 2 * s));
+  const t = M.fitTabular([2, 4, 6], 2, 3, 'exact');
+  assert.deepEqual(t, [2, 4, 3]);
+});
+test('W11: gradient descent θ ← θ − α(θs − y)s', () => {
+  close(M.fitSharedTheta(2, 1, 3, 'gd', 0.1), 2.1);
+  close(M.fitSharedTheta(2, 3, 3, 'gd', 0.1), 2 - 0.1 * 3 * 3); // 1.1
+  close(M.fitTabular([2, 4, 6], 0, 3, 'gd', 0.1)[0], 2.1);
+  // α s² < 2 이면 반복 시 y/s로 수렴
+  let th = 2; for (let i = 0; i < 200; i++) th = M.fitSharedTheta(th, 3, 3, 'gd', 0.2);
+  close(th, 1, 1e-9);
+});
+
+/* ---------------- Widget 12: approximate Bellman ---------------- */
+test('W12: 오차 없음 → exact와 동일', () => {
+  const a = M.approxBellmanPath('none', 1, 0.9, 0.4, 0, 50), e = M.discountIterate(1, 0.9, 0, 50);
+  a.forEach((v, i) => close(v, e[i]));
+  assert.equal(M.approxBellmanAnalysis('none', 1, 0.9, 0.4).status, 'convergent');
+  assert.equal(M.approxBellmanAnalysis('constant', 1, 0.9, 0).status, 'convergent');
+});
+test('W12: constant ε=0.4, γ=0.9 → Ṽ*=14, bias 4', () => {
+  const an = M.approxBellmanAnalysis('constant', 1, 0.9, 0.4);
+  assert.equal(an.status, 'biased'); close(an.fp, 14); close(an.bias, 4);
+  close(M.approxBellmanPath('constant', 1, 0.9, 0.4, 0, 400)[400], 14, 1e-9);
+});
+test('W12: alternating ε=0.4 → 2-cycle, 폭 2ε/(1+γ)', () => {
+  const an = M.approxBellmanAnalysis('alternating', 1, 0.9, 0.4);
+  assert.equal(an.status, 'oscillating'); close(an.width, 0.8 / 1.9);
+  const p = M.approxBellmanPath('alternating', 1, 0.9, 0.4, 0, 400);
+  close(p[400], an.low, 1e-9); close(p[399], an.high, 1e-9);
+  close(p[399] - p[400], an.width, 1e-9);
+});
+test('W12: proportional — c<1 수렴, c=1 선형, c>1 지수 (overflow 없음)', () => {
+  let an = M.approxBellmanAnalysis('proportional', 1, 0.5, 0.3);
+  assert.equal(an.status, 'biased'); close(an.fp, 1 / (1 - 0.8));
+  close(M.approxBellmanPath('proportional', 1, 0.5, 0.3, 0, 300)[300], 5, 1e-9);
+  an = M.approxBellmanAnalysis('proportional', 1, 0.9, 0.1);
+  assert.equal(an.status, 'linear');
+  const lin = M.approxBellmanPath('proportional', 1, 0.9, 0.1, 0, 60);
+  lin.forEach((v, k) => close(v, k, 1e-9));
+  assert.equal(M.approxBellmanAnalysis('proportional', 1, 0.9, 0.3).status, 'divergent');
+  const ex = M.approxBellmanPath('proportional', 1, 0.99, 1, 20, 200);
+  assert.ok(ex.every(Number.isFinite) && ex[200] > 1e60);
+});
+
+/* ---------------- Widget 13: Q-network ---------------- */
+test('W13: scalar/vector 평가 결과의 max·argmax 일치, 동률 tie-breaking', () => {
+  const Q = [[3, 7, 5, 2, 4, 6, 1, 8], [6, 2, 8, 4, 7, 3, 5, 1], [2, 4, 3, 9, 1, 8, 6, 5]];
+  for (let s = 0; s < 3; s++) for (let n = 2; n <= 8; n++) {
+    const scalar = Array.from({ length: n }, (_, a) => Q[s][a]);
+    const vector = Q[s].slice(0, n);
+    assert.deepEqual(M.greedyFromQ(scalar), M.greedyFromQ(vector));
+  }
+  const g = M.greedyFromQ([3, 7, 5, 2]); assert.equal(g.max, 7); assert.equal(g.chosen, 1);
+  const t = M.greedyFromQ([5, 9, 9, 1]); assert.deepEqual(t.candidates, [1, 2]); assert.equal(t.chosen, 1);
+});
+
+/* ================= Lecture 7 (33:24–51:13) widgets ================= */
+
+test('RNG: 같은 seed → 같은 수열, 다른 seed → 다른 수열, [0,1)', () => {
+  const a = M.makeRng(42), b = M.makeRng(42), c = M.makeRng(43);
+  const xa = Array.from({ length: 50 }, a), xb = Array.from({ length: 50 }, b), xc = Array.from({ length: 50 }, c);
+  assert.deepEqual(xa, xb); assert.notDeepEqual(xa, xc);
+  assert.ok(xa.every((x) => x >= 0 && x < 1));
+});
+
+/* W14: target update vs gradient steps */
+test('W14: Q=0, y=1, α=0.2 → Q1=0.2, 반복하면 1, 재계산 y=1.9, Q*=10', () => {
+  let q = 0; const y = M.bellmanTarget(1, 0.9, 0, false);
+  close(y, 1);
+  q = M.tdUpdate(q, 1, 0.9, 0, 0.2, false).qNew; close(q, 0.2);
+  for (let i = 0; i < 200; i++) q = q - 0.2 * (q - y); // target 고정
+  close(q, 1, 1e-9);
+  close(M.bellmanTarget(1, 0.9, q, false), 1.9, 1e-9);
+  close(M.discountFixedPoint(1, 0.9), 10);
+});
+test('W14: target 재계산을 반복하면 (regression 수렴 후마다) Q*로 수렴', () => {
+  let q = 0;
+  for (let it = 0; it < 300; it++) { const y = 1 + 0.9 * q; for (let g = 0; g < 200; g++) q -= 0.2 * (q - y); }
+  close(q, 10, 1e-6);
+});
+
+/* W15: off-policy target */
+test('W15: y = 1 + 0.9 × max(3,5,8) = 8.2, behavior policy와 무관, terminal이면 r', () => {
+  const q = [3, 5, 8];
+  close(M.bellmanTarget(1, 0.9, Math.max(...q), false), 8.2);
+  close(M.bellmanTarget(1, 0.9, Math.max(...q), true), 1);
+});
+
+/* W16: Bellman error vs performance */
+test('W16: preset A/B/C', () => {
+  let r = M.bellmanErrorPerformance([9.4, 9.6], [10, 9]);
+  close(r.mse, 0.36); assert.equal(r.chosen, 1); assert.equal(r.ret, 9); assert.equal(r.gap, 1);
+  r = M.bellmanErrorPerformance([15, 1], [10, 9]);
+  close(r.mse, 44.5); assert.equal(r.chosen, 0); assert.equal(r.gap, 0);
+  r = M.bellmanErrorPerformance([10, 9], [10, 9]);
+  assert.equal(r.mse, 0); assert.equal(r.ret, 10);
+  r = M.bellmanErrorPerformance([7, 7], [10, 9]); // 동률 → A
+  assert.equal(r.chosen, 0);
+});
+
+/* W17: Watkins Q-learning */
+test('W17: Q=2, r=1, maxQ=8, γ=0.9, α=0.3 → y=8.2, δ=6.2, Q=3.86', () => {
+  const u = M.tdUpdate(2, 1, 0.9, 8, 0.3, false);
+  close(u.y, 8.2); close(u.delta, 6.2); close(u.qNew, 3.86);
+  close(M.tdUpdate(2, 1, 0.9, 8, 0, false).qNew, 2);
+  close(M.tdUpdate(2, 1, 0.9, 8, 0.5, false).qNew, 5.1);
+  close(M.tdUpdate(2, 1, 0.9, 8, 1, false).qNew, 8.2);
+  const t = M.tdUpdate(2, 1, 0.9, 8, 0.3, true);
+  close(t.y, 1); close(t.qNew, 2 + 0.3 * (1 - 2));
+  const n = M.tdUpdate(-3, -2, 0.9, -5, 0.5, false); close(n.y, -6.5); close(n.qNew, -4.75);
+});
+
+/* W18/W19: exploration probabilities */
+test('W19: ε=0.3, |A|=4 → exclude 70/10/10/10, include 77.5/7.5/7.5/7.5', () => {
+  const q = [10, 9, 3, -10];
+  const ex = M.epsGreedyProbs(q, 0.3, 'exclude'), inc = M.epsGreedyProbs(q, 0.3, 'include');
+  close(ex[0], 0.7); ex.slice(1).forEach((p) => close(p, 0.1));
+  close(inc[0], 0.775); inc.slice(1).forEach((p) => close(p, 0.075));
+  close(ex.reduce((a, b) => a + b), 1); close(inc.reduce((a, b) => a + b), 1);
+  M.epsGreedyProbs(q, 1, 'include').forEach((p) => close(p, 0.25));
+  assert.deepEqual(M.greedyProbs([5, 9, 9, 1]), [0, 1, 0, 0]); // 동률 → 첫 index
+});
+test('W19: stable softmax — 합 1, 동률 동일 확률, 극단값에서도 NaN 없음', () => {
+  const p = M.softmaxProbs([10, 9, 3, -10], 1);
+  close(p.reduce((a, b) => a + b), 1);
+  close(p[0] / p[1], Math.E, 1e-9);
+  const t = M.softmaxProbs([4, 4, 1], 2); close(t[0], t[1]);
+  const lo = M.softmaxProbs([10, 9, 3, -100], 0.1);
+  assert.ok(lo.every(Number.isFinite)); close(lo[0], 1, 1e-4);
+  assert.ok(M.softmaxProbs([10, 9, 3, -100], 1)[3] < 1e-40);
+  const hi = M.softmaxProbs([1000, 999, 998], 0.1); assert.ok(hi.every(Number.isFinite)); // overflow 없음
+  M.softmaxProbs([10, 9, 3, -10], 1e9).forEach((x) => close(x, 0.25, 1e-6));
+});
+test('W19: sampling 빈도가 이론 확률에 가까움 (seed 고정)', () => {
+  const rng = M.makeRng(7), probs = M.epsGreedyProbs([10, 9, 3, -10], 0.3, 'exclude');
+  const cnt = [0, 0, 0, 0]; for (let i = 0; i < 20000; i++) cnt[M.sampleIndex(probs, rng)]++;
+  cnt.forEach((c, i) => close(c / 20000, probs[i], 0.015));
+});
+test('W18: ε=0 greedy agent는 Right를 발견하지 못함, ε>0이면 발견 (seed 고정)', () => {
+  function run(eps, steps, seed) {
+    const rng = M.makeRng(seed), q = [0.5, 0.1], R = [1, 10], cnt = [0, 0];
+    for (let t = 0; t < steps; t++) { const { action } = M.epsGreedyAct(q, eps, 'exclude', rng); q[action] += 0.3 * (R[action] - q[action]); cnt[action]++; }
+    return { q, cnt };
+  }
+  const g = run(0, 200, 1); assert.equal(g.cnt[1], 0); close(g.q[1], 0.1);
+  const e = run(0.2, 200, 1); assert.ok(e.cnt[1] > 0 && e.q[1] > e.q[0]);
+  assert.deepEqual(run(0.2, 200, 5), run(0.2, 200, 5)); // 재현성
+});
+
+/* W20: long-horizon */
+test('W20: N=4, H=5 → P=1/1024, E=1024, P(≥1 in M) 정확', () => {
+  close(10 ** M.sequenceProbLog10(4, 5), 1 / 1024, 1e-15);
+  close(M.atLeastOneSuccess(1 / 1024, 1024), 1 - (1023 / 1024) ** 1024, 1e-12);
+  const tiny = 10 ** M.sequenceProbLog10(10, 20); // 1e-20
+  close(M.atLeastOneSuccess(tiny, 1e6) / 1e-14, 1, 1e-6); // 1 − (1−p)^M ≈ Mp, 직접 계산하면 0이 됨
+  assert.equal(1 - (1 - tiny) ** 1e6, 0);
+});
+test('W20: random trial 성공률 ≈ (1/N)^H (seed 고정)', () => {
+  const rng = M.makeRng(3), target = [0, 1, 2];
+  let s = 0; for (let i = 0; i < 64000; i++) if (M.randomSequenceTrial(target, 4, rng).success) s++;
+  close(s / 64000, 1 / 64, 0.003);
+});
+
+/* W21: replay buffer */
+test('W21: FIFO 용량 유지, 가장 오래된 것부터 제거', () => {
+  const b = M.createReplayBuffer(4);
+  for (let i = 1; i <= 6; i++) M.replayPush(b, { id: i });
+  assert.deepEqual(b.items.map((t) => t.id), [3, 4, 5, 6]);
+  assert.deepEqual(b.evicted.map((t) => t.id), [1, 2]);
+  M.replaySetCapacity(b, 2);
+  assert.deepEqual(b.items.map((t) => t.id), [5, 6]); // 최근 것 유지
+});
+test('W21: 비복원 sampling — batch 내 중복 없음, 저장 수로 제한, uniform', () => {
+  const b = M.createReplayBuffer(10); for (let i = 0; i < 10; i++) M.replayPush(b, { id: i });
+  const rng = M.makeRng(11), cnt = new Array(10).fill(0);
+  for (let t = 0; t < 5000; t++) {
+    const s = M.replaySample(b, 4, rng); assert.equal(new Set(s.map((x) => x.id)).size, 4);
+    s.forEach((x) => cnt[x.id]++);
+  }
+  cnt.forEach((c) => close(c / 5000, 0.4, 0.03));
+  const small = M.createReplayBuffer(10); M.replayPush(small, { id: 0 }); M.replayPush(small, { id: 1 });
+  assert.equal(M.replaySample(small, 8, rng).length, 2);
+});
+test('W21: batch target / TD error / loss', () => {
+  const ys = [M.bellmanTarget(0, 0.9, 1, false), M.bellmanTarget(1, 0.9, 5, true)];
+  close(ys[0], 0.9); close(ys[1], 1);
+  const deltas = [ys[0] - 0.5, ys[1] - 0];
+  close(deltas.reduce((s, d) => s + d * d, 0) / 2, (0.16 + 1) / 2);
+});

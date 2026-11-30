@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Q-Network Architecture Comparison · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="(s,a)→scalar Q와 s→vector Q 두 가지 Q-network 구조를 비교하고, 두 방식의 max와 argmax가 같음을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .arch { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .arch.is-single { grid-template-columns: minmax(0, 1fr); }
+    .arch.is-single .viz { max-width: 560px; margin: 0 auto; }
+    @media (max-width: 640px) { .arch { grid-template-columns: minmax(0, 1fr); } }
+    .q-edit { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+    .q-edit label { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--fg-muted); }
+    .q-edit input { width: 100%; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 150px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 13</div>
+      <h1>Q-Network Architecture Comparison</h1>
+      <p class="lead standalone-only">같은 Q-function을 <b>(s, a) → scalar</b>로 구현할 수도, <b>s → vector</b>로 구현할 수도 있습니다. 어느 쪽이든 별도의 V-network나 actor 없이 Q 값에서 max와 argmax를 바로 계산할 수 있습니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Q-network architecture widget">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="row2">
+              <div class="control">
+                <label class="control__label" for="state"><span class="name">입력 state</span></label>
+                <select id="state"><option value="0" selected>s1</option><option value="1">s2</option><option value="2">s3</option></select>
+              </div>
+              <div class="control">
+                <span class="control__label"><span class="name">architecture</span></span>
+                <div class="seg" role="group" aria-label="architecture">
+                  <button type="button" data-arch="scalar">Scalar</button>
+                  <button type="button" data-arch="vector">Vector</button>
+                  <button type="button" data-arch="both" aria-pressed="true">비교</button>
+                </div>
+              </div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="n"><span class="name">discrete action 개수 |A|</span><span class="hint">2 – 8</span></label>
+              <div class="control__row"><input type="range" id="n" min="2" max="8" step="1" value="4"><input type="number" data-for="n" step="1" aria-label="action 개수"></div>
+            </div>
+            <div>
+              <div class="control__label" style="margin-bottom: 4px"><span class="name">Q<sub>θ</sub>(<span id="q-state">s1</span>, a) 값 수정</span><span class="hint">예시 값, 0 – 10</span></div>
+              <div class="q-edit" id="q-edit"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="forward">▶ Forward pass 실행</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+            <div class="notes" id="fp-note" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">결과 — 두 architecture에서 계산</div>
+          <div class="eq-block" id="results"></div>
+          <div class="table-wrap" style="margin-top: 10px"><table class="data" id="compare-tbl"></table></div>
+        </div>
+      </div>
+
+      <div class="arch" id="arch">
+        <div class="panel" data-panel="scalar">
+          <div class="panel__title">A — Scalar output: (s, a) → Q<sub>θ</sub>(s,a) ∈ ℝ</div>
+          <svg class="viz" id="svg-scalar" role="img" aria-label="각 state-action 쌍이 같은 Q-network에 들어가 scalar를 출력하는 구조"></svg>
+        </div>
+        <div class="panel" data-panel="vector">
+          <div class="panel__title">B — Vector output: s → Q<sub>θ</sub>(s) ∈ ℝ<sup>|A|</sup></div>
+          <svg class="viz" id="svg-vector" role="img" aria-label="state 하나가 Q-network에 들어가 모든 action의 Q를 한 번에 출력하는 구조"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">구현 방식 비교</div>
+        <div class="table-wrap"><table class="data" id="cost-tbl"></table></div>
+        <p class="notes" style="margin: 6px 0 0">Scalar 방식도 |A|개의 (s, a) 쌍을 하나의 batch로 묶어 한 번의 호출로 평가할 수 있으므로, 실제 forward pass 호출 횟수가 꼭 |A|번인 것은 아닙니다. 실제 연산량과 실행 시간은 network 구조와 batch 처리 방식에 따라 달라집니다.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 주의</h2>
+      <ul>
+        <li><b>같은 Q-function, 다른 구현.</b> 두 구조 모두 수학적으로 같은 <var>Q</var>(<var>s</var>,<var>a</var>)를 표현합니다. Scalar 방식은 action을 입력으로 받고, vector 방식은 action마다 출력 node를 하나씩 둡니다(output layer 크기 = |A|).</li>
+        <li><b>Scalar 방식의 반복 평가.</b> 그림에서 (s, a<sub>i</sub>)마다 선이 같은 box로 들어가는 것은 서로 다른 network가 아니라 <b>같은 파라미터 θ를 가진 하나의 network</b>를 여러 입력에 사용한다는 뜻입니다.</li>
+        <li><b>max와 argmax.</b> <var>V</var>(<var>s</var>) = max<sub><var>a</var></sub> <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>), <var>π</var>(<var>s</var>) = argmax<sub><var>a</var></sub> <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>). action이 유한하고 적을 때는 모든 action의 Q를 계산해 비교하면 되므로 별도의 V-network나 actor가 필요 없습니다.</li>
+        <li><b>Tie-breaking.</b> 최댓값이 여러 action에서 같으면 후보를 모두 표시하고, deterministic policy에는 <b>가장 앞 index의 action</b>을 선택합니다(numpy.argmax와 같은 규칙). 다른 규칙(무작위 선택 등)을 쓸 수도 있습니다.</li>
+        <li><b>Continuous action.</b> action이 연속이면 vector 출력으로 모든 action을 나열할 수 없고, max<sub><var>a</var></sub>를 구하는 것 자체가 최적화 문제가 됩니다. 그래서 SAC, DDPG 같은 방법은 (s, a) → scalar Q-network와 별도의 actor를 함께 씁니다. DQN은 작은 discrete action space에서 vector 출력을 사용하는 대표적인 예입니다.</li>
+        <li><b>시뮬레이터입니다.</b> 표의 Q 값은 미리 정한 예시 값이며, 실제 neural network를 실행하거나 학습한 결과가 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const DEFAULT_Q = [
+        [3, 7, 5, 2, 4, 6, 1, 8],
+        [6, 2, 8, 4, 7, 3, 5, 1],
+        [2, 4, 3, 9, 1, 8, 6, 5],
+      ];
+      let Q = DEFAULT_Q.map((r) => r.slice());
+      let arch = 'both';
+      const stateSel = document.getElementById('state');
+      // forward pass 애니메이션 상태
+      let anim = null; // { step: 현재 평가 중인 action index (scalar), done: bool }
+      let animTimer = null;
+
+      const nCtl = RLW.control('n', () => { stopAnim(); update(); });
+      stateSel.addEventListener('change', () => { stopAnim(); update(); });
+
+      // 같은 Q-function을 두 방식으로 "평가"하는 함수 (예시 값 표를 network 대신 사용)
+      const qScalar = (s, a) => Q[s][a];                       // (s, a) → ℝ
+      const qVector = (s, n) => Q[s].slice(0, n);              // s → ℝ^|A|
+
+      function compute() {
+        const s = parseInt(stateSel.value, 10), n = Math.round(nCtl.get());
+        const scalarOut = Array.from({ length: n }, (_, a) => qScalar(s, a)); // |A|번 평가 (batch로 묶을 수도 있음)
+        const vectorOut = qVector(s, n);                                       // 1번 평가
+        const gS = M.greedyFromQ(scalarOut), gV = M.greedyFromQ(vectorOut);
+        const agree = gS.max === gV.max && gS.candidates.join() === gV.candidates.join();
+        return { s, n, scalarOut, vectorOut, gS, gV, agree };
+      }
+
+      function renderEditor(s) {
+        document.getElementById('q-state').textContent = 's' + (s.s + 1);
+        const ed = document.getElementById('q-edit');
+        const sig = s.s + ':' + s.n;
+        if (ed.dataset.sig !== sig) {
+          ed.dataset.sig = sig;
+          ed.innerHTML = Array.from({ length: s.n }, (_, a) =>
+            '<label>a' + (a + 1) + '<input type="number" min="0" max="10" step="0.5" data-a="' + a + '" value="' + Q[s.s][a] + '" aria-label="Q(s' + (s.s + 1) + ', a' + (a + 1) + ')"></label>').join('');
+          ed.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', () => {
+            const v = parseFloat(inp.value);
+            if (!Number.isFinite(v) || v < 0 || v > 10) { inp.setAttribute('aria-invalid', 'true'); return; }
+            inp.removeAttribute('aria-invalid');
+            Q[parseInt(stateSel.value, 10)][+inp.dataset.a] = v;
+            stopAnim(); update();
+          }));
+        }
+      }
+
+      function render(s) {
+        renderEditor(s);
+        const aName = (i) => 'a' + (i + 1);
+        const cand = (g) => g.candidates.map(aName).join(', ');
+        const qs = s.vectorOut.map((v) => fmt(v, 1)).join(', ');
+        document.getElementById('results').innerHTML =
+          '<div class="eq eq--wrap"><var>Q<sub>θ</sub></var>(s' + (s.s + 1) + ') = [' + qs + ']</div>' +
+          '<div class="eq eq--wrap"><var>V</var>(<var>s</var>) = <span class="fn">max</span><sub><var>a</var></sub> <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>) = <b class="t-green">' + fmt(s.gV.max, 1) + '</b></div>' +
+          '<div class="eq eq--wrap"><var>π</var>(<var>s</var>) = <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>) = <b class="t-green">' +
+          (s.gV.candidates.length > 1 ? '{' + cand(s.gV) + '} → ' + aName(s.gV.chosen) + ' <span class="badge badge--orange">Tie: 첫 번째 index 선택</span>' : aName(s.gV.chosen)) + '</b></div>' +
+          '<div style="margin-top:4px">' + (s.agree ? '<span class="badge badge--green">두 architecture의 max·argmax 일치 ✓</span>' : '<span class="badge badge--red">불일치</span>') + '</div>';
+
+        document.getElementById('compare-tbl').innerHTML =
+          '<thead><tr><th></th><th>Scalar</th><th>Vector</th></tr></thead><tbody>' +
+          '<tr><td>max</td><td class="mono">' + fmt(s.gS.max, 1) + '</td><td class="mono">' + fmt(s.gV.max, 1) + '</td></tr>' +
+          '<tr><td>argmax 후보</td><td class="mono">' + cand(s.gS) + '</td><td class="mono">' + cand(s.gV) + '</td></tr>' +
+          '<tr><td>선택 action</td><td class="mono t-green">' + aName(s.gS.chosen) + '</td><td class="mono t-green">' + aName(s.gV.chosen) + '</td></tr></tbody>';
+
+        document.getElementById('cost-tbl').innerHTML =
+          '<thead><tr><th>항목</th><th>Scalar output</th><th>Vector output</th></tr></thead><tbody>' +
+          '<tr><td>network 입력</td><td>(s, a) 쌍</td><td>s</td></tr>' +
+          '<tr><td>평가할 입력 조합 수</td><td class="mono">|A| = ' + s.n + '</td><td class="mono">1</td></tr>' +
+          '<tr><td>평가 방식</td><td>action별 (batch 가능)</td><td>한 번에 전체</td></tr>' +
+          '<tr><td>output dimension</td><td class="mono">1</td><td class="mono">|A| = ' + s.n + '</td></tr>' +
+          '<tr><td>continuous action</td><td>사용 가능</td><td>일반적으로 부적합</td></tr>' +
+          '<tr><td>대표 알고리즘</td><td>SAC, DDPG (+ actor)</td><td>DQN</td></tr></tbody>';
+
+        const archEl = document.getElementById('arch');
+        archEl.className = 'arch' + (arch === 'both' ? '' : ' is-single');
+        archEl.querySelector('[data-panel="scalar"]').hidden = arch === 'vector';
+        archEl.querySelector('[data-panel="vector"]').hidden = arch === 'scalar';
+        drawScalar(s); drawVector(s);
+        document.querySelectorAll('[data-arch]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.arch === arch)));
+
+        document.getElementById('fp-note').innerHTML = !anim ? 'Forward pass를 실행하면 scalar 방식은 (s, a<sub>i</sub>)를 하나씩, vector 방식은 한 번에 평가하는 모습을 보여줍니다.'
+          : anim.done ? 'Forward pass 완료: scalar ' + s.n + '개 입력 조합 평가, vector 1번 평가.'
+          : 'Scalar: (s' + (s.s + 1) + ', a' + (anim.step + 1) + ') 평가 중… (' + (anim.step + 1) + ' / ' + s.n + ')';
+      }
+
+      const ROW = 30;
+      function drawScalar(s) {
+        const el = document.getElementById('svg-scalar');
+        clear(el);
+        const H = 30 + s.n * ROW, W = 380, box = { x: 136, y: H / 2 - 34, w: 112, h: 68 };
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        for (let a = 0; a < s.n; a++) {
+          const y = 22 + a * ROW;
+          const active = anim && !anim.done && anim.step === a;
+          const evaluated = !anim || anim.done || a < anim.step || active;
+          const greedy = s.gS.candidates.includes(a);
+          svg('rect', { x: 8, y: y - 11, width: 74, height: 22, rx: 4, class: active ? 'fill-orange-bg stroke-orange' : 'fill-blue-bg stroke-blue', 'stroke-width': active ? 2 : 1 }, el);
+          svg('text', { x: 45, y: y + 4, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: '(s' + (s.s + 1) + ', a' + (a + 1) + ')' }, el);
+          svg('line', { x1: 82, y1: y, x2: box.x, y2: box.y + box.h / 2, class: active ? 'stroke-orange' : 'stroke-gray', 'stroke-width': active ? 2 : 1, opacity: active ? 1 : 0.55 }, el);
+          svg('line', { x1: box.x + box.w, y1: box.y + box.h / 2, x2: 290, y2: y, class: active ? 'stroke-orange' : 'stroke-gray', 'stroke-width': active ? 2 : 1, opacity: active ? 1 : 0.55 }, el);
+          svg('rect', { x: 290, y: y - 11, width: 82, height: 22, rx: 4, class: greedy && evaluated ? 'fill-green-bg stroke-green' : 'fill-bg stroke-border' }, el);
+          svg('text', { x: 331, y: y + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': greedy && evaluated ? 700 : 400, class: 'mono' + (greedy && evaluated ? ' fill-green' : ''), text: evaluated ? 'Q = ' + fmt(s.scalarOut[a], 1) : 'Q = ?' }, el);
+        }
+        svg('rect', { x: box.x, y: box.y, width: box.w, height: box.h, rx: 6, class: 'fill-bg stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: box.x + box.w / 2, y: box.y + 26, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 650, text: 'Q-network' }, el);
+        svg('text', { x: box.x + box.w / 2, y: box.y + 43, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '하나의 network' }, el);
+        svg('text', { x: box.x + box.w / 2, y: box.y + 56, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '같은 θ 재사용' }, el);
+      }
+
+      function drawVector(s) {
+        const el = document.getElementById('svg-vector');
+        clear(el);
+        const H = 30 + s.n * ROW, W = 380, box = { x: 106, y: H / 2 - 34, w: 120, h: 68 };
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const shown = !anim || anim.done;
+        svg('rect', { x: 16, y: H / 2 - 13, width: 60, height: 26, rx: 4, class: 'fill-blue-bg stroke-blue' }, el);
+        svg('text', { x: 46, y: H / 2 + 4, 'text-anchor': 'middle', 'font-size': 12, class: 'mono', text: 's' + (s.s + 1) }, el);
+        svg('line', { x1: 76, y1: H / 2, x2: box.x, y2: H / 2, class: 'stroke-gray', 'stroke-width': 1.5 }, el);
+        for (let a = 0; a < s.n; a++) {
+          const y = 22 + a * ROW;
+          const greedy = s.gV.candidates.includes(a);
+          svg('line', { x1: box.x + box.w, y1: box.y + box.h / 2, x2: 262, y2: y, class: 'stroke-gray', 'stroke-width': 1, opacity: 0.55 }, el);
+          svg('circle', { cx: 270, cy: y, r: 7, class: greedy && shown ? 'fill-green' : 'fill-blue-bg stroke-blue' }, el);
+          svg('text', { x: 284, y: y + 4, 'font-size': 11, 'font-weight': greedy && shown ? 700 : 400, class: 'mono' + (greedy && shown ? ' fill-green' : ''), text: 'a' + (a + 1) + ': ' + (shown ? fmt(s.vectorOut[a], 1) : '?') }, el);
+        }
+        svg('rect', { x: box.x, y: box.y, width: box.w, height: box.h, rx: 6, class: 'fill-bg stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: box.x + box.w / 2, y: box.y + 28, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 650, text: 'Q-network' }, el);
+        svg('text', { x: box.x + box.w / 2, y: box.y + 47, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: 'output node ' + s.n + '개' }, el);
+      }
+
+      function stopAnim() { if (animTimer) clearInterval(animTimer); animTimer = null; anim = null; }
+      function forward() {
+        stopAnim();
+        const n = Math.round(nCtl.get());
+        anim = { step: 0, done: false };
+        update();
+        animTimer = setInterval(() => {
+          if (anim.step + 1 >= n) { clearInterval(animTimer); animTimer = null; anim.done = true; }
+          else anim.step += 1;
+          update();
+        }, 450);
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('forward').addEventListener('click', forward);
+      document.querySelectorAll('[data-arch]').forEach((b) => b.addEventListener('click', () => { arch = b.dataset.arch; update(); }));
+      document.getElementById('reset').addEventListener('click', () => {
+        stopAnim(); Q = DEFAULT_Q.map((r) => r.slice()); arch = 'both'; stateSel.value = '0';
+        document.getElementById('q-edit').dataset.sig = '';
+        nCtl.reset(true); update();
+      });
+      update();
+    })();
+  </script>
+</body>
+</html>

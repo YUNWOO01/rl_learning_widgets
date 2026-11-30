@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman Target Update vs Gradient Steps · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Regression gradient step과 Bellman target 재계산을 구분해, regression loss가 0이어도 Q*가 아닐 수 있음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 14</div>
+      <h1>Bellman Target Update vs Gradient Steps</h1>
+      <p class="lead standalone-only">Regression(gradient step)을 반복하는 것과 Bellman target을 다시 계산하는 것은 서로 다른 과정입니다. loss가 0에 가까워도 Q*에 도달한 것은 아닐 수 있습니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Bellman Target Update vs Gradient Steps widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Fitted Q-iteration (단일 state·단일 action, r = 1)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="t-orange t-strong">Target 계산</span>: <var>y</var> = <var>r</var> + γ<var>Q</var><sub>old</sub> &nbsp;<span class="faint">← “Target 재계산”을 누를 때만</span></div>
+          <div class="eq eq--wrap"><span class="t-blue t-strong">Regression</span>: <var>L</var>(<var>Q</var>) = ½(<var>Q</var> − <var>y</var>)², &nbsp;<var>Q</var> ← <var>Q</var> − <var>α</var>(<var>Q</var> − <var>y</var>) &nbsp;<span class="faint">← gradient step (y 고정)</span></div>
+          <div class="eq eq--wrap" id="eq-last"></div>
+          <div class="eq eq--wrap"><span class="t-green t-strong">True fixed point</span>: <var>Q</var>* = <var>r</var>/(1 − γ) = <b class="t-green" id="qstar"></b></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="btn-row">
+              <button type="button" class="btn" id="gd1">Gradient step × 1</button>
+              <button type="button" class="btn" id="gd20">Gradient step × 20</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="recompute">Bellman target 재계산</button>
+              <button type="button" class="btn" id="cycle">재계산 → GD × 20</button>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0.01 – 1</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.01" max="1" step="0.01" value="0.2"><input type="number" data-for="alpha" step="0.01" aria-label="alpha 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="q0"><span class="name">초기 <var>Q</var></span><span class="hint">-5 – 15</span></label>
+              <div class="control__row"><input type="range" id="q0" min="-5" max="15" step="0.5" value="0"><input type="number" data-for="q0" step="0.5" aria-label="q0 값"></div>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button><span class="notes" id="run-note"></span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">현재 Q · 고정된 target y · Q*</div>
+          <svg class="viz" id="bars" role="img" aria-label="현재 Q, target y, Q* 막대 차트"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">History — gradient step에 따른 Q와 target (계단형)</div>
+        <svg class="viz" id="chart" role="img" aria-label="gradient step에 따른 Q와 target"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">현재 Q</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">Bellman target y (재계산 전까지 고정)</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">true Q*</span></span>
+          <span class="legend__item t-gray"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">target 재계산 시점</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>두 개의 루프.</b> 안쪽 루프는 고정된 target <var>y</var>에 대한 regression(gradient step), 바깥 루프는 target을 <var>y</var> = <var>r</var> + γ<var>Q</var><sub>old</sub>로 다시 계산하는 Bellman backup입니다. Gradient step을 아무리 해도 target은 바뀌지 않습니다.</li>
+        <li><b>Regression 수렴 ≠ Q* 도달.</b> 초기값 <var>Q</var> = 0, <var>y</var> = 1, <var>α</var> = 0.2에서 gradient step을 반복하면 <var>Q</var> → 1, loss → 0이 되지만 <var>Q</var>* = 10과는 멀리 떨어져 있습니다. loss가 0이라는 것은 “현재 target을 잘 맞췄다”는 뜻일 뿐입니다.</li>
+        <li><b>Target 재계산.</b> <var>Q</var> = 1에서 재계산하면 <var>y</var> = 1 + 0.9 × 1 = 1.9가 되고, 이 과정을 반복할 때마다 <var>Q</var>가 <var>Q</var>*에 다가갑니다(바깥 루프가 γ-contraction).</li>
+        <li><b>설정.</b> 단일 state·단일 action, self-loop, reward 1인 설명용 MDP입니다. <var>Q</var>를 파라미터 하나로 직접 학습하는 단순화된 모델이며, neural network의 학습 과정과 동일하다고 주장하지 않습니다. 실제 fitted Q-iteration에서 target을 얼마나 자주 다시 계산할지(gradient step 수)는 hyperparameter입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const R = 1;
+      const ctl = {
+        gamma: RLW.control('gamma', () => newRun('γ')),
+        alpha: RLW.control('alpha', () => newRun('α')),
+        q0: RLW.control('q0', () => newRun('초기 Q')),
+      };
+      let q, y, steps, targets, hist, events, last, note = '';
+      function newRun(what) {
+        q = ctl.q0.get(); y = R + ctl.gamma.get() * q; steps = 0; targets = 1;
+        hist = [[0, q]]; events = []; last = null;
+        note = what ? what + '이(가) 바뀌어 새 실험을 시작했습니다.' : '';
+        update();
+      }
+      function gd(n) {
+        const a = ctl.alpha.get();
+        for (let i = 0; i < n; i++) { const prev = q; q = q - a * (q - y); steps += 1; hist.push([steps, q]); last = { kind: 'gd', prev, q, a }; }
+        update();
+      }
+      function recompute() {
+        const yOld = y; y = R + ctl.gamma.get() * q; targets += 1;
+        events.push({ step: steps, yOld, yNew: y }); last = { kind: 'target', yOld, y, q };
+        update();
+      }
+      function compute() {
+        const gamma = ctl.gamma.get(), qstar = R / (1 - gamma);
+        return { gamma, q, y, qstar, loss: 0.5 * (q - y) ** 2, trueErr: Math.abs(q - qstar), steps, targets, hist, events, last };
+      }
+      function render(s) {
+        document.getElementById('qstar').textContent = fmt(s.qstar, 4);
+        const L = s.last;
+        document.getElementById('eq-last').innerHTML = !L ? '<span class="faint">초기: <var>Q</var> = ' + fmt(s.q, 3) + ', <var>y</var> = 1 + ' + fmt(s.gamma, 2) + ' × ' + fmt(s.q, 3) + ' = ' + fmt(s.y, 4) + '</span>'
+          : L.kind === 'gd' ? '마지막 gradient step: <var>Q</var> = ' + fmt(L.prev, 4) + ' − ' + fmt(L.a, 2) + ' × (' + fmt(L.prev, 4) + ' − <span class="t-orange">' + fmt(s.y, 4) + '</span>) = <b class="t-blue">' + fmt(L.q, 4) + '</b>'
+          : '마지막 target 재계산: <var>y</var> = 1 + ' + fmt(s.gamma, 2) + ' × ' + fmt(L.q, 4) + ' = <b class="t-orange">' + fmt(L.y, 4) + '</b> <span class="faint">(이전 ' + fmt(L.yOld, 4) + ')</span>';
+        document.getElementById('stats').innerHTML = [
+          stat('현재 Q', fmt(s.q, 4), 'blue'), stat('고정된 target y', fmt(s.y, 4), 'orange'), stat('true Q*', fmt(s.qstar, 4), 'green'),
+          stat('regression loss ½(Q − y)²', fmt(s.loss, 6), ''), stat('|Q − Q*|', fmt(s.trueErr, 4), s.trueErr > 1e-3 ? 'red' : 'green'),
+          stat('target 계산 횟수', String(s.targets), ''), stat('gradient step 횟수', String(s.steps), ''),
+        ].join('');
+        const regDone = Math.abs(s.q - s.y) < 1e-3, allDone = s.trueErr < 1e-3;
+        document.getElementById('status').innerHTML = allDone
+          ? '<div class="callout callout--ok"><b class="t-green">Bellman iteration 수렴</b> — Q ≈ Q* = ' + fmt(s.qstar, 3) + '. target을 다시 계산해도 거의 바뀌지 않습니다.</div>'
+          : regDone ? '<div class="callout callout--warn"><b class="t-orange">Regression만 수렴</b> — Q ≈ y라 loss ≈ 0이지만 Q*와의 차이는 ' + fmt(s.trueErr, 3) + '입니다. target을 다시 계산해야 Q*에 다가갑니다.</div>'
+          : '<div class="callout callout--info">현재 target y = ' + fmt(s.y, 3) + '을 향해 regression 중입니다. gradient step은 target을 바꾸지 않습니다.</div>';
+        document.getElementById('run-note').textContent = note;
+
+        RLW.barChart(document.getElementById('bars'), [
+          { label: '현재 Q', value: s.q, className: 'fill-blue' },
+          { label: 'target y', value: s.y, className: 'fill-orange' },
+          { label: 'Q*', value: s.qstar, className: 'fill-green' },
+        ], { height: 220, domain: [Math.min(0, s.q, s.y), Math.max(s.qstar, s.q, s.y) * 1.1] });
+
+        // 계단형 target: 재계산 시점에 같은 x에서 세로로 점프
+        const tPts = [[0, s.events.length ? s.events[0].yOld : s.y]];
+        s.events.forEach((e) => { tPts.push([e.step, e.yOld], [e.step, e.yNew]); });
+        tPts.push([s.steps, s.y]);
+        const xMax = Math.max(10, s.steps);
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(860, el.clientWidth || 640));
+        const all = [...s.hist.map((p) => p[1]), ...tPts.map((p) => p[1]), s.qstar, 0];
+        RLW.xyChart(el, {
+          width: cw, height: 250, xDomain: [0, xMax], yDomain: RLW.niceDomain(Math.min(...all), Math.max(...all)), xLabel: 'gradient step', yLabel: 'value',
+          hlines: [{ y: s.qstar, className: 'stroke-green', label: 'Q* = ' + fmt(s.qstar, 2), textClass: 'fill-green' }],
+          vlines: s.events.map((e, i) => ({ x: e.step, className: 'stroke-gray', label: s.events.length <= 6 ? 'target #' + (i + 2) : null })),
+          lines: [{ points: tPts, className: 'stroke-orange', width: 2 }, { points: s.hist, className: 'stroke-blue', dots: s.hist.length <= 80, dotClass: 'fill-blue' }],
+          points: [{ x: s.steps, y: s.q, className: 'fill-blue', r: 5 }],
+        });
+      }
+      function update() { render(compute()); }
+      document.getElementById('gd1').addEventListener('click', () => gd(1));
+      document.getElementById('gd20').addEventListener('click', () => gd(20));
+      document.getElementById('recompute').addEventListener('click', recompute);
+      document.getElementById('cycle').addEventListener('click', () => { recompute(); gd(20); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); newRun(null); });
+      newRun(null);
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

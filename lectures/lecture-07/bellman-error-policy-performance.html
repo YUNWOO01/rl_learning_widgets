@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman Error vs Policy Performance · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Q-function의 예측 오차(MSE)와 greedy policy의 실제 return이 일대일 관계가 아님을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 16</div>
+      <h1>Bellman Error vs Policy Performance</h1>
+      <p class="lead standalone-only">Q-function을 정확히 맞히는 것과 그 Q로 만든 greedy policy가 좋은 것은 같은 말이 아닙니다. 오차가 작아도 틀린 action을 고를 수 있고, 오차가 커도 최적 action을 고를 수 있습니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Bellman Error vs Policy Performance widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">1-step 환경 (action 후 즉시 종료) — true Q(A) = 10, Q(B) = 9</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-mse"></div>
+          <div class="eq eq--wrap" id="eq-greedy"></div>
+          <div class="eq eq--wrap" id="eq-gap"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Preset</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls — 예측 Q-value</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="qa"><span class="name">predicted <var>Q</var>(A)</span><span class="hint">0 – 20</span></label>
+              <div class="control__row"><input type="range" id="qa" min="0" max="20" step="0.1" value="9.4"><input type="number" data-for="qa" step="0.1" aria-label="qa 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="qb"><span class="name">predicted <var>Q</var>(B)</span><span class="hint">0 – 20</span></label>
+              <div class="control__row"><input type="range" id="qb" min="0" max="20" step="0.1" value="9.6"><input type="number" data-for="qb" step="0.1" aria-label="qb 값"></div>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+          <div class="panel__title" style="margin-top:14px">Preset 비교 — 오차와 성능은 일대일 관계가 아님</div>
+          <div class="table-wrap"><table class="data" id="cmp"></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">True vs predicted Q</div>
+          <svg class="viz" id="bars" role="img" aria-label="action별 true Q와 predicted Q"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-gray">■ <span class="muted">true Q</span></span>
+            <span class="legend__item t-blue">■ <span class="muted">predicted Q</span></span>
+            <span class="legend__item t-green">✓ <span class="muted">greedy policy가 선택한 action</span></span>
+          </div>
+          <div class="panel__title" style="margin-top:12px">Q 추정 오차 vs 실제 policy 성능</div>
+          <svg class="viz" id="perf" role="img" aria-label="MSE와 optimality gap 비교"></svg>
+          <p class="notes" style="margin:4px 0 0">MSE가 커도 gap이 0일 수 있고, 작아도 gap이 생길 수 있습니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>Loss와 성능은 다른 질문입니다.</b> MSE는 “Q 값을 얼마나 정확히 맞혔나”, return은 “그 Q로 만든 greedy policy가 실제로 얼마나 잘하나”입니다. greedy policy에 중요한 것은 값의 정확도보다 action 사이의 <b>순서</b>입니다.</li>
+        <li><b>Preset A</b>: 오차는 작지만(MSE 0.36) 순서가 뒤집혀 B를 선택 → return 9, gap 1. <b>Preset B</b>: 오차는 크지만(MSE 44.5) 순서가 맞아 A를 선택 → 최적. <b>Preset C</b>: 완벽한 Q.</li>
+        <li><b>이 예시의 단순화.</b> action 직후 종료되므로 Bellman target이 reward와 같고, 예측 오차가 곧 Bellman error입니다. 일반적인 확률적 환경에서는 <b>true Bellman residual</b>(기댓값 기준), <b>sample TD error</b>(한 transition 기준), <b>고정된 target에 대한 regression error</b>를 구분해야 합니다.</li>
+        <li><b>언제 최적이 보장되나.</b> 모든 state–action에서 true Bellman residual이 정확히 0이면 그 Q는 Q*이고 greedy policy는 최적입니다. 하지만 유한한 replay buffer에서 loss가 0이라는 것은 그 데이터에서만 맞췄다는 뜻이라 최적 policy를 보장하지 않습니다.</li>
+        <li><b>Tie-breaking.</b> predicted Q(A) = Q(B)이면 A를 선택합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const TRUE = [10, 9], ACT = ['A', 'B'];
+      const PRESETS = [
+        { id: 'a', label: 'A — Small error, wrong action', q: [9.4, 9.6] },
+        { id: 'b', label: 'B — Large error, optimal action', q: [15, 1] },
+        { id: 'c', label: 'C — Perfect Q-function', q: [10, 9] },
+      ];
+      const ctl = { qa: RLW.control('qa', update), qb: RLW.control('qb', update) };
+      document.getElementById('presets').innerHTML = PRESETS.map((p) => '<button type="button" class="btn preset" data-preset="' + p.id + '"><b>' + p.label + '</b><small>Q(A) = ' + p.q[0] + ', Q(B) = ' + p.q[1] + '</small></button>').join('');
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const p = PRESETS.find((x) => x.id === b.dataset.preset); ctl.qa.set(p.q[0], true); ctl.qb.set(p.q[1], true); update(); }));
+      function compute() {
+        const pred = [ctl.qa.get(), ctl.qb.get()];
+        const r = M.bellmanErrorPerformance(pred, TRUE);
+        return { pred, ...r, tie: Math.abs(pred[0] - pred[1]) < 1e-12, preset: PRESETS.find((p) => Math.abs(p.q[0] - pred[0]) < 1e-9 && Math.abs(p.q[1] - pred[1]) < 1e-9) };
+      }
+      function render(s) {
+        document.getElementById('eq-mse').innerHTML = 'MSE = ½[(' + fmt(s.pred[0], 2) + ' − 10)² + (' + fmt(s.pred[1], 2) + ' − 9)²] = <b>' + fmt(s.mse, 4) + '</b>';
+        document.getElementById('eq-greedy').innerHTML = 'greedy action = argmax<sub><var>a</var></sub> <var>Q</var><sub>pred</sub>(<var>a</var>) = <b class="t-green">' + ACT[s.chosen] + '</b>' + (s.tie ? ' <span class="badge badge--orange">동률 → A 선택</span>' : '') +
+          ' → 실제 return = true <var>Q</var>(' + ACT[s.chosen] + ') = <b>' + s.ret + '</b>';
+        document.getElementById('eq-gap').innerHTML = 'optimality gap = optimal return − actual return = 10 − ' + s.ret + ' = <b class="' + (s.gap > 0 ? 't-red' : 't-green') + '">' + s.gap + '</b>';
+        document.getElementById('stats').innerHTML = [
+          stat('MSE (Bellman error)', fmt(s.mse, 4), s.mse > 1e-9 ? 'orange' : 'green'), stat('greedy action', ACT[s.chosen] + (s.chosen === 0 ? ' (최적)' : ' (최적 아님)'), s.chosen === 0 ? 'green' : 'red'),
+          stat('실제 policy return', String(s.ret), 'blue'), stat('optimality gap', String(s.gap), s.gap > 0 ? 'red' : 'green'),
+        ].join('');
+        const rows = PRESETS.map((p) => { const r = M.bellmanErrorPerformance(p.q, TRUE); return '<tr' + (s.preset && s.preset.id === p.id ? ' style="font-weight:650"' : '') + '><td>' + p.id.toUpperCase() + '</td><td class="mono">' + fmt(r.mse, 2) + '</td><td>' + ACT[r.chosen] + '</td><td class="mono">' + r.ret + '</td><td class="mono">' + r.gap + '</td></tr>'; }).join('');
+        document.getElementById('cmp').innerHTML = '<thead><tr><th>preset</th><th>MSE</th><th>선택</th><th>return</th><th>gap</th></tr></thead><tbody>' + rows +
+          '<tr style="font-weight:650"><td>현재</td><td class="mono">' + fmt(s.mse, 2) + '</td><td>' + ACT[s.chosen] + '</td><td class="mono">' + s.ret + '</td><td class="mono">' + s.gap + '</td></tr></tbody>';
+        document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(!!s.preset && s.preset.id === b.dataset.preset)));
+
+        // grouped bars
+        const el = document.getElementById('bars'); clear(el);
+        const W = 360, H = 230, m = { t: 22, b: 34, l: 34, r: 10 };
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const y = RLW.linearScale(0, 20, H - m.b, m.t);
+        const ga = svg('g', { class: 'axis' }, el);
+        [0, 5, 10, 15, 20].forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'stroke-border', opacity: 0.5 }, el); svg('text', { x: m.l - 6, y: y(t) + 4, 'text-anchor': 'end', text: t }, ga); });
+        [0, 1].forEach((i) => {
+          const cx = m.l + ((W - m.l - m.r) / 2) * (i + 0.5), bw = 44, chosen = s.chosen === i;
+          svg('rect', { x: cx - bw - 3, y: y(TRUE[i]), width: bw, height: y(0) - y(TRUE[i]), class: 'fill-gray', opacity: 0.55 }, el);
+          svg('rect', { x: cx + 3, y: y(s.pred[i]), width: bw, height: Math.max(1, y(0) - y(s.pred[i])), class: 'fill-blue', stroke: chosen ? 'var(--c-green)' : 'none', 'stroke-width': chosen ? 3 : 0 }, el);
+          svg('text', { x: cx - bw / 2 - 3, y: y(TRUE[i]) - 6, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: TRUE[i] }, el);
+          svg('text', { x: cx + bw / 2 + 3, y: y(s.pred[i]) - 6, 'text-anchor': 'middle', 'font-size': 11, class: 'mono fill-blue', text: fmt(s.pred[i], 1) }, el);
+          svg('text', { x: cx, y: H - m.b + 16, 'text-anchor': 'middle', 'font-weight': 650, class: chosen ? 'fill-green' : '', text: 'Action ' + ACT[i] + (chosen ? ' ✓ 선택' : '') }, el);
+          svg('text', { x: cx, y: H - m.b + 30, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: 'true | pred' }, el);
+        });
+        // MSE vs gap (서로 다른 축, 각각 0–최대 기준)
+        const pe = document.getElementById('perf'); clear(pe); pe.setAttribute('viewBox', '0 0 360 76');
+        const mx = Math.max(50, s.mse), bx = 56, bw = 210;
+        [['MSE', s.mse / mx, fmt(s.mse, 2) + ' (최대 ' + fmt(mx, 0) + ')', 'fill-orange', 12], ['gap', s.gap / 1, s.gap + ' (최대 1)', s.gap > 0 ? 'fill-red' : 'fill-green', 46]].forEach(([lab, f, txt, cls, y]) => {
+          svg('text', { x: 0, y: y + 12, 'font-size': 12, text: lab }, pe);
+          svg('rect', { x: bx, y, width: bw, height: 16, class: 'fill-gray-bg' }, pe);
+          svg('rect', { x: bx, y, width: Math.max(1, bw * f), height: 16, class: cls }, pe);
+          svg('text', { x: bx + bw + 6, y: y + 12, 'font-size': 11, class: 'mono', text: txt }, pe);
+        });
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

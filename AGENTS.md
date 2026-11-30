@@ -50,6 +50,9 @@ tests/                        math.test.mjs, check-registry.mjs, e2e.mjs
 - Light/Dark 모두 토큰으로 처리된다. SVG는 `fill-*`, `stroke-*` 클래스를 사용한다. (`fill="#..."` 금지)
 - 375px 폭에서 페이지 가로 스크롤이 없어야 한다. 넓은 표/수식은 작은 화면에서 줄바꿈·축약한다.
 - 공통 컴포넌트: `.widget`, `.panel`, `.grid-2`, `.control`(+ `.accent-*`), `.btn`, `.eq`, `.stats/.stat`, `.badge`, `.callout`, `table.data`, `.viz`, `.legend`.
+- 수식 안의 Ṽ, V̂처럼 accent가 붙은 기호는 결합 문자 대신 `<var class="acc-tilde">V</var>`, `<var class="acc-hat">V</var>`를 쓴다. (수식 글꼴에서 결합 accent가 사라짐)
+- `text-transform: uppercase`를 쓰지 않는다. γ → Γ, ε → Ε처럼 그리스 문자의 의미가 바뀐다.
+- 확률적 실험은 `RLMath.makeRng(seed)`로 seed를 받아 재현 가능하게 만들고, 미리 정한 결과를 보여주지 않는다.
 - 위젯 전용 스타일은 해당 HTML의 `<style>`에 둔다. 여러 위젯에서 쓰이면 `common.css`로 옮긴다.
 
 ## 5. 위젯 개발 규칙
@@ -99,11 +102,12 @@ tests/                        math.test.mjs, check-registry.mjs, e2e.mjs
   "path": "lectures/lecture-08/example.html",   // 상대 경로
   "concepts": ["policy gradient"],
   "tags": ["REINFORCE"],
-  "added": "YYYY-MM-DD"
+  "added": "YYYY-MM-DD",
+  "timestamp": "35:30–36:44"   // 선택: 강의 영상 구간 (대시보드 표시·검색)
 }
 ```
 
-대시보드는 이 파일만 읽으므로 `index.html`은 수정하지 않는다.
+대시보드는 이 파일만 읽으므로 `index.html`은 수정하지 않는다. Standalone/Embed URL은 `path`에서 자동으로 만들어지므로 JSON에 저장하지 않는다.
 
 ## 9. 테스트 및 검증
 

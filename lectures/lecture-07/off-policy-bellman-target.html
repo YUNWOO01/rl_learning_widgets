@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Behavior Policy vs Target Policy · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="behavior policy가 달라도 같은 transition과 같은 Q-function이면 Bellman target이 같다는 off-policy 성질을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+    @media (max-width: 720px) { .flow { grid-template-columns: minmax(0, 1fr); } }
+    .flow .panel { position: relative; }
+    .step-no { display: inline-block; width: 20px; height: 20px; border-radius: 50%; text-align: center; line-height: 20px; font-size: 12px; font-weight: 700; background: var(--bg-muted); margin-right: 6px; }
+    .tr { font-family: var(--font-mono); font-size: var(--fs-md); margin: 6px 0; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 15</div>
+      <h1>Behavior Policy vs Target Policy</h1>
+      <p class="lead standalone-only">Q-learning이 다른 policy로 수집한 transition을 그대로 쓸 수 있는 이유를 확인합니다. behavior policy를 바꿔도 같은 transition이면 Bellman target은 변하지 않습니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Behavior Policy vs Target Policy widget">
+      <div class="flow">
+        <div class="panel">
+          <div class="panel__title"><span class="step-no">1</span>Behavior policy가 수집한 transition</div>
+          <div class="tr" id="transition"></div>
+          <div class="notes" id="behavior-info"></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title"><span class="step-no">2</span>현재 Q-function이 본 다음 state</div>
+          <svg class="viz" id="qbars" role="img" aria-label="다음 state의 action별 Q-value"></svg>
+          <div class="notes" id="greedy-info"></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title"><span class="step-no">3</span>Bellman target</div>
+          <div class="eq eq--wrap" id="eq-y"></div>
+          <div class="stats" id="stats" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control">
+              <span class="control__label"><span class="name">Behavior policy <var>β</var> (transition을 수집한 policy)</span></span>
+              <div class="seg" role="group" aria-label="behavior policy">
+                <button type="button" data-beta="past">Past policy</button>
+                <button type="button" data-beta="current" aria-pressed="true">Current policy</button>
+                <button type="button" data-beta="random">Random policy</button>
+              </div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="qL"><span class="name"><var>Q</var>(<var>s′</var>, Left)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="qL" min="-10" max="10" step="0.5" value="3"><input type="number" data-for="qL" step="0.5" aria-label="qL 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="qF"><span class="name"><var>Q</var>(<var>s′</var>, Forward)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="qF" min="-10" max="10" step="0.5" value="5"><input type="number" data-for="qF" step="0.5" aria-label="qF 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="qR"><span class="name"><var>Q</var>(<var>s′</var>, Right)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="qR" min="-10" max="10" step="0.5" value="8"><input type="number" data-for="qR" step="0.5" aria-label="qR 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="done"> <var>s′</var>가 terminal state (done = 1)</label>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Transition diagram</div>
+          <svg class="viz" id="diagram" role="img" aria-label="s에서 Forward로 s′에 도착하고 s′에서 greedy action을 평가하는 다이어그램"></svg>
+          <div class="panel__title" style="margin-top:12px">세 behavior policy로 계산한 target</div>
+          <div class="table-wrap"><table class="data" id="policy-tbl"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>Dynamics는 policy와 무관합니다.</b> <var>s</var>와 <var>a</var>가 정해지면 다음 state의 분포는 <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)이고, 그 action을 누가(어떤 policy가) 골랐는지에 의존하지 않습니다: <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>,<var>β</var>) = <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>).</li>
+        <li><b>현재 action은 sample에서, 다음 action은 현재 Q에서.</b> target <var>y</var> = <var>r</var> + γ max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>)에서 <var>a</var> = Forward는 수집된 데이터에 이미 들어 있고, <var>a′</var>는 behavior policy가 실제로 다음에 한 행동이 아니라 현재 Q-function의 argmax(target policy = greedy)로 평가합니다. 그래서 behavior policy를 바꿔도 같은 transition이면 target은 같습니다.</li>
+        <li><b>그래서 off-policy입니다.</b> Q-learning은 과거 policy나 무작위 policy로 모은 transition도 그대로 재사용할 수 있습니다. 다만 behavior policy는 어떤 (<var>s</var>,<var>a</var>)가 데이터에 얼마나 자주 등장하는지(coverage)를 결정하므로, 충분히 다양한 state–action을 방문해야 합니다.</li>
+        <li><b>가정.</b> 환경 dynamics가 시간에 따라 변하지 않고(stationary) Markov property를 만족한다고 가정합니다. <var>β</var>(Forward|<var>s</var>) 값은 설명용 예시입니다.</li>
+        <li><b>Terminal.</b> <var>s′</var>가 terminal이면 미래 value가 없으므로 <var>y</var> = <var>r</var>입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ACT = ['Left', 'Forward', 'Right'];
+      // 각 behavior policy가 s에서 Forward를 고를 확률 (설명용 예시)
+      const BETA = { past: { name: 'Past policy', p: 0.6, why: '예전 Q로 만든 policy' }, current: { name: 'Current policy', p: 0.1, why: '현재 Q의 ε-greedy (s에서 greedy는 다른 action)' }, random: { name: 'Random policy', p: 1 / 3, why: '균등 무작위' } };
+      let beta = 'current';
+      const ctl = { qL: RLW.control('qL', update), qF: RLW.control('qF', update), qR: RLW.control('qR', update), r: RLW.control('r', update), gamma: RLW.control('gamma', update) };
+      const doneBox = document.getElementById('done'); doneBox.addEventListener('change', update);
+
+      // target 계산에는 β가 인자로 들어가지 않는다 — 같은 transition과 같은 Q이면 같은 값
+      function targetFor(_beta, tr, qNext, gamma) {
+        return M.bellmanTarget(tr.r, gamma, Math.max(...qNext), tr.done);
+      }
+      function compute() {
+        const qNext = [ctl.qL.get(), ctl.qF.get(), ctl.qR.get()];
+        const tr = { s: 's', a: 'Forward', r: ctl.r.get(), s2: "s′", done: doneBox.checked };
+        const gamma = ctl.gamma.get();
+        const g = M.maxArgmax(qNext);
+        const y = targetFor(beta, tr, qNext, gamma);
+        const all = Object.keys(BETA).map((k) => ({ k, y: targetFor(k, tr, qNext, gamma) }));
+        return { qNext, tr, gamma, g, y, all, maxQ: g.max };
+      }
+      function render(s) {
+        const b = BETA[beta];
+        document.getElementById('transition').innerHTML = '(<span class="t-blue">s</span>, <b>Forward</b>, <span class="t-orange">' + fmt(s.tr.r, 1) + '</span>, <span class="t-blue">s′</span>, done=' + (s.tr.done ? 1 : 0) + ')';
+        document.getElementById('behavior-info').innerHTML = '수집한 policy: <b>' + b.name + '</b> — ' + b.why + '. 이 policy가 <var>s</var>에서 Forward를 고를 확률 <var>β</var>(Forward|<var>s</var>) = ' + fmt(b.p, 2) +
+          '. <br>policy를 바꿔도 <b>transition은 그대로</b>입니다.';
+        const greedyNames = s.g.argmax.map((i) => ACT[i]).join(', ');
+        RLW.barChart(document.getElementById('qbars'), ACT.map((a, i) => ({ label: a + (s.g.argmax.includes(i) ? ' ✓' : ''), value: s.qNext[i], className: s.tr.done ? 'fill-gray' : s.g.argmax.includes(i) ? 'fill-green' : 'fill-blue' })), { height: 190, domain: [-1, 10] });
+        document.getElementById('greedy-info').innerHTML = s.tr.done ? '<span class="badge badge--gray">terminal</span> s′가 terminal이라 다음 Q-value를 쓰지 않습니다.'
+          : 'greedy next action <var>a′</var> = argmax = <b class="t-green">' + greedyNames + '</b>, max<sub><var>a′</var></sub> Q = <b class="t-green">' + fmt(s.maxQ, 1) + '</b>';
+        document.getElementById('eq-y').innerHTML = s.tr.done
+          ? '<var>y</var> = <var>r</var> + γ(1 − done) max Q = ' + fmt(s.tr.r, 1) + ' + ' + fmt(s.gamma, 2) + ' × 0 × ' + fmt(s.maxQ, 1) + ' = <b class="t-orange">' + fmt(s.y, 3) + '</b>'
+          : '<var>y</var> = <var>r</var> + γ max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>) = ' + fmt(s.tr.r, 1) + ' + ' + fmt(s.gamma, 2) + ' × ' + fmt(s.maxQ, 1) + ' = <b class="t-orange">' + fmt(s.y, 3) + '</b>';
+        document.getElementById('stats').innerHTML = stat('Bellman target y', fmt(s.y, 3), 'orange') + stat('behavior policy', b.name, '');
+        document.getElementById('policy-tbl').innerHTML = '<thead><tr><th>behavior policy</th><th>β(Forward|s)</th><th>transition</th><th>target y</th></tr></thead><tbody>' +
+          s.all.map((r) => '<tr' + (r.k === beta ? ' style="font-weight:650"' : '') + '><td>' + BETA[r.k].name + '</td><td class="mono">' + fmt(BETA[r.k].p, 2) + '</td><td class="mono">동일</td><td class="mono t-orange">' + fmt(r.y, 3) + '</td></tr>').join('') +
+          '</tbody>';
+        // diagram
+        const el = document.getElementById('diagram'); clear(el); el.setAttribute('viewBox', '0 0 360 180');
+        svg('circle', { cx: 40, cy: 90, r: 20, class: 'fill-blue-bg stroke-blue', 'stroke-width': 1.5 }, el);
+        svg('text', { x: 40, y: 95, 'text-anchor': 'middle', 'font-weight': 600, text: 's' }, el);
+        svg('line', { x1: 60, y1: 90, x2: 150, y2: 90, class: 'stroke-fg', 'stroke-width': 2 }, el);
+        svg('text', { x: 105, y: 80, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, text: 'a = Forward' }, el);
+        svg('text', { x: 105, y: 108, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange', text: 'r = ' + fmt(s.tr.r, 1) }, el);
+        svg('text', { x: 105, y: 128, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '(β = ' + b.name + ')' }, el);
+        svg('circle', { cx: 172, cy: 90, r: 20, class: s.tr.done ? 'fill-gray-bg stroke-gray' : 'fill-blue-bg stroke-blue', 'stroke-width': 1.5 }, el);
+        svg('text', { x: 172, y: 95, 'text-anchor': 'middle', 'font-weight': 600, text: "s′" }, el);
+        if (s.tr.done) svg('text', { x: 172, y: 130, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'terminal' }, el);
+        else ACT.forEach((a, i) => {
+          const yy = 35 + i * 55, best = s.g.argmax.includes(i);
+          svg('line', { x1: 192, y1: 90, x2: 262, y2: yy, class: best ? 'stroke-green' : 'stroke-gray', 'stroke-width': best ? 2.5 : 1, 'stroke-dasharray': best ? null : '4 3' }, el);
+          svg('text', { x: 268, y: yy + 4, 'font-size': 11, 'font-weight': best ? 700 : 400, class: best ? 'fill-green mono' : 'mono label-muted', text: a + ': ' + fmt(s.qNext[i], 1) + (best ? ' (max)' : '') }, el);
+        });
+        document.querySelectorAll('[data-beta]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.beta === beta)));
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-beta]').forEach((x) => x.addEventListener('click', () => { beta = x.dataset.beta; update(); }));
+      document.getElementById('reset').addEventListener('click', () => { beta = 'current'; doneBox.checked = false; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

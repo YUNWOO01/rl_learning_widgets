@@ -22,6 +22,17 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 7 | Curse of Dimensionality Simulator | `lectures/lecture-07/curse-of-dimensionality.html` |
 | 7 | Function Approximation and Generalization | `lectures/lecture-07/function-approximation.html` |
 | 7 | Bellman Target and Supervised Regression | `lectures/lecture-07/bellman-target-regression.html` |
+| 7 | Shared Parameters and Function Approximation | `lectures/lecture-07/shared-parameters.html` |
+| 7 | Exact vs Approximate Bellman Update | `lectures/lecture-07/approximate-bellman-convergence.html` |
+| 7 | Q-Network Architecture Comparison | `lectures/lecture-07/q-network-architecture.html` |
+| 7 | Bellman Target Update vs Gradient Steps (35:30–36:44) | `lectures/lecture-07/target-update-vs-gradient-steps.html` |
+| 7 | Behavior Policy vs Target Policy (38:01–39:25) | `lectures/lecture-07/off-policy-bellman-target.html` |
+| 7 | Bellman Error vs Policy Performance (39:33–42:05) | `lectures/lecture-07/bellman-error-policy-performance.html` |
+| 7 | Watkins Q-learning Update (42:05–43:25) | `lectures/lecture-07/watkins-q-learning-update.html` |
+| 7 | Greedy vs Exploratory Learning (43:25–45:09) | `lectures/lecture-07/exploration-greedy-trap.html` |
+| 7 | Exploration Strategy Comparison (45:09–48:39) | `lectures/lecture-07/exploration-strategies.html` |
+| 7 | Long-horizon Exploration Probability (48:49–49:33) | `lectures/lecture-07/long-horizon-exploration.html` |
+| 7 | Experience Replay Simulator (49:38–50:26) | `lectures/lecture-07/experience-replay.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -113,4 +124,16 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **Widget 07 (GridWorld)** 은 iteration k에서 V_k와, 같은 V_k로 계산한 Q_k의 argmax(π_k)를 함께 표시합니다. 그래서 k = 0에서는 대부분 state가 4방향 동률입니다. γ = 1이어도 이 환경은 유한하게 수렴합니다(모든 state가 1).
 - **Widget 08** 의 state 수는 각 차원 값을 독립적으로 조합한 상한이며, 실제 도달 가능한 state 수와 다릅니다. 256^120000 같은 값은 log10으로 계산합니다.
 - **Widget 09·10** 은 neural network가 아니라 선형 회귀(파라미터 2개)와 파라미터 1개 모델로 원리를 보여주는 단순화된 예시입니다.
+- **Widget 03 확장 (2026-11-30)**: 요청된 `bellman-fixed-point.html`은 내용이 거의 같아 새 파일 대신 기존 `discount-convergence.html`에 초기값 비교 모드, 예상 경로, Step ◀▶, contraction ratio, fixed point 존재 ≠ 수렴 설명을 추가했습니다. URL과 기본 화면은 그대로입니다. reward 범위는 −2–2에서 −2–3으로 넓혔습니다.
+- **Widget 11** 은 1차 선형 모델 V_θ(s) = θs로 파라미터 공유를 보여줍니다. gradient descent의 learning rate는 한 state 반복 학습이 안정적인 α s² < 2를 만족하도록 0.2 이하로 제한했습니다. 파라미터 공유 자체가 발산을 일으킨다고 설명하지 않습니다.
+- **Widget 12** 는 근사 오차를 직접 주입하는 수학 모델이며, 실제 fitted Q-iteration의 발산을 증명하지 않습니다. 상태 분류(Convergent/Biased/Oscillating/Divergent)는 r = 1, 0 ≤ γ < 1, ε ≥ 0 기준입니다.
+- **Widget 13** 의 Q 값은 예시 표이며 실제 network 실행 결과가 아닙니다. 동률일 때 deterministic policy는 첫 번째 index를 고릅니다(numpy.argmax와 같은 규칙).
+- **Widget 14–21의 강의 시간** 은 사용자가 준 명세의 timestamp를 `widgets.json`의 `timestamp` 필드로 옮긴 것이며, 강의 영상과 직접 대조하지 않았습니다.
+- **확률적 위젯(18–21)** 은 seed가 있는 난수 생성기(mulberry32)로 실제 sampling을 수행합니다. 같은 seed·설정이면 결과가 재현됩니다.
+- **Widget 18·19의 ε-greedy** 기본값은 탐색 시 greedy action을 제외하는 강의 방식이며, 전체 action에서 고르는 흔한 구현으로 전환할 수 있습니다. 동률일 때 greedy는 첫 번째 action입니다.
+- **Widget 19** 의 Q 슬라이더 범위는 preset 3(Q = −100)을 담기 위해 −100–15입니다(명세의 −15–15보다 넓음).
+- **Widget 20** 의 count-based 탐색은 알려진 deterministic transition을 쓰는 설명용 heuristic이며, exploration bonus를 학습하는 알고리즘이 아닙니다.
+- **Widget 21** 은 5-state chain에서 tabular Q-learning을 실제로 수행합니다(γ = 0.9, behavior policy는 무작위).
+- 패널 제목에 `text-transform: uppercase`를 쓰지 않습니다. γ → Γ, ε → Ε로 바뀌어 기호의 의미가 달라졌기 때문입니다(2026-11-30 수정, 모든 위젯의 패널 제목이 대문자 대신 원래 표기로 보입니다).
+- 결합 문자(Ṽ, V̂)는 수식 글꼴에서 accent가 사라질 수 있어 `.acc-tilde`, `.acc-hat` 클래스로 그립니다.
 - 수식 렌더링에는 KaTeX를 쓰지 않고 HTML/CSS로 표기했습니다. 외부 CDN 의존 없이 오프라인·Notion iframe에서 동일하게 보이게 하기 위함입니다. 복잡한 수식이 필요한 위젯이 생기면 KaTeX를 `assets/vendor/`에 넣어 도입할 수 있습니다.

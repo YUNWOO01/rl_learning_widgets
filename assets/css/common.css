@@ -199,8 +199,9 @@ small, .muted { color: var(--fg-muted); }
 }
 .panel--subtle { background: var(--bg-subtle); }
 .panel__title {
-  font-size: var(--fs-xs); font-weight: 600; color: var(--fg-muted);
-  text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xs); font-weight: 650; color: var(--fg-muted);
+  letter-spacing: 0.01em; margin: 0 0 var(--sp-2);
+  /* uppercase 변환은 쓰지 않는다: γ → Γ, ε → Ε처럼 그리스 문자와 수식 기호의 의미가 바뀐다 */
 }
 
 .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); }
@@ -311,6 +312,14 @@ input[aria-invalid="true"] { border-color: var(--c-red); }
 .eq sub, .eq sup { font-size: 0.72em; }
 .eq .num { font-family: var(--font-mono); font-size: 0.9em; font-style: normal; }
 .eq-block { display: grid; gap: 2px; }
+/* 결합 문자(Ṽ, V̂)는 수식 글꼴에서 accent가 사라질 수 있어 직접 그린다: <var class="acc-tilde">V</var> */
+.acc-tilde, .acc-hat { position: relative; display: inline-block; }
+.acc-tilde::after, .acc-hat::after {
+  position: absolute; left: 58%; transform: translateX(-50%);
+  font-family: var(--font-sans); font-style: normal; font-weight: 600; line-height: 1; pointer-events: none;
+}
+.acc-tilde::after { content: "\223C"; top: -0.42em; font-size: 0.8em; }   /* ∼ */
+.acc-hat::after { content: "\02C6"; top: -0.18em; font-size: 1.05em; }    /* ˆ */
 .eq--wrap { white-space: normal; }
 
 .t-blue { color: var(--c-blue); }

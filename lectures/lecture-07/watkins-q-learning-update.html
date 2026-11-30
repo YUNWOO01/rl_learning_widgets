@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watkins Q-learning Update · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Bellman target, TD error, learning rate로 tabular Q-learning update가 Q를 어떻게 옮기는지 단계별로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 17</div>
+      <h1>Watkins Q-learning Update</h1>
+      <p class="lead standalone-only">Q-learning update는 현재 Q를 Bellman target 쪽으로 learning rate만큼 옮기는 것입니다. TD error와 α의 역할을 단계별 수치로 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Watkins Q-learning Update widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Watkins Q-learning (tabular)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-y"></div>
+          <div class="eq eq--wrap" id="eq-d"></div>
+          <div class="eq eq--wrap" id="eq-q"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Q<sub>old</sub> → Q<sub>new</sub>는 target 쪽으로 α만큼 이동</div>
+        <svg class="viz" id="line" role="img" aria-label="수직선 위의 Q_old, Bellman target, Q_new"></svg>
+        <div class="btn-row" style="margin-top:6px">
+          <span class="muted" style="font-size:12px">α 바로가기:</span>
+          <button type="button" class="btn btn--sm" data-alpha="0">α = 0 (유지)</button>
+          <button type="button" class="btn btn--sm" data-alpha="0.5">α = 0.5 (중간)</button>
+          <button type="button" class="btn btn--sm" data-alpha="1">α = 1 (대체)</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">현재 <var>Q</var>(<var>s</var>,<var>a</var>) = <var>Q</var><sub>old</sub></span><span class="hint">−15 – 15</span></label>
+              <div class="control__row"><input type="range" id="q" min="-15" max="15" step="0.01" value="2"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="maxq"><span class="name">max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="maxq" min="-10" max="10" step="0.5" value="8"><input type="number" data-for="maxq" step="0.5" aria-label="maxq 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="alpha" step="0.01" aria-label="alpha 값"></div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="done"> <var>s′</var>가 terminal (done = 1)</label>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="apply">Apply update</button>
+              <button type="button" class="btn" id="apply10">Update × 10</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">반복 update history</div>
+          <svg class="viz" id="hist" role="img" aria-label="update 횟수에 따른 Q 변화"></svg>
+          <p class="notes" style="margin:6px 0 0">반복 update에서는 다음 state의 Q(max<sub>a′</sub> Q)를 고정합니다. 같은 target으로 반복 접근하는 단순화된 실험입니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>Key takeaways · 가정</h2>
+      <ul>
+        <li><b>TD error</b> δ = <var>y</var> − <var>Q</var>(<var>s</var>,<var>a</var>)는 “target이 현재 추정보다 얼마나 큰가/작은가”입니다. update는 Q를 target 쪽으로 <var>α</var>δ만큼 옮깁니다: <var>Q</var><sub>new</sub> = (1 − <var>α</var>)<var>Q</var><sub>old</sub> + <var>α y</var>.</li>
+        <li><b>Learning rate.</b> <var>α</var> = 0이면 그대로, 0.5이면 Q<sub>old</sub>와 target의 중간, 1이면 target으로 완전히 대체합니다. 실제 학습에서는 sample마다 target이 noise를 포함하므로 보통 1보다 작은 <var>α</var>로 여러 sample을 평균냅니다.</li>
+        <li><b>Terminal.</b> <var>y</var> = <var>r</var> + γ(1 − done) max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>). terminal이면 미래 Q-value를 더하지 않습니다.</li>
+        <li><b>max는 다음 state에서.</b> max<sub><var>a′</var></sub>는 다음 state <var>s′</var>의 action에 대한 것이고, 갱신되는 것은 현재 (<var>s</var>,<var>a</var>)의 Q 하나뿐입니다(tabular).</li>
+        <li><b>단순화.</b> “Update × 10”은 같은 transition과 고정된 max<sub><var>a′</var></sub>Q로 반복 update하는 실험이라 Q가 target으로 기하급수적으로 다가갑니다. 실제 Q-learning에서는 transition과 다음 state의 Q도 계속 바뀝니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { q: RLW.control('q', () => { hist = [ctl.q.get()]; update(); }), r: RLW.control('r', resetHist), maxq: RLW.control('maxq', resetHist), gamma: RLW.control('gamma', resetHist), alpha: RLW.control('alpha', update) };
+      const doneBox = document.getElementById('done'); doneBox.addEventListener('change', resetHist);
+      let hist = [ctl.q.get()];
+      function resetHist() { hist = [ctl.q.get()]; update(); }
+      function compute() {
+        const q = ctl.q.get(), r = ctl.r.get(), mq = ctl.maxq.get(), gamma = ctl.gamma.get(), alpha = ctl.alpha.get(), done = doneBox.checked;
+        const u = M.tdUpdate(q, r, gamma, mq, alpha, done);
+        return { q, r, mq, gamma, alpha, done, ...u, hist };
+      }
+      function render(s) {
+        document.getElementById('eq-y').innerHTML = 'Bellman target: <var>y</var> = <var>r</var> + γ(1 − done) max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>) = ' + paren(s.r, 1) + ' + ' + fmt(s.gamma, 2) + ' × ' + (s.done ? '0' : '1') + ' × ' + paren(s.mq, 1) + ' = <b class="t-orange">' + fmt(s.y, 4) + '</b>';
+        document.getElementById('eq-d').innerHTML = 'TD error: δ = <var>y</var> − <var>Q</var><sub>old</sub> = ' + fmt(s.y, 4) + ' − ' + paren(s.q, 4) + ' = <b class="' + (s.delta >= 0 ? 't-blue' : 't-red') + '">' + fmt(s.delta, 4) + '</b>';
+        document.getElementById('eq-q').innerHTML = 'update: <var>Q</var><sub>new</sub> = <var>Q</var><sub>old</sub> + <var>α</var>δ = ' + fmt(s.q, 4) + ' + ' + fmt(s.alpha, 2) + ' × ' + paren(s.delta, 4) + ' = <b class="t-green">' + fmt(s.qNew, 4) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('Q<sub>old</sub>', fmt(s.q, 4), 'blue'), stat('Bellman target y', fmt(s.y, 4), 'orange'), stat('TD error δ', fmt(s.delta, 4), s.delta < 0 ? 'red' : ''), stat('Q<sub>new</sub>', fmt(s.qNew, 4), 'green'), stat('update 횟수', String(s.hist.length - 1), '')].join('');
+        // number line
+        const el = document.getElementById('line'); clear(el);
+        const W = 640, H = 120, lo = Math.floor(Math.min(s.q, s.y, s.qNew, 0) - 1), hi = Math.ceil(Math.max(s.q, s.y, s.qNew, 0) + 1);
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const x = RLW.linearScale(lo, hi, 30, W - 30), y0 = 70;
+        svg('line', { x1: 30, x2: W - 30, y1: y0, y2: y0, class: 'stroke-border', 'stroke-width': 1.5 }, el);
+        RLW.niceTicks(lo, hi, 8).forEach((t) => { svg('line', { x1: x(t), x2: x(t), y1: y0 - 4, y2: y0 + 4, class: 'stroke-border' }, el); svg('text', { x: x(t), y: y0 + 20, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: fmt(t, Number.isInteger(t) ? 0 : 1) }, el); });
+        if (Math.abs(s.qNew - s.q) > 1e-9) svg('line', { x1: x(s.q), x2: x(s.qNew), y1: y0 - 18, y2: y0 - 18, class: 'stroke-green', 'stroke-width': 3 }, el);
+        svg('line', { x1: x(s.q), x2: x(s.y), y1: y0 + 34, y2: y0 + 34, class: 'stroke-orange', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }, el);
+        svg('text', { x: (x(s.q) + x(s.y)) / 2, y: y0 + 47, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange halo', text: 'δ = ' + fmt(s.delta, 2) + ' (이 중 α = ' + fmt(s.alpha, 2) + ' 만큼 이동)' }, el);
+        [[s.q, 'Q old', 'fill-blue', -32], [s.y, 'target y', 'fill-orange', -32], [s.qNew, 'Q new', 'fill-green', -46]].forEach(([v, lab, cls, dy]) => {
+          svg('circle', { cx: x(v), cy: y0, r: 7, class: cls, stroke: 'var(--bg)', 'stroke-width': 2 }, el);
+          svg('text', { x: x(v), y: y0 + dy, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 650, class: cls + ' halo', text: lab + ' ' + fmt(v, 2) }, el);
+        });
+        // history
+        const he = document.getElementById('hist');
+        const cw = Math.max(300, Math.min(560, he.clientWidth || 520));
+        RLW.lineChart(he, { width: cw, height: 220, xMax: Math.max(10, s.hist.length - 1), xLabel: 'update 횟수', series: [{ values: s.hist, className: 'stroke-blue', dots: true, dotClass: 'fill-blue', highlight: s.hist.length - 1 }], hlines: [{ value: s.y, className: 'stroke-orange', textClass: 'fill-orange', label: 'target y = ' + fmt(s.y, 2) }] });
+      }
+      function apply(n) {
+        for (let i = 0; i < n; i++) { const s = compute(); ctl.q.set(s.qNew, true); hist.push(ctl.q.get()); }
+        update();
+      }
+      function update() { render(compute()); }
+      document.getElementById('apply').addEventListener('click', () => apply(1));
+      document.getElementById('apply10').addEventListener('click', () => apply(10));
+      document.querySelectorAll('[data-alpha]').forEach((b) => b.addEventListener('click', () => { ctl.alpha.set(parseFloat(b.dataset.alpha), true); update(); }));
+      document.getElementById('reset').addEventListener('click', () => { doneBox.checked = false; Object.values(ctl).forEach((c) => c.reset(true)); hist = [ctl.q.get()]; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

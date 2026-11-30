@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared Parameters and Function Approximation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="한 state를 학습할 때 tabular는 그 칸만, 파라미터를 공유하는 function approximator는 다른 state의 value도 함께 바뀌는 것을 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .views { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .views.is-single { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 640px) { .views { grid-template-columns: minmax(0, 1fr); } }
+    .view__head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .state-tbl td.is-target { color: var(--c-orange); font-weight: 700; }
+    .state-tbl td.is-shared { color: var(--c-blue); font-weight: 650; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+    .row2 > .control { flex: 1 1 140px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 11</div>
+      <h1>Shared Parameters and Function Approximation</h1>
+      <p class="lead standalone-only">state 하나를 학습할 때, tabular는 그 칸만 바뀌지만 파라미터를 공유하는 function approximator는 직접 학습하지 않은 state의 value도 함께 바뀝니다.</p>
+    </header>
+
+    <section class="widget" aria-label="shared parameters widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Update rule</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-model"></div>
+          <div class="eq eq--wrap" id="eq-fit"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="theta"><span class="name">공유 파라미터 <var>θ</var> (직접 조절)</span><span class="hint">0 – 12</span></label>
+              <div class="control__row"><input type="range" id="theta" min="0" max="12" step="0.1" value="2"><input type="number" data-for="theta" step="0.1" aria-label="θ 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control">
+                <label class="control__label" for="target-state"><span class="name">학습할 state</span></label>
+                <select id="target-state"><option value="0" selected>s1 (s = 1)</option><option value="1">s2 (s = 2)</option><option value="2">s3 (s = 3)</option></select>
+              </div>
+              <div class="control">
+                <label class="control__label" for="method"><span class="name">학습 방식</span></label>
+                <select id="method"><option value="exact" selected>Exact fitting</option><option value="gd">Gradient descent 1 step</option></select>
+              </div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="y"><span class="name">target value <var>y</var></span><span class="hint">0 – 12</span></label>
+              <div class="control__row"><input type="range" id="y" min="0" max="12" step="0.5" value="3"><input type="number" data-for="y" step="0.5" aria-label="target 값"></div>
+            </div>
+            <div class="control accent-blue" id="alpha-wrap">
+              <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0.01 – 0.2</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.01" max="0.2" step="0.01" value="0.1"><input type="number" data-for="alpha" step="0.01" aria-label="learning rate 값"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="fit">Fit selected state</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="btn-row" style="justify-content: space-between; margin-bottom: 8px">
+            <div class="panel__title" style="margin: 0">구조</div>
+            <div class="seg" role="group" aria-label="표시 모드">
+              <button type="button" data-view="tab">Tabular</button>
+              <button type="button" data-view="fa">Function approx.</button>
+              <button type="button" data-view="both" aria-pressed="true">비교</button>
+            </div>
+          </div>
+          <svg class="viz" id="diagram" role="img" aria-label="공유 파라미터 θ와 세 state의 연결 구조"></svg>
+          <div id="last-fit" class="notes" style="margin-top: 6px" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="views" id="views"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>해설 및 주의</h2>
+      <ul>
+        <li><b>Tabular.</b> state마다 독립된 칸이 있어 s<sub><var>i</var></sub>를 학습해도 다른 칸은 그대로입니다.</li>
+        <li><b>Function approximation.</b> 세 state가 파라미터 <var>θ</var> 하나를 공유합니다(<var>V<sub>θ</sub></var>(<var>s</var>) = <var>θ s</var>). s<sub><var>i</var></sub>의 오차를 줄이려고 <var>θ</var>를 바꾸면 모든 state의 예측이 함께 바뀝니다.</li>
+        <li><b>예시.</b> <var>θ</var> = 2에서 s1의 target을 3으로 exact fitting하면 <var>θ</var> = 3/1 = 3이 되어 V = (3, 6, 9)가 됩니다. tabular는 (3, 4, 6)입니다.</li>
+        <li><b>공유는 장점이자 특성입니다.</b> 학습하지 않은 state로 정보가 전해지는 것이 generalization이고, 같은 이유로 이미 맞춰 둔 state의 값이 바뀌기도 합니다. 이 성질 자체가 곧 학습 불안정이나 발산을 뜻하지는 않습니다. 발산 가능성은 이런 근사가 bootstrapping과 결합될 때의 문제로, Widget 12에서 단순한 모델로 살펴봅니다.</li>
+        <li><b>Gradient descent mode.</b> <var>L</var>(<var>θ</var>) = ½(<var>θ s<sub>i</sub></var> − <var>y</var>)², ∂<var>L</var>/∂<var>θ</var> = (<var>θ s<sub>i</sub></var> − <var>y</var>)<var>s<sub>i</sub></var>. 같은 learning rate라도 입력 <var>s<sub>i</sub></var>가 클수록 gradient가 커서 θ가 더 많이 움직입니다. 한 state만 반복 학습할 때 <var>θ</var>가 안정적으로 수렴하려면 <var>α s<sub>i</sub></var>² &lt; 2여야 해서, learning rate 범위를 0.2 이하로 두었습니다(<var>s</var> = 3에서 0.2 × 9 = 1.8). tabular는 해당 칸에 <var>V<sub>i</sub></var> ← <var>V<sub>i</sub></var> − <var>α</var>(<var>V<sub>i</sub></var> − <var>y</var>)를 적용합니다.</li>
+        <li><b>단순화한 모델.</b> neural network 전체가 아니라 파라미터 공유를 보여주기 위한 1차 선형 모델입니다. 실제 network에서는 파라미터가 많아 어떤 state가 얼마나 영향을 받는지가 훨씬 복잡합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const S = [1, 2, 3];
+      const THETA0 = 2;
+
+      const stateSel = document.getElementById('target-state');
+      const methodSel = document.getElementById('method');
+      let view = 'both';
+      // 상태: θ는 슬라이더와 별도 변수로 보관 (gradient step이 슬라이더 범위를 벗어나도 정확한 값 유지)
+      let theta = THETA0;
+      let tab = S.map((x) => THETA0 * x);
+      let before = null; // 직전 fit 이전 상태 { theta, fa, tab, target, y, method }
+
+      const ctl = {
+        theta: RLW.control('theta', (v) => { theta = v; before = null; update(); }),
+        y: RLW.control('y', update),
+        alpha: RLW.control('alpha', update),
+      };
+      stateSel.addEventListener('change', update);
+      methodSel.addEventListener('change', update);
+
+      function compute() {
+        const fa = S.map((x) => theta * x);
+        const i = parseInt(stateSel.value, 10), y = ctl.y.get(), alpha = ctl.alpha.get(), method = methodSel.value;
+        // 버튼을 누르면 적용될 다음 값 (미리 계산해서 수식에 표시)
+        const thetaNext = M.fitSharedTheta(theta, S[i], y, method, alpha);
+        return { theta, fa, tab: tab.slice(), i, y, alpha, method, thetaNext, tabNext: M.fitTabular(tab, i, y, method, alpha), before };
+      }
+
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function render(s) {
+        document.getElementById('alpha-wrap').hidden = s.method !== 'gd';
+        const si = S[s.i];
+        document.getElementById('eq-model').innerHTML =
+          'Function approx.: <var>V<sub>θ</sub></var>(<var>s</var>) = <var>θ</var> · <var>s</var>, &nbsp;<var>θ</var> = <b class="t-orange">' + fmt(s.theta, 3) + '</b> → (' + s.fa.map((v) => fmt(v, 2)).join(', ') + ')' +
+          ' &nbsp;|&nbsp; Tabular: (' + s.tab.map((v) => fmt(v, 2)).join(', ') + ')';
+        document.getElementById('eq-fit').innerHTML = s.method === 'exact'
+          ? '다음 fit (s<sub>' + (s.i + 1) + '</sub>, <var>y</var> = ' + fmt(s.y, 1) + '): <var>θ</var><sub>new</sub> = <var>y</var> / <var>s<sub>i</sub></var> = ' + fmt(s.y, 1) + ' / ' + si + ' = <b class="t-orange">' + fmt(s.thetaNext, 3) + '</b>' +
+            ' &nbsp;·&nbsp; tabular: <var>V</var>(s<sub>' + (s.i + 1) + '</sub>) ← ' + fmt(s.y, 1)
+          : '다음 fit: <var>θ</var><sub>new</sub> = <var>θ</var> − <var>α</var>(<var>θ s<sub>i</sub></var> − <var>y</var>)<var>s<sub>i</sub></var> = ' + fmt(s.theta, 3) + ' − ' + fmt(s.alpha, 2) + ' × (' + fmt(s.theta, 3) + '×' + si + ' − ' + fmt(s.y, 1) + ') × ' + si +
+            ' = <b class="t-orange">' + fmt(s.thetaNext, 3) + '</b> &nbsp;·&nbsp; tabular: <var>V<sub>i</sub></var> ← ' + fmt(s.tab[s.i], 3) + ' − ' + fmt(s.alpha, 2) + '×(' + fmt(s.tab[s.i], 3) + ' − ' + fmt(s.y, 1) + ') = ' + fmt(s.tabNext[s.i], 3);
+
+        const b = s.before;
+        document.getElementById('last-fit').innerHTML = b
+          ? '직전 fit: <b>s' + (b.target + 1) + '</b>, target <var>y</var> = ' + fmt(b.y, 1) + ' (' + (b.method === 'exact' ? 'exact' : 'gradient step') + '), <var>θ</var>: ' + fmt(b.theta, 3) + ' → ' + fmt(s.theta, 3)
+          : '아직 fit하지 않았습니다. 학습할 state와 target을 고른 뒤 “Fit selected state”를 누르세요.';
+
+        // views
+        const viewsEl = document.getElementById('views');
+        viewsEl.className = 'views' + (view === 'both' ? '' : ' is-single');
+        const tables = [];
+        if (view !== 'fa') tables.push(table('Tabular representation', '독립 저장', s.tab, b ? b.tab : null, b ? b.target : null, false));
+        if (view !== 'tab') tables.push(table('Function approximation', '공유 θ = ' + fmt(s.theta, 3), s.fa, b ? b.fa : null, b ? b.target : null, true));
+        viewsEl.innerHTML = tables.join('');
+
+        renderDiagram(s);
+        document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.view === view)));
+      }
+
+      function table(title, sub, now, prev, target, shared) {
+        const rows = S.map((x, j) => {
+          const d = prev ? now[j] - prev[j] : 0;
+          const changed = prev && Math.abs(d) > 1e-12;
+          let role = '<span class="faint">—</span>';
+          if (prev) {
+            if (j === target) role = '<span class="badge badge--orange">학습 대상</span>';
+            else if (changed) role = '<span class="badge badge--blue">공유로 변경</span>';
+            else role = '<span class="badge badge--gray">변화 없음</span>';
+          }
+          const cls = prev && j === target ? 'is-target' : changed ? 'is-shared' : '';
+          return '<tr><td>s' + (j + 1) + '</td><td class="mono">' + x + '</td><td class="mono">' + (prev ? fmt(prev[j], 2) : '—') + '</td><td class="mono ' + cls + '">' + fmt(now[j], 2) +
+            '</td><td class="mono">' + (prev ? (d > 0 ? '+' : '') + fmt(d, 2) : '—') + '</td><td>' + role + '</td></tr>';
+        }).join('');
+        return '<div class="panel" data-table="' + (shared ? 'fa' : 'tab') + '"><div class="view__head"><div class="panel__title" style="margin:0">' + title + '</div><span class="muted" style="font-size:12px">' + sub + '</span></div>' +
+          '<div class="table-wrap"><table class="data state-tbl"><thead><tr><th>state</th><th>입력 s</th><th>이전 V</th><th>현재 V</th><th>Δ</th><th>구분</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      }
+
+      function renderDiagram(s) {
+        const el = document.getElementById('diagram');
+        clear(el);
+        el.setAttribute('viewBox', '0 0 360 210');
+        const b = s.before;
+        const xs = [60, 180, 300];
+        const showFa = view !== 'tab';
+        const vals = showFa ? s.fa : s.tab;
+        if (showFa) {
+          svg('rect', { x: 130, y: 12, width: 100, height: 40, rx: 6, class: 'fill-orange-bg stroke-orange', 'stroke-width': 1.5 }, el);
+          svg('text', { x: 180, y: 30, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 'fill-orange', text: '공유 θ' }, el);
+          svg('text', { x: 180, y: 45, 'text-anchor': 'middle', 'font-size': 12, class: 'fill-orange mono', text: fmt(s.theta, 3) }, el);
+        } else {
+          svg('text', { x: 180, y: 36, 'text-anchor': 'middle', 'font-size': 12, class: 'label-muted', text: 'Tabular: 공유 파라미터 없음 (칸마다 독립)' }, el);
+        }
+        xs.forEach((x, j) => {
+          const isTarget = b && j === b.target;
+          const prev = b ? (showFa ? b.fa : b.tab)[j] : null;
+          const changed = b && Math.abs(vals[j] - prev) > 1e-12;
+          if (showFa) svg('line', { x1: 180, y1: 52, x2: x, y2: 112, class: isTarget ? 'stroke-orange' : changed ? 'stroke-blue' : 'stroke-gray', 'stroke-width': isTarget || changed ? 2.5 : 1.2, 'stroke-dasharray': isTarget ? null : changed ? '6 3' : '3 3' }, el);
+          svg('rect', { x: x - 48, y: 112, width: 96, height: 70, rx: 6, class: isTarget ? 'fill-orange-bg stroke-orange' : changed ? 'fill-blue-bg stroke-blue' : 'fill-bg stroke-border', 'stroke-width': isTarget || changed ? 2 : 1 }, el);
+          svg('text', { x, y: 130, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, text: 's' + (j + 1) + ' (s = ' + S[j] + ')' }, el);
+          svg('text', { x, y: 150, 'text-anchor': 'middle', 'font-size': 13, class: 'mono fill-blue', 'font-weight': 650, text: 'V = ' + fmt(vals[j], 2) }, el);
+          svg('text', { x, y: 168, 'text-anchor': 'middle', 'font-size': 11, class: 'mono label-muted', text: prev === null ? '' : '이전 ' + fmt(prev, 2) }, el);
+          svg('text', { x, y: 200, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, class: isTarget ? 'fill-orange' : changed ? 'fill-blue' : 'label-muted', text: !b ? '' : isTarget ? '학습 대상' : changed ? '공유로 변경' : '변화 없음' }, el);
+        });
+      }
+
+      function update() { render(compute()); }
+
+      document.getElementById('fit').addEventListener('click', () => {
+        const st = compute();
+        if (!Number.isFinite(st.thetaNext)) return;
+        before = { theta: st.theta, fa: st.fa, tab: st.tab, target: st.i, y: st.y, method: st.method };
+        tab = st.tabNext;
+        theta = st.thetaNext;
+        ctl.theta.set(theta, true); // 슬라이더는 표시용 (범위 밖이면 끝에 붙음)
+        update();
+      });
+      document.querySelectorAll('[data-view]').forEach((x) => x.addEventListener('click', () => { view = x.dataset.view; update(); }));
+      document.getElementById('reset').addEventListener('click', () => {
+        theta = THETA0; tab = S.map((x) => THETA0 * x); before = null; view = 'both';
+        stateSel.value = '0'; methodSel.value = 'exact';
+        Object.values(ctl).forEach((c) => c.reset(true));
+        update();
+      });
+      update();
+    })();
+  </script>
+</body>
+</html>
