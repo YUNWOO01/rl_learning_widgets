@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  Widget Template
+  1) 이 파일을 lectures/lecture-XX/<slug>.html 로 복사한다.
+  2) 경로는 모두 상대 경로(../../assets/...)를 유지한다. (GitHub Pages 하위 경로 대응)
+  3) 계산은 math-utils.js(또는 위젯 내부의 순수 함수)에서 하고, 수식·차트·결과는
+     하나의 state → compute() → render() 흐름에서 같은 결과 객체만 참조한다.
+  4) 위젯과 무관한 긴 설명은 .standalone-only 안에 둔다. (Embed Mode에서 숨겨짐)
+  5) data/widgets.json 에 항목을 추가한다.
+-->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget Title · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="한 줄 설명">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture XX</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture XX · Widget NN</div>
+      <h1>Widget Title</h1>
+      <p class="lead standalone-only">이 위젯에서 확인할 것을 한 문장으로.</p>
+    </header>
+
+    <section class="widget" aria-label="Interactive widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Equation</div>
+        <div class="eq" id="eq-main"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="param"><span class="name">param</span><span class="hint">0 – 10</span></label>
+              <div class="control__row">
+                <input type="range" id="param" min="0" max="10" step="0.5" value="5">
+                <input type="number" data-for="param" step="0.5" aria-label="param 값">
+              </div>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Visualization</div>
+          <svg class="viz" id="chart" role="img" aria-label="chart"></svg>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>가정 및 해설</h2>
+      <ul>
+        <li>단순화한 가정을 여기에 명시한다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt } = RLMath;
+
+      // 1) state: 모든 입력값의 단일 출처
+      const ctl = { param: RLW.control('param', update) };
+
+      // 2) compute: state → 결과 객체 (순수 함수)
+      function compute() {
+        const p = ctl.param.get();
+        return { p, result: p * 2 };
+      }
+
+      // 3) render: 결과 객체만 사용하여 수식/차트/수치를 그린다
+      function render(s) {
+        document.getElementById('eq-main').innerHTML =
+          '<var>f</var>(<var>p</var>) = 2<var>p</var> = 2 × ' + fmt(s.p, 1) + ' = <b class="t-blue">' + fmt(s.result) + '</b>';
+        RLW.barChart(document.getElementById('chart'), [{ label: 'f(p)', value: s.result }]);
+        document.getElementById('stats').innerHTML =
+          '<div class="stat stat--blue"><div class="stat__label">f(p)</div><div class="stat__value">' + fmt(s.result) + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { ctl.param.reset(true); update(); });
+      update();
+    })();
+  </script>
+</body>
+</html>

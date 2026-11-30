@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discount Factor and Convergence · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Bootstrapped update V(k+1) = r + γV(k)가 discount factor에 따라 어떻게 수렴하거나 발산하는지 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 03</div>
+      <h1>Discount Factor and Convergence</h1>
+      <p class="lead standalone-only">같은 update를 반복할 때 discount factor γ가 수렴 속도와 수렴값을 어떻게 결정하는지, γ = 1에서는 무슨 일이 일어나는지 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Discount factor convergence widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Update rule</div>
+        <div class="eq-block">
+          <div class="eq"><var>V</var><sub><var>k</var>+1</sub> = <span class="t-orange">r</span> + γ <var>V</var><sub><var>k</var></sub></div>
+          <div class="eq" id="eq-step"></div>
+          <div class="eq" id="eq-fixed"></div>
+          <div class="eq" id="eq-closed"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">−2 – 2</span></label>
+              <div class="control__row"><input type="range" id="r" min="-2" max="2" step="0.1" value="1"><input type="number" data-for="r" step="0.1" aria-label="reward 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="v0"><span class="name">초기 value <var>V</var><sub>0</sub></span><span class="hint">−20 – 20</span></label>
+              <div class="control__row"><input type="range" id="v0" min="-20" max="20" step="0.5" value="0"><input type="number" data-for="v0" step="0.5" aria-label="V0 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="K"><span class="name">iteration 횟수 <var>K</var></span><span class="hint">1 – 200</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="200" step="1" value="50"><input type="number" data-for="K" step="1" aria-label="iteration 횟수"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__title">상태</div>
+          <div id="status"></div>
+          <div class="stats" id="stats" style="margin-top: 12px" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="chart-title">Iteration에 따른 V<sub>k</sub></div>
+        <svg class="viz" id="chart" role="img" aria-label="iteration k에 따른 V_k 변화 line chart"></svg>
+        <div class="legend" style="margin-top: 6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">V<sub>k</sub> (반복 계산)</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">이론적 수렴값 r/(1−γ)</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>가정 및 해설</h2>
+      <ul>
+        <li><b>설정.</b> 매 step reward <var>r</var>를 받고 <b>자기 자신으로 돌아오는 단일 state</b>를 가정합니다. 이 state의 참된 value는 return Σ<sub><var>t</var></sub> γ<sup><var>t</var></sup><var>r</var> = <var>r</var>/(1−γ) (γ &lt; 1)이며, update는 이 값을 bootstrapping으로 찾아갑니다.</li>
+        <li><b>Reward와 return 구분.</b> <var>r</var>은 한 step의 reward, <var>V</var>는 그 이후 받을 discounted return의 (추정)값입니다.</li>
+        <li><b>수렴 속도.</b> 오차는 매 iteration마다 정확히 γ배가 됩니다: |<var>V</var><sub><var>k</var></sub> − <var>V</var><sub>∞</sub>| = γ<sup><var>k</var></sup> |<var>V</var><sub>0</sub> − <var>V</var><sub>∞</sub>|. γ가 1에 가까울수록 느리게 수렴합니다. 초기값 <var>V</var><sub>0</sub>는 수렴값에 영향을 주지 않고 속도(초기 오차)에만 영향을 줍니다.</li>
+        <li><b>γ = 0.</b> <var>V</var><sub>1</sub> = <var>r</var>로 한 번에 수렴합니다. (미래를 전혀 고려하지 않음)</li>
+        <li><b>γ = 1.</b> <var>r</var>/(1−γ)는 0으로 나누게 되어 정의되지 않습니다. <var>V</var><sub><var>k</var></sub> = <var>V</var><sub>0</sub> + <var>k r</var>이므로 <var>r</var> ≠ 0이면 선형으로 발산하고, <var>r</var> = 0이면 모든 값이 fixed point가 되어 <var>V</var><sub>0</sub>에 머무릅니다. (유일한 fixed point가 없음) 실제 episodic task에서는 terminal state가 있으면 γ = 1도 사용할 수 있지만, 이 예시에는 terminal state가 없습니다.</li>
+        <li>‘effective horizon’ 1/(1−γ)은 대략 몇 step 앞까지의 reward가 의미 있게 반영되는지를 나타내는 직관적 지표입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const TOL = 1e-3;
+
+      // k: 현재 표시 중인 iteration (0 … K). 정지 상태에서는 K를 표시한다.
+      let k = null;
+
+      const ctl = {
+        gamma: RLW.control('gamma', onParam),
+        r: RLW.control('r', onParam),
+        v0: RLW.control('v0', onParam),
+        K: RLW.control('K', onParam),
+      };
+
+      const player = RLW.Player({
+        button: document.getElementById('play'),
+        interval: 60,
+        onStart() { k = 0; update(); },
+        onTick() {
+          const K = ctl.K.get();
+          const stepSize = Math.max(1, Math.round(K / 60)); // 약 3.6초 안에 끝나도록
+          k = Math.min(K, k + stepSize);
+          update();
+          if (k >= K) { k = null; return false; }
+          return true;
+        },
+      });
+
+      function onParam() { if (player.playing) player.pause(); k = null; update(); }
+
+      function compute() {
+        const gamma = ctl.gamma.get(), r = ctl.r.get(), v0 = ctl.v0.get(), K = Math.round(ctl.K.get());
+        const kk = k === null ? K : Math.min(k, K);
+        const values = M.discountIterate(r, gamma, v0, K);
+        const fp = M.discountFixedPoint(r, gamma);
+        const vk = values[kk];
+        const closed = M.discountClosedForm(r, gamma, v0, kk);
+        return {
+          gamma, r, v0, K, k: kk, values, vk, closed, fp,
+          prev: kk > 0 ? values[kk - 1] : null,
+          err: fp === null ? null : Math.abs(vk - fp),
+          kind: M.classifyDiscount(r, gamma),
+          kTol: M.iterationsToTolerance(r, gamma, v0, TOL),
+          horizon: gamma < 1 ? 1 / (1 - gamma) : Infinity,
+        };
+      }
+
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function render(s) {
+        document.getElementById('eq-step').innerHTML = s.k === 0
+          ? '<var>V</var><sub>0</sub> = <span class="num t-blue">' + fmt(s.v0, 2) + '</span> <span class="faint">(초기값)</span>'
+          : '<var>V</var><sub>' + s.k + '</sub> = <span class="t-orange num">' + paren(s.r, 1) + '</span> + <span class="num">' + fmt(s.gamma, 2) +
+            '</span> × <var>V</var><sub>' + (s.k - 1) + '</sub> = <span class="t-orange num">' + paren(s.r, 1) + '</span> + <span class="num">' + fmt(s.gamma, 2) +
+            '</span> × <span class="num t-blue">' + paren(s.prev, 4) + '</span> = <b class="t-blue">' + fmt(s.vk, 4) + '</b>';
+
+        document.getElementById('eq-fixed').innerHTML = s.fp === null
+          ? '<var>V</var><sub>∞</sub> = <span class="t-orange">r</span>/(1−γ) = <span class="num">' + paren(s.r, 1) + '</span>/0 → <b class="t-red">정의되지 않음 (γ = 1)</b>'
+          : '<var>V</var><sub>∞</sub> = <span class="t-orange">r</span>/(1−γ) = <span class="num">' + paren(s.r, 1) + '</span>/<span class="num">' + fmt(1 - s.gamma, 2) +
+            '</span> = <b class="t-green">' + fmt(s.fp, 4) + '</b>';
+
+        document.getElementById('eq-closed').innerHTML = s.fp === null
+          ? '<var>V</var><sub><var>k</var></sub> = <var>V</var><sub>0</sub> + <var>k r</var> = <span class="num">' + fmt(s.v0, 1) + '</span> + <span class="num">' + s.k + '</span> × <span class="num">' + paren(s.r, 1) +
+            '</span> = <b class="t-blue">' + fmt(s.closed, 4) + '</b> <span class="faint">(closed form)</span>'
+          : '<var>V</var><sub><var>k</var></sub> − <var>V</var><sub>∞</sub> = γ<sup><var>k</var></sup>(<var>V</var><sub>0</sub> − <var>V</var><sub>∞</sub>) = <span class="num">' + fmt(s.gamma, 2) + '</span><sup>' + s.k +
+            '</sup> × <span class="num">' + paren(s.v0 - s.fp, 3) + '</span> = <b>' + fmt(s.closed - s.fp, 4) + '</b> <span class="faint">(closed form)</span>';
+
+        let status;
+        if (s.kind === 'converges') {
+          status = '<div class="callout callout--ok"><b class="t-green">수렴</b> — γ = ' + fmt(s.gamma, 2) + ' &lt; 1 이므로 오차가 매 iteration마다 γ배로 줄어듭니다.' +
+            (s.gamma === 0 ? ' γ = 0이면 첫 update에서 바로 <var>V</var><sub>1</sub> = <var>r</var>.' : '') + '</div>';
+        } else if (s.kind === 'diverges') {
+          status = '<div class="callout callout--error"><b class="t-red">발산</b> — γ = 1, r ≠ 0: <var>V</var><sub><var>k</var></sub> = <var>V</var><sub>0</sub> + <var>k r</var>로 iteration마다 ' +
+            fmt(s.r, 1) + '씩 계속 ' + (s.r > 0 ? '증가' : '감소') + '합니다. r/(1−γ)는 0으로 나누므로 정의되지 않습니다.</div>';
+        } else {
+          status = '<div class="callout callout--warn"><b class="t-orange">변화 없음</b> — γ = 1, r = 0: 모든 값이 fixed point이므로 <var>V</var><sub><var>k</var></sub> = <var>V</var><sub>0</sub>에 머무릅니다. 유일한 수렴값은 없습니다.</div>';
+        }
+        document.getElementById('status').innerHTML = status;
+
+        document.getElementById('stats').innerHTML = [
+          stat('iteration k', s.k + ' / ' + s.K, ''),
+          stat('V<sub>k</sub>', fmt(s.vk, 4), 'blue'),
+          stat('수렴값 V<sub>∞</sub>', s.fp === null ? '정의 안 됨' : fmt(s.fp, 4), s.fp === null ? 'red' : 'green'),
+          stat('|V<sub>k</sub> − V<sub>∞</sub>|', s.err === null ? '—' : fmt(s.err, 4), s.err === null ? '' : ''),
+          stat('|오차| ≤ 0.001 까지', s.kTol === null ? '도달 불가' : s.kTol + ' iter', s.kTol === null ? 'red' : ''),
+          stat('effective horizon 1/(1−γ)', Number.isFinite(s.horizon) ? fmt(s.horizon, 1) : '∞', ''),
+        ].join('');
+
+        const shown = s.values.slice(0, s.k + 1);
+        const chartEl = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(860, chartEl.clientWidth || 640));
+        RLW.lineChart(chartEl, {
+          width: cw, height: cw < 500 ? 240 : 260, xMax: s.K, xLabel: 'iteration k',
+          series: [{ values: shown, className: 'stroke-blue', dots: true, dotClass: 'fill-blue', highlight: s.k }],
+          hlines: s.fp === null ? [] : [{ value: s.fp, className: 'stroke-green', textClass: 'fill-green', label: 'V∞ = ' + fmt(s.fp, 2) }],
+          marker: s.k,
+        });
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+
+      document.getElementById('reset').addEventListener('click', () => {
+        player.pause(); k = null;
+        Object.values(ctl).forEach((c) => c.reset(true));
+        update();
+      });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

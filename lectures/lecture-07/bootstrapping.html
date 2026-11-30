@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bootstrapping and Reward Propagation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="1차원 state chain에서 Bellman update를 반복할 때 goal reward가 이전 state로 전파되는 과정을 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    /* 위젯 전용 스타일: 1-D state chain */
+    .chain {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+      gap: 6px;
+    }
+    .cell {
+      position: relative;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 6px 4px;
+      text-align: center;
+      min-width: 0;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .cell__fill {
+      position: absolute; inset: 0;
+      background: var(--c-blue); opacity: 0; pointer-events: none;
+    }
+    .cell > :not(.cell__fill) { position: relative; }
+    .cell__name { font-size: var(--fs-xs); color: var(--fg-muted); }
+    .cell__value { font-family: var(--font-mono); font-weight: 650; font-size: var(--fs-md); color: var(--c-blue); }
+    .cell__edge { font-size: 11px; color: var(--fg-faint); font-family: var(--font-mono); white-space: nowrap; }
+    .cell__edge.is-goal { color: var(--c-orange); font-weight: 600; }
+    .cell.is-changed { border-color: var(--c-orange); box-shadow: inset 0 0 0 1px var(--c-orange); }
+    .cell.is-terminal { background: var(--bg-muted); border-style: dashed; }
+    .cell.is-terminal .cell__value { color: var(--c-gray); }
+    .cell__tag { font-size: 10px; color: var(--c-orange); font-weight: 600; min-height: 1.2em; }
+
+    .hist { table-layout: fixed; }
+    .hist th, .hist td { padding: 3px 2px; font-size: 11px; text-align: center !important; font-family: var(--font-mono); }
+    .hist th:first-child, .hist td:first-child { width: 2.6em; }
+    .hist--narrow th, .hist--narrow td { font-size: 10px; padding: 3px 0; letter-spacing: -0.02em; }
+    .hist--narrow th:first-child, .hist--narrow td:first-child { width: 1.8em; }
+    .hist tr.is-current td { font-weight: 700; background: var(--bg-subtle); }
+    .hist td.is-changed { color: var(--c-orange); }
+    .hist td.is-zero { color: var(--fg-faint); }
+
+    .calc-list { display: grid; gap: 2px; }
+    .calc-list .eq { font-size: 0.98rem; white-space: normal; }
+    .calc-list .is-changed { color: var(--c-orange); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 04</div>
+      <h1>Bootstrapping and Reward Propagation</h1>
+      <p class="lead standalone-only">Goal에서 받은 reward가 Bellman update를 한 번 할 때마다 한 칸씩 이전 state로 전파되는 과정을 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Bootstrapping reward propagation widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Synchronous update (고정 policy: 항상 오른쪽 →)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>V</var><sub><var>k</var>+1</sub>(<var>s</var><sub><var>i</var></sub>) = <span class="t-orange">r</span>(<var>s</var><sub><var>i</var></sub> → <var>s</var><sub><var>i</var>+1</sub>) + γ <var>V</var><sub><var>k</var></sub>(<var>s</var><sub><var>i</var>+1</sub>), &nbsp; <var>V</var>(G) = 0 (terminal)</div>
+          <div class="eq eq--wrap faint" style="font-size: 0.92rem">reward: G에 진입할 때 <span class="t-orange">+1</span>, 나머지 0 &nbsp;·&nbsp; 초기값 <var>V</var><sub>0</sub>(<var>s</var>) = 0</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="chain-title">State chain</div>
+        <div class="chain" id="chain" aria-live="polite"></div>
+        <div class="legend" style="margin-top: 8px">
+          <span class="legend__item"><span class="badge badge--orange">변경</span>이번 iteration에 값이 바뀐 state</span>
+          <span class="legend__item"><span class="badge badge--blue">색 농도</span>V 값의 크기</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="iter"><span class="name">iteration <var>k</var></span><span class="hint" id="iter-hint"></span></label>
+              <div class="control__row"><input type="range" id="iter" min="0" max="8" step="1" value="0"><input type="number" data-for="iter" step="1" aria-label="iteration"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="back" aria-label="이전 iteration">◀ Step</button>
+              <button type="button" class="btn" id="fwd" aria-label="다음 iteration">Step ▶</button>
+              <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
+            </div>
+            <div class="control">
+              <label class="control__label" for="n"><span class="name">non-terminal state 수 <var>N</var></span><span class="hint">goal G 제외</span></label>
+              <select id="n">
+                <option value="4">4</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option>
+                <option value="8">8</option><option value="9">9</option><option value="10">10</option>
+              </select>
+            </div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__title" id="calc-title">계산식</div>
+          <div class="calc-list" id="calc"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">Iteration별 V<sub>k</sub>(s) 기록</div>
+        <div class="table-wrap">
+          <table class="data hist" id="hist"></table>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>가정 및 해설</h2>
+      <ul>
+        <li><b>환경.</b> state <var>s</var><sub>0</sub> … <var>s</var><sub><var>N</var>−1</sub>와 terminal goal G가 일렬로 놓여 있고, policy는 항상 오른쪽으로 이동하는 고정된 deterministic policy입니다. G에 진입할 때 reward +1, 나머지 transition의 reward는 0, terminal state의 value는 항상 0입니다.</li>
+        <li><b>Synchronous update.</b> iteration <var>k</var>+1의 모든 값은 iteration <var>k</var>의 값만 사용해 동시에 계산합니다. (같은 iteration 안에서 방금 갱신한 값을 바로 쓰는 in-place/Gauss-Seidel 방식이 아님) 그래서 reward는 iteration 한 번에 정확히 한 칸씩 전파됩니다.</li>
+        <li><b>Policy evaluation.</b> policy가 고정되어 있으므로 이 update는 Bellman <i>expectation</i> backup(policy evaluation)입니다. 각 state에서 선택 가능한 action이 하나뿐이라 value iteration의 max backup과도 결과가 같습니다.</li>
+        <li><b>참값.</b> goal까지 거리가 <var>d</var>인 state의 참된 value는 <var>V</var><sup>π</sup> = γ<sup><var>d</var>−1</sup>입니다. <var>N</var>번 iteration 후 모든 state가 참값에 도달하고, 그 이후에는 값이 변하지 않습니다. 그 전의 값은 <b>추정치</b>이며 아직 reward가 도달하지 않은 state는 0으로 남아 있습니다.</li>
+        <li><b>γ의 역할.</b> γ가 작을수록 멀리 있는 state의 value가 작아집니다. γ = 0이면 goal 바로 앞 state만 value를 갖고 reward가 더 이상 전파되지 않습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const EXTRA = 2; // 수렴 이후에도 값이 변하지 않음을 보여주기 위한 추가 iteration
+
+      const nSel = document.getElementById('n');
+      const iterRange = document.getElementById('iter');
+      const gCtl = RLW.control('gamma', update);
+      const iCtl = RLW.control('iter', onIter);
+
+      const player = RLW.Player({
+        button: document.getElementById('play'),
+        interval: 700,
+        onStart() { if (iCtl.get() >= maxIter()) iCtl.set(0, true); update(); },
+        onTick() {
+          const next = iCtl.get() + 1;
+          if (next > maxIter()) return false;
+          iCtl.set(next, true); update();
+          return next < maxIter();
+        },
+      });
+
+      function N() { return parseInt(nSel.value, 10); }
+      function maxIter() { return N() + EXTRA; }
+      function onIter() { if (player.playing) player.pause(); update(); }
+
+      function compute() {
+        const n = N(), gamma = gCtl.get(), k = Math.round(iCtl.get());
+        const history = M.chainHistory(n, gamma, maxIter());
+        const rewards = M.chainRewards(n);
+        const truth = M.chainTrueValue(n, gamma);
+        const cur = history[k], prev = k > 0 ? history[k - 1] : null;
+        const changed = cur.map((v, i) => prev !== null && Math.abs(v - prev[i]) > 1e-12);
+        const maxErr = Math.max(...cur.map((v, i) => Math.abs(v - truth[i])));
+        // reward가 도달한 가장 왼쪽 state (γ = 0이면 s_{N-1}에서 멈춤)
+        let reach = null;
+        for (let i = 0; i < n; i++) if (Math.abs(cur[i]) > 1e-12) { reach = i; break; }
+        return { n, gamma, k, history, rewards, truth, cur, prev, changed, maxErr, reach, converged: maxErr < 1e-12 };
+      }
+
+      function render(s) {
+        document.getElementById('iter-hint').textContent = '0 – ' + maxIter();
+        document.getElementById('chain-title').textContent = 'State chain — iteration k = ' + s.k;
+
+        // chain cells
+        const vmax = Math.max(1e-9, ...s.truth);
+        document.getElementById('chain').innerHTML = s.cur.map((v, i) => {
+          const terminal = i === s.n;
+          const name = terminal ? 'G (goal)' : 's' + i;
+          const op = terminal ? 0 : Math.min(0.28, 0.28 * (Math.abs(v) / vmax));
+          const edge = terminal ? 'terminal' : (s.rewards[i] ? '→ r = +1' : '→ r = 0');
+          return '<div class="cell' + (s.changed[i] ? ' is-changed' : '') + (terminal ? ' is-terminal' : '') + '">' +
+            '<div class="cell__fill" style="opacity:' + op.toFixed(3) + '"></div>' +
+            '<div class="cell__name">' + name + '</div>' +
+            '<div class="cell__value">' + fmt(v, 3) + '</div>' +
+            '<div class="cell__edge' + (!terminal && s.rewards[i] ? ' is-goal' : '') + '">' + edge + '</div>' +
+            '<div class="cell__tag">' + (s.changed[i] ? '변경' : '') + '</div>' +
+            '</div>';
+        }).join('');
+
+        // calculations for current iteration
+        const calcTitle = document.getElementById('calc-title');
+        const calc = document.getElementById('calc');
+        if (s.k === 0) {
+          calcTitle.textContent = '계산식 — k = 0';
+          calc.innerHTML = '<div class="eq eq--wrap">모든 state: <var>V</var><sub>0</sub>(<var>s</var>) = 0 (초기값)</div>' +
+            '<p class="notes" style="margin-top:6px">Step ▶ 또는 Play를 누르면 iteration 1의 update를 계산합니다.</p>';
+        } else {
+          calcTitle.textContent = '계산식 — k = ' + s.k + ' (모두 k − 1 = ' + (s.k - 1) + '의 값을 사용)';
+          let html = '';
+          for (let i = s.n - 1; i >= 0; i--) {
+            const r = s.rewards[i], nextV = s.prev[i + 1];
+            const nextName = i + 1 === s.n ? 'G' : 's<sub>' + (i + 1) + '</sub>';
+            html += '<div class="eq' + (s.changed[i] ? ' is-changed' : '') + '"><var>V</var><sub>' + s.k + '</sub>(s<sub>' + i + '</sub>) = <span class="t-orange">' + r +
+              '</span> + ' + fmt(s.gamma, 2) + '·<var>V</var><sub>' + (s.k - 1) + '</sub>(' + nextName + ') = <span class="t-orange">' + r + '</span> + ' + fmt(s.gamma, 2) +
+              '×' + fmt(nextV, 3) + ' = <b>' + fmt(s.cur[i], 3) + '</b></div>';
+          }
+          calc.innerHTML = html;
+        }
+
+        // stats
+        const reachText = s.reach === null ? '아직 없음' : 's<sub>' + s.reach + '</sub>' + (s.reach === 0 ? ' (전체)' : '');
+        document.getElementById('stats').innerHTML = [
+          stat('iteration k', s.k + ' / ' + maxIter(), ''),
+          stat('reward가 도달한 가장 먼 state', reachText, 'orange'),
+          stat('참값 V<sup>π</sup>(s<sub>0</sub>) = γ<sup>N−1</sup>', fmt(s.truth[0], 4), 'green'),
+          stat('max |V<sub>k</sub> − V<sup>π</sup>|', fmt(s.maxErr, 4), s.converged ? 'green' : ''),
+          stat('상태', s.converged ? '수렴 (참값 도달)' : '전파 중', s.converged ? 'green' : 'blue'),
+        ].join('');
+
+        // history table — 좁은 화면에서는 소수점 1자리로 줄여 가로 스크롤 없이 표시
+        const histEl = document.getElementById('hist');
+        const colW = histEl.parentElement.clientWidth / (s.n + 2);
+        const hd = colW < 40 ? 1 : 2;
+        histEl.classList.toggle('hist--narrow', colW < 40);
+        let t = '<thead><tr><th>k</th>' + Array.from({ length: s.n }, (_, i) => '<th>s' + i + '</th>').join('') + '<th>G</th></tr></thead><tbody>';
+        s.history.forEach((row, kk) => {
+          if (kk > s.k) return;
+          const p = kk > 0 ? s.history[kk - 1] : null;
+          t += '<tr' + (kk === s.k ? ' class="is-current"' : '') + '><td>' + kk + '</td>' + row.map((v, i) => {
+            const ch = p !== null && Math.abs(v - p[i]) > 1e-12;
+            return '<td class="' + (ch ? 'is-changed' : Math.abs(v) < 1e-12 ? 'is-zero' : '') + '">' + fmt(v, hd) + '</td>';
+          }).join('') + '</tr>';
+        });
+        t += '<tr><td class="faint">V<sup>π</sup></td>' + s.truth.map((v) => '<td class="faint">' + fmt(v, hd) + '</td>').join('') + '</tr></tbody>';
+        histEl.innerHTML = t;
+
+        document.getElementById('back').disabled = s.k <= 0;
+        document.getElementById('fwd').disabled = s.k >= maxIter();
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function update() { render(compute()); }
+
+      document.getElementById('back').addEventListener('click', () => { player.pause(); iCtl.set(iCtl.get() - 1, true); update(); });
+      document.getElementById('fwd').addEventListener('click', () => { player.pause(); iCtl.set(iCtl.get() + 1, true); update(); });
+      nSel.addEventListener('change', () => {
+        player.pause();
+        const m = maxIter();
+        iterRange.max = String(m);
+        document.querySelector('input[data-for="iter"]').max = String(m);
+        iCtl.set(0, true);
+        update();
+      });
+      document.getElementById('reset').addEventListener('click', () => {
+        player.pause();
+        nSel.value = '6';
+        iterRange.max = String(maxIter());
+        document.querySelector('input[data-for="iter"]').max = String(maxIter());
+        gCtl.reset(true); iCtl.set(0, true);
+        update();
+      });
+
+      iterRange.max = String(maxIter());
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

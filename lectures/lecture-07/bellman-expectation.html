@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman Expectation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Transition probability로 다음 state value의 기댓값과 Q(s,a)를 계산하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 02</div>
+      <h1>Bellman Expectation</h1>
+      <p class="lead standalone-only">Transition probability <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)를 알고 있을 때, 다음 state value의 기댓값과 <var>Q</var>(<var>s</var>,<var>a</var>)를 정확히 계산하는 과정을 단계별로 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Bellman expectation widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Equation</div>
+        <div class="eq-block">
+          <div class="eq"><span class="fn">E</span>[<var>V</var>(<var>s′</var>)] = Σ<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) <var>V</var>(<var>s′</var>) = <span id="eq-sum"></span></div>
+          <div class="eq"><var>Q</var>(<var>s</var>,<var>a</var>) = <span class="t-orange">r</span> + γ <span class="fn">E</span>[<var>V</var>(<var>s′</var>)] = <span id="eq-q"></span></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Transition probability <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)</div>
+          <div class="controls" id="prob-controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="p0"><span class="name"><var>P</var>(<var>s′</var><sub>1</sub>|<var>s</var>,<var>a</var>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="p0" step="0.01" aria-label="P(s′1) 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="p1"><span class="name"><var>P</var>(<var>s′</var><sub>2</sub>|<var>s</var>,<var>a</var>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p1" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="p1" step="0.01" aria-label="P(s′2) 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="p2"><span class="name"><var>P</var>(<var>s′</var><sub>3</sub>|<var>s</var>,<var>a</var>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p2" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="p2" step="0.01" aria-label="P(s′3) 값"></div>
+            </div>
+            <div class="notes" id="prob-sum"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__title">State transition diagram</div>
+          <svg class="viz" id="diagram" role="img" aria-label="state s에서 action a를 했을 때 세 개의 next state로 가는 전이 다이어그램"></svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Next-state value <var>V</var>(<var>s′</var>)</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="v0"><span class="name"><var>V</var>(<var>s′</var><sub>1</sub>)</span><span class="hint">−10 – 10</span></label>
+              <div class="control__row"><input type="range" id="v0" min="-10" max="10" step="0.5" value="10"><input type="number" data-for="v0" step="0.5" aria-label="V(s′1) 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="v1"><span class="name"><var>V</var>(<var>s′</var><sub>2</sub>)</span><span class="hint">−10 – 10</span></label>
+              <div class="control__row"><input type="range" id="v1" min="-10" max="10" step="0.5" value="2"><input type="number" data-for="v1" step="0.5" aria-label="V(s′2) 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="v2"><span class="name"><var>V</var>(<var>s′</var><sub>3</sub>)</span><span class="hint">−10 – 10</span></label>
+              <div class="control__row"><input type="range" id="v2" min="-10" max="10" step="0.5" value="-4"><input type="number" data-for="v2" step="0.5" aria-label="V(s′3) 값"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__title">Reward &amp; discount</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var>(<var>s</var>,<var>a</var>)</span><span class="hint">−5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="reward 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="γ 값"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="uniform">균등 분배 (0.33·0.33·0.34)</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">계산 과정: 확률 × value</div>
+        <div class="table-wrap">
+          <table class="data" id="calc-table">
+            <thead><tr><th>Next state</th><th><var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)</th><th>×</th><th><var>V</var>(<var>s′</var>)</th><th>= <var>P</var>·<var>V</var></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>가정 및 해설</h2>
+      <ul>
+        <li><b>Transition probability ≠ policy probability.</b> 여기서 조절하는 값은 환경의 dynamics <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)입니다. action <var>a</var>는 하나로 고정되어 있으며, policy <var>π</var>(<var>a</var>|<var>s</var>)는 등장하지 않습니다.</li>
+        <li><b>확률 정규화.</b> 하나의 확률을 바꾸면 나머지 두 확률이 기존 비율을 유지하면서 재조정되어 Σ<var>P</var> = 1이 항상 유지됩니다. 나머지가 모두 0이면 남은 확률을 균등하게 나눕니다. 표시 정밀도(0.01)에 맞춰 반올림하며, 반올림 오차는 마지막 확률이 흡수합니다.</li>
+        <li><b>Reward 가정.</b> reward <var>r</var>(<var>s</var>,<var>a</var>)는 다음 state와 무관한 값으로 가정합니다. reward가 <var>s′</var>에 따라 달라지면 <var>Q</var>(<var>s</var>,<var>a</var>) = Σ<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)[<var>r</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + γ<var>V</var>(<var>s′</var>)]로 계산해야 합니다.</li>
+        <li><b>V(s′)는 추정치일 수 있습니다.</b> 입력한 <var>V</var>(<var>s′</var>)가 어떤 policy의 참된 value라면 결과도 그 policy의 <var>Q</var>입니다. 그렇지 않으면 이 값은 한 번의 backup으로 얻은 추정치입니다.</li>
+        <li>초기 수치는 설명용 예시이며, 강의 슬라이드의 수치와 같은지는 확인하지 않았습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt, qFromExpectation, setProbability } = RLMath;
+      const { svg, clear } = RLW;
+
+      const INITIAL_P = [0.5, 0.3, 0.2];
+      let probs = INITIAL_P.slice();
+
+      const pCtl = [0, 1, 2].map((i) => RLW.control('p' + i, (v) => onProb(i, v)));
+      const vCtl = [0, 1, 2].map((i) => RLW.control('v' + i, update));
+      const rCtl = RLW.control('r', update);
+      const gCtl = RLW.control('gamma', update);
+
+      function onProb(i, v) {
+        probs = setProbability(probs, i, v, 2);
+        probs.forEach((p, j) => { if (j !== i) pCtl[j].set(p, true); });
+        // 입력 중인 컨트롤의 값도 정규화된 값과 일치시킨다 (범위 밖 입력은 control에서 무시됨)
+        if (Math.abs(pCtl[i].get() - probs[i]) > 1e-12) pCtl[i].set(probs[i], true);
+        update();
+      }
+
+      function setAllProbs(ps) {
+        probs = ps.slice();
+        probs.forEach((p, j) => pCtl[j].set(p, true));
+      }
+
+      function compute() {
+        const values = vCtl.map((c) => c.get());
+        const r = rCtl.get(), gamma = gCtl.get();
+        const res = qFromExpectation(r, gamma, probs, values);
+        return { probs: probs.slice(), values, r, gamma, terms: res.terms, expected: res.expected, q: res.q, sumP: probs.reduce((a, b) => a + b, 0) };
+      }
+
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      function render(s) {
+        document.getElementById('eq-sum').innerHTML =
+          s.probs.map((p, i) => '<span class="num">' + fmt(p, 2) + '</span>×<span class="num t-blue">' + paren(s.values[i], 1) + '</span>').join(' + ') +
+          ' = <b class="t-orange">' + fmt(s.expected, 3) + '</b>';
+        document.getElementById('eq-q').innerHTML =
+          '<span class="num t-orange">' + paren(s.r, 1) + '</span> + <span class="num">' + fmt(s.gamma, 2) + '</span> × <span class="num t-orange">' + paren(s.expected, 3) +
+          '</span> = <b class="t-green">' + fmt(s.q, 3) + '</b>';
+
+        const ok = Math.abs(s.sumP - 1) < 1e-9;
+        document.getElementById('prob-sum').innerHTML =
+          'Σ <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) = <span class="mono">' + s.probs.map((p) => fmt(p, 2)).join(' + ') + ' = ' + fmt(s.sumP, 2) + '</span> ' +
+          (ok ? '<span class="badge badge--green">합 = 1 ✓</span>' : '<span class="badge badge--red">합 ≠ 1</span>');
+
+        const tbody = document.querySelector('#calc-table tbody');
+        tbody.innerHTML = s.probs.map((p, i) =>
+          '<tr><td><var>s′</var><sub>' + (i + 1) + '</sub></td><td class="mono">' + fmt(p, 2) + '</td><td class="faint">×</td><td class="mono t-blue">' + fmt(s.values[i], 1) +
+          '</td><td class="mono">' + fmt(s.terms[i], 3) + '</td></tr>').join('') +
+          '<tr class="is-total"><td>합계</td><td class="mono">' + fmt(s.sumP, 2) + '</td><td></td><td></td><td class="mono t-orange">E[V(s′)] = ' + fmt(s.expected, 3) + '</td></tr>';
+
+        renderDiagram(s);
+
+        document.getElementById('stats').innerHTML = [
+          stat('E[V(s′)]', fmt(s.expected, 3), 'orange'),
+          stat('reward r', fmt(s.r, 2), 'orange'),
+          stat('γ · E[V(s′)]', fmt(s.gamma * s.expected, 3), ''),
+          stat('Q(s,a)', fmt(s.q, 3), 'green'),
+        ].join('');
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function renderDiagram(s) {
+        const el = document.getElementById('diagram');
+        clear(el);
+        el.setAttribute('viewBox', '0 0 380 250');
+        const S = { x: 34, y: 125 }, A = { x: 112, y: 125 };
+        const ys = [45, 125, 205], nx = 268;
+        svg('line', { x1: S.x + 18, y1: S.y, x2: A.x - 6, y2: A.y, class: 'stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: (S.x + A.x) / 2 + 4, y: S.y - 9, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange', text: 'r = ' + fmt(s.r, 1) }, el);
+        s.probs.forEach((p, i) => {
+          const y = ys[i];
+          const zero = p <= 1e-9;
+          svg('line', {
+            x1: A.x + 6, y1: A.y, x2: nx - 20, y2: y,
+            class: zero ? 'stroke-gray' : 'stroke-blue', 'stroke-width': zero ? 1 : 1 + 7 * p,
+            'stroke-dasharray': zero ? '3 3' : null, 'stroke-linecap': 'round', opacity: zero ? 0.6 : 0.35 + 0.65 * p,
+          }, el);
+          const t = 0.55, lx = A.x + (nx - 20 - A.x) * t, ly = A.y + (y - A.y) * t;
+          svg('text', { x: lx, y: ly - 7, 'text-anchor': 'middle', 'font-size': 11, class: 'mono halo', text: 'P = ' + fmt(p, 2) }, el);
+          svg('circle', { cx: nx, cy: y, r: 20, class: zero ? 'fill-gray-bg stroke-gray' : 'fill-blue-bg stroke-blue', 'stroke-width': 1.5 }, el);
+          svg('text', { x: nx, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, text: "s′" + (i + 1) }, el);
+          svg('text', { x: nx + 28, y: y - 3, 'font-size': 11, class: 'fill-blue mono', text: 'V = ' + fmt(s.values[i], 1) }, el);
+          svg('text', { x: nx + 28, y: y + 12, 'font-size': 11, class: 'label-muted mono', text: 'P·V = ' + fmt(s.terms[i], 2) }, el);
+        });
+        svg('circle', { cx: S.x, cy: S.y, r: 18, class: 'fill-bg stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: S.x, y: S.y + 4, 'text-anchor': 'middle', 'font-weight': 600, text: 's' }, el);
+        svg('circle', { cx: A.x, cy: A.y, r: 6, class: 'fill-orange' }, el);
+        svg('text', { x: A.x, y: A.y + 22, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'a' }, el);
+      }
+
+      function update() { render(compute()); }
+
+      document.getElementById('uniform').addEventListener('click', () => { setAllProbs([0.33, 0.33, 0.34]); update(); });
+      document.getElementById('reset').addEventListener('click', () => {
+        setAllProbs(INITIAL_P);
+        vCtl.forEach((c) => c.reset(true)); rCtl.reset(true); gCtl.reset(true);
+        update();
+      });
+      update();
+    })();
+  </script>
+</body>
+</html>

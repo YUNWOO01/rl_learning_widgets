@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman Optimality: Max Operator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="미래 state value 추정치가 바뀔 때 greedy action과 Bellman backup 결과가 어떻게 바뀌는지 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 7</nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 7 · Widget 01</div>
+      <h1>Bellman Optimality: Max Operator</h1>
+      <p class="lead standalone-only">다음 state의 value 추정치 <var>x</var>, <var>y</var>를 바꾸면 각 action의 Q-value와 greedy action이 어떻게 달라지는지 확인합니다.</p>
+    </header>
+
+    <section class="widget" aria-label="Bellman max operator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Bellman backup</div>
+        <div class="eq-block">
+          <div class="eq" id="eq-qa"></div>
+          <div class="eq" id="eq-qb"></div>
+          <div class="eq" id="eq-v"></div>
+          <div class="eq" id="eq-arg"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls — 다음 state의 value 추정치</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="x"><span class="name"><var>x</var> = V(s′<sub>A</sub>)</span><span class="hint">0 – 10, step 0.5</span></label>
+              <div class="control__row">
+                <input type="range" id="x" min="0" max="10" step="0.5" value="8">
+                <input type="number" data-for="x" step="0.5" aria-label="x 값">
+              </div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="y"><span class="name"><var>y</var> = V(s′<sub>B</sub>)</span><span class="hint">0 – 10, step 0.5</span></label>
+              <div class="control__row">
+                <input type="range" id="y" min="0" max="10" step="0.5" value="2">
+                <input type="number" data-for="y" step="0.5" aria-label="y 값">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+              <span id="status-badge"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__title">Backup diagram</div>
+          <svg class="viz" id="tree" role="img" aria-label="state s에서 action A와 B로 나뉘는 backup diagram"></svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Q-value 비교</div>
+          <svg class="viz" id="bars" role="img" aria-label="Q(A)와 Q(B) 막대 차트"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Decision map — (<var>x</var>, <var>y</var>) 평면</div>
+          <svg class="viz" id="map" role="img" aria-label="x-y 평면에서 greedy action 영역"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item"><span class="legend__swatch legend__swatch--dashed t-orange"></span>Q(A)=Q(B) 경계: <var>y</var> = <var>x</var> − 10/3</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>가정 및 해설</h2>
+      <ul>
+        <li><b>설정.</b> state <var>s</var>에서 action A는 reward 1을 받고 value가 <var>x</var>인 state로, action B는 reward 4를 받고 value가 <var>y</var>인 state로 <b>결정적으로(deterministic)</b> 이동한다고 가정합니다. γ = 0.9.</li>
+        <li><b>max vs argmax.</b> <code>max</code>는 숫자(새 value 추정치 V(s))를, <code>argmax</code>는 그 값을 만드는 action(greedy action)을 돌려줍니다.</li>
+        <li><b>이 값은 V*가 아닙니다.</b> 여기서 계산한 V(s)는 주어진 미래 value 추정치 <var>x</var>, <var>y</var>에 대한 <b>한 번의 Bellman optimality backup 결과</b>입니다. <var>x</var>, <var>y</var>가 이미 참된 V*(s′)일 때에만 결과도 V*(s)와 같아집니다.</li>
+        <li><b>Tie 조건.</b> Q(A) = Q(B) ⇔ 1 + 0.9<var>x</var> = 4 + 0.9<var>y</var> ⇔ <var>x</var> − <var>y</var> = 10/3 ≈ 3.333. 슬라이더 간격 0.5로는 이 값을 만들 수 없어 슬라이더만으로는 Tie가 나타나지 않습니다. 숫자 입력란에 <var>x</var> = 10, <var>y</var> = 6.666666666666667을 입력하면 Tie 표시를 확인할 수 있습니다.</li>
+        <li>예시 수치(reward 1·4, γ = 0.9)는 프로젝트 명세에서 정한 설명용 값이며, 강의 슬라이드의 수치와 같은지는 확인하지 않았습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt, bellmanMaxBackup } = RLMath;
+      const { svg, clear } = RLW;
+
+      const GAMMA = 0.9;
+      const R = { A: 1, B: 4 };
+
+      const ctl = { x: RLW.control('x', update), y: RLW.control('y', update) };
+
+      function compute() {
+        const x = ctl.x.get(), y = ctl.y.get();
+        const res = bellmanMaxBackup([
+          { name: 'A', reward: R.A, nextValue: x },
+          { name: 'B', reward: R.B, nextValue: y },
+        ], GAMMA);
+        const qA = res.q[0].value, qB = res.q[1].value;
+        return { x, y, qA, qB, max: res.max, argmax: res.argmax, isTie: res.isTie, gap: qA - qB };
+      }
+
+      function isChosen(s, a) { return s.argmax.includes(a); }
+
+      function render(s) {
+        const cls = (a) => (isChosen(s, a) ? 't-green t-strong' : 't-blue');
+        document.getElementById('eq-qa').innerHTML =
+          '<var>Q</var>(A) = <span class="t-orange">1</span> + 0.9<var>x</var> = <span class="t-orange">1</span> + 0.9 × <span class="num">' + fmt(s.x, 1) +
+          '</span> = <span class="' + cls('A') + '">' + fmt(s.qA) + '</span>';
+        document.getElementById('eq-qb').innerHTML =
+          '<var>Q</var>(B) = <span class="t-orange">4</span> + 0.9<var>y</var> = <span class="t-orange">4</span> + 0.9 × <span class="num">' + fmt(s.y, 1) +
+          '</span> = <span class="' + cls('B') + '">' + fmt(s.qB) + '</span>';
+        document.getElementById('eq-v').innerHTML =
+          '<var>V</var>(<var>s</var>) ← <span class="fn">max</span>(<var>Q</var>(A), <var>Q</var>(B)) = <span class="fn">max</span>(' + fmt(s.qA) + ', ' + fmt(s.qB) +
+          ') = <span class="t-green t-strong">' + fmt(s.max) + '</span>';
+        document.getElementById('eq-arg').innerHTML =
+          '<var>a</var><sub>greedy</sub> = <span class="fn">argmax</span><sub><var>a</var></sub> <var>Q</var>(<var>a</var>) = <span class="t-green t-strong">' +
+          (s.isTie ? '{A, B} (Tie)' : s.argmax[0]) + '</span>';
+
+        document.getElementById('status-badge').innerHTML = s.isTie
+          ? '<span class="badge badge--orange">Tie: Q(A) = Q(B)</span>'
+          : '<span class="badge badge--green">Greedy action: ' + s.argmax[0] + '</span>';
+
+        RLW.barChart(document.getElementById('bars'), [
+          { label: 'Q(A)' + (isChosen(s, 'A') ? ' ✓' : ''), value: s.qA, className: isChosen(s, 'A') ? 'fill-green' : 'fill-blue' },
+          { label: 'Q(B)' + (isChosen(s, 'B') ? ' ✓' : ''), value: s.qB, className: isChosen(s, 'B') ? 'fill-green' : 'fill-blue' },
+        ], { domain: [0, 13], height: 230 });
+
+        renderTree(s);
+        renderMap(s);
+
+        document.getElementById('stats').innerHTML = [
+          stat('Q(A)', fmt(s.qA), isChosen(s, 'A') ? 'green' : 'blue'),
+          stat('Q(B)', fmt(s.qB), isChosen(s, 'B') ? 'green' : 'blue'),
+          stat('Bellman backup V(s)', fmt(s.max), 'orange'),
+          stat('Greedy action', s.isTie ? 'Tie (A, B)' : s.argmax[0], 'green'),
+          stat('Q(A) − Q(B)', fmt(s.gap), ''),
+        ].join('');
+      }
+
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+
+      function renderTree(s) {
+        const el = document.getElementById('tree');
+        clear(el);
+        el.setAttribute('viewBox', '0 0 340 200');
+        const root = { x: 170, y: 30 }, A = { x: 85, y: 165 }, B = { x: 255, y: 165 };
+        [['A', A, s.qA, R.A, 'x', s.x], ['B', B, s.qB, R.B, 'y', s.y]].forEach(([name, p, q, r, vn, v]) => {
+          const chosen = isChosen(s, name);
+          svg('line', { x1: root.x, y1: root.y + 14, x2: p.x, y2: p.y - 18, class: chosen ? 'stroke-green' : 'stroke-gray', 'stroke-width': chosen ? 3 : 1.5, 'stroke-dasharray': chosen ? null : '4 3' }, el);
+          const mx = (root.x + p.x) / 2, my = (root.y + p.y) / 2;
+          const lx = mx + (name === 'A' ? -22 : 22), anchor = name === 'A' ? 'end' : 'start';
+          svg('text', { x: lx, y: my - 14, 'text-anchor': anchor, 'font-weight': 650, class: chosen ? 'fill-green' : 'label-muted', text: 'a = ' + name }, el);
+          svg('text', { x: lx, y: my + 1, 'text-anchor': anchor, 'font-size': 11, class: 'fill-orange', text: 'r = ' + r }, el);
+          svg('text', { x: lx, y: my + 16, 'text-anchor': anchor, 'font-size': 11, class: chosen ? 'fill-green mono' : 'fill-blue mono', text: 'Q = ' + fmt(q) }, el);
+          svg('circle', { cx: p.x, cy: p.y, r: 18, class: 'fill-blue-bg stroke-blue', 'stroke-width': 1.5 }, el);
+          svg('text', { x: p.x, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 11, text: "s′" + name }, el);
+          svg('text', { x: p.x, y: p.y + 34, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-blue mono', text: 'V = ' + vn + ' = ' + fmt(v, 1) }, el);
+        });
+        svg('circle', { cx: root.x, cy: root.y, r: 16, class: 'fill-bg stroke-fg', 'stroke-width': 1.5 }, el);
+        svg('text', { x: root.x, y: root.y + 4, 'text-anchor': 'middle', 'font-weight': 600, text: 's' }, el);
+        svg('text', { x: root.x + 24, y: root.y + 4, 'font-size': 11, class: 'fill-green mono', text: 'max = ' + fmt(s.max) }, el);
+      }
+
+      function renderMap(s) {
+        const el = document.getElementById('map');
+        clear(el);
+        const W = 300, H = 240, m = { l: 34, r: 10, t: 10, b: 30 };
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const X = RLW.linearScale(0, 10, m.l, W - m.r), Y = RLW.linearScale(0, 10, H - m.b, m.t);
+        const bx0 = 10 / 3; // boundary: y = x - 10/3
+        // A region: y < x - 10/3 (below the line), B region: the rest
+        svg('rect', { x: X(0), y: Y(10), width: X(10) - X(0), height: Y(0) - Y(10), class: 'fill-gray-bg' }, el);
+        svg('polygon', { points: [[bx0, 0], [10, 0], [10, 10 - bx0]].map(([a, b]) => X(a) + ',' + Y(b)).join(' '), class: 'fill-blue-bg' }, el);
+        svg('line', { x1: X(bx0), y1: Y(0), x2: X(10), y2: Y(10 - bx0), class: 'stroke-orange', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }, el);
+        svg('text', { x: X(9.8), y: Y(0.3), 'text-anchor': 'end', 'font-size': 11, class: 'fill-blue', text: 'argmax = A' }, el);
+        svg('text', { x: X(0.2), y: Y(9.3), 'text-anchor': 'start', 'font-size': 11, class: 'label-muted', text: 'argmax = B' }, el);
+        const ga = svg('g', { class: 'axis' }, el);
+        [0, 2, 4, 6, 8, 10].forEach((t) => {
+          svg('text', { x: X(t), y: H - m.b + 14, 'text-anchor': 'middle', text: t }, ga);
+          svg('text', { x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end', text: t }, ga);
+        });
+        svg('text', { x: (m.l + W - m.r) / 2, y: H - 2, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'x = V(s′A)' }, ga);
+        svg('text', { x: 10, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', transform: 'rotate(-90 10 ' + (m.t + H - m.b) / 2 + ')', text: 'y = V(s′B)' }, ga);
+        svg('rect', { x: X(0), y: Y(10), width: X(10) - X(0), height: Y(0) - Y(10), fill: 'none', class: 'stroke-border' }, el);
+        svg('circle', { cx: X(s.x), cy: Y(s.y), r: 6, class: 'fill-green', stroke: 'var(--bg)', 'stroke-width': 2 }, el);
+        svg('text', { x: X(s.x) + (s.x > 7 ? -9 : 9), y: Y(s.y) - 9, 'text-anchor': s.x > 7 ? 'end' : 'start', 'font-size': 11, class: 'mono halo', text: '(' + fmt(s.x, 1) + ', ' + fmt(s.y, 1) + ')' }, el);
+      }
+
+      function update() { render(compute()); }
+
+      document.getElementById('reset').addEventListener('click', () => {
+        ctl.x.reset(true); ctl.y.reset(true); update();
+      });
+      update();
+    })();
+  </script>
+</body>
+</html>

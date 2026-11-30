@@ -1,1 +1,107 @@
-# rl_learning_widgets
+# CS185/285 Interactive Learning Hub
+
+UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive widget 모음입니다.
+각 위젯은 독립적인 정적 HTML 페이지이며, GitHub Pages로 배포한 뒤 Notion의 Embed 블록으로 삽입해 사용합니다.
+
+- 프레임워크, 서버, 데이터베이스, API Key 없음 — HTML5 · CSS3 · Vanilla JavaScript · SVG
+- Standalone Mode / Embed Mode(`?embed=true`) 지원
+- Light / Dark Mode (OS 설정 자동 반영, `?theme=light|dark`로 강제 가능)
+- Desktop · Mobile · Notion iframe 대응
+
+## 위젯 목록
+
+| Lecture | Widget | 경로 |
+|---|---|---|
+| 7 | Bellman Optimality: Max Operator | `lectures/lecture-07/bellman-max.html` |
+| 7 | Bellman Expectation | `lectures/lecture-07/bellman-expectation.html` |
+| 7 | Discount Factor and Convergence | `lectures/lecture-07/discount-convergence.html` |
+| 7 | Bootstrapping and Reward Propagation | `lectures/lecture-07/bootstrapping.html` |
+
+전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
+
+## URL
+
+```text
+메인:          https://YUNWOO01.github.io/rl_learning_widgets/
+Standalone:    https://YUNWOO01.github.io/rl_learning_widgets/lectures/lecture-07/bellman-max.html
+Notion Embed:  https://YUNWOO01.github.io/rl_learning_widgets/lectures/lecture-07/bellman-max.html?embed=true
+다크 테마 강제: ...bellman-max.html?embed=true&theme=dark
+```
+
+### Notion에 넣는 방법
+
+1. 메인 페이지에서 위젯의 **Notion Embed URL 복사**를 누릅니다.
+2. Notion에서 `/embed` 블록을 만들고 URL을 붙여 넣습니다.
+3. 블록 모서리를 드래그해 높이를 조절합니다.
+4. Notion 테마와 OS 테마가 다르면 URL 끝에 `&theme=dark` 또는 `&theme=light`를 붙입니다.
+   (iframe 안에서는 Notion의 테마를 알 수 없어 기본적으로 OS/브라우저 설정을 따릅니다)
+
+## 구조
+
+```text
+rl_learning_widgets/
+├── index.html                  # Dashboard (widgets.json을 읽어 목록/검색/URL 복사)
+├── README.md
+├── AGENTS.md                   # Coding agent용 개발 지침
+├── .nojekyll
+├── .github/workflows/deploy.yml
+├── assets/
+│   ├── css/common.css          # 디자인 토큰, 레이아웃, 컨트롤, embed mode
+│   └── js/
+│       ├── common.js           # RLW: 모드 처리, control 바인딩, Player, 차트, 복사
+│       └── math-utils.js       # RLMath: 순수 계산 함수 (Node 테스트 가능)
+├── data/widgets.json           # 위젯 메타데이터 (단일 출처)
+├── lectures/lecture-07/*.html  # 위젯 페이지
+├── templates/widget-template.html
+└── tests/
+    ├── math.test.mjs           # 수치 검증 (node:test)
+    ├── check-registry.mjs      # widgets.json · 상대 경로 검증
+    └── e2e.mjs                 # Playwright 브라우저 검증 (로컬)
+```
+
+## 로컬 실행
+
+```bash
+# GitHub Pages와 같은 하위 경로로 확인하려면 상위 폴더에서 서버를 띄운다
+cd ..
+python3 -m http.server 8000
+# → http://localhost:8000/rl_learning_widgets/
+```
+
+`index.html`을 파일로 직접 열면(`file://`) 브라우저 보안 정책 때문에 `widgets.json`을 읽지 못합니다. 위젯 페이지 자체는 파일로 열어도 동작합니다.
+
+## 테스트
+
+```bash
+node --test tests/*.test.mjs     # 수치 검증 (CI에서도 실행)
+node tests/check-registry.mjs    # widgets.json, 파일 존재, 상대 경로 검사 (CI에서도 실행)
+node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필요 (로컬 전용)
+```
+
+`e2e.mjs`는 `/rl_learning_widgets/` 하위 경로로 서버를 띄워 4개 위젯 × Standalone/Embed × 1000px/375px × Light/Dark 조합과 위젯별 상호작용(초기값, 극값, Reset, γ = 1, Play/Pause, 확률 정규화, 대시보드 검색·URL 복사)을 검사하고 `tests/screenshots/`에 스크린샷을 남깁니다.
+
+## 배포
+
+`main` 브랜치에 push하면 `.github/workflows/deploy.yml`이 테스트 후 GitHub Pages에 배포합니다.
+처음 한 번은 Repository **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 설정해야 합니다.
+무료 플랜에서는 public repository여야 GitHub Pages를 사용할 수 있습니다.
+
+## 새 위젯 추가
+
+1. `templates/widget-template.html`을 `lectures/lecture-XX/<slug>.html`로 복사
+2. 계산은 순수 함수(`math-utils.js` 또는 위젯 내부)로, 화면은 `compute() → render()` 한 흐름으로 작성
+3. 위젯과 무관한 설명은 `.standalone-only` 안에
+4. `data/widgets.json`에 항목 추가 (새 lecture면 `lectures` 배열에도 추가)
+5. `math.test.mjs`에 수치 테스트 추가, `e2e.mjs`의 `WIDGETS`에 경로 추가 후 테스트 실행
+
+자세한 규칙은 [AGENTS.md](AGENTS.md)를 참고하세요.
+
+## 교육적 정확성 관련 메모
+
+- 위젯의 예시 수치(예: Widget 01의 reward 1·4, γ = 0.9)는 프로젝트 명세에서 정한 **설명용 값**입니다. 강의 슬라이드·전사를 대조하지 않았으므로 강의에서 같은 수치를 사용했다고 단정하지 않습니다.
+- **Widget 01 — Tie가 슬라이더로는 나타나지 않음.** Q(A) = Q(B) ⇔ x − y = 10/3이고, 0.5 간격 슬라이더로는 이 값을 만들 수 없습니다. 숫자 입력란에 x = 10, y = 6.666666666666667처럼 입력하면 Tie 표시를 확인할 수 있습니다. (명세의 step 0.5는 유지했습니다)
+- **Widget 01** 의 max 결과는 주어진 추정치에 대한 한 번의 Bellman optimality backup이며 V*로 표기하지 않습니다.
+- **Widget 02** 는 reward가 다음 state와 무관한 r(s,a)라고 가정합니다.
+- **Widget 03** 은 reward r을 받고 자기 자신으로 돌아오는 단일 state를 가정합니다. γ = 1이면 r/(1−γ)를 정의하지 않고, r ≠ 0이면 발산, r = 0이면 V₀에 머무른다고 표시합니다.
+- **Widget 04** 는 고정 policy에 대한 synchronous policy evaluation입니다. action이 하나뿐이므로 value iteration의 max backup과 결과가 같습니다.
+- 수식 렌더링에는 KaTeX를 쓰지 않고 HTML/CSS로 표기했습니다. 외부 CDN 의존 없이 오프라인·Notion iframe에서 동일하게 보이게 하기 위함입니다. 복잡한 수식이 필요한 위젯이 생기면 KaTeX를 `assets/vendor/`에 넣어 도입할 수 있습니다.

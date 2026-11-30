@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="UC Berkeley CS185/285 Deep Reinforcement Learning 학습용 interactive widget 모음">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/css/common.css">
+  <script src="assets/js/math-utils.js"></script>
+  <script src="assets/js/common.js"></script>
+  <style>
+    .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-4); }
+    .toolbar input[type="search"] { flex: 1 1 240px; padding: 8px 10px; font-size: var(--fs-md); }
+    .lecture { margin-bottom: var(--sp-5); }
+    .lecture__head { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+    .lecture__head h2 { margin: 0; }
+    .cards { display: grid; gap: var(--sp-3); }
+    .card { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-2); min-width: 0; }
+    .card__title { font-weight: 650; font-size: var(--fs-md); color: var(--fg); }
+    .card__desc { margin: 0; color: var(--fg-muted); font-size: var(--fs-sm); }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip { font-size: var(--fs-xs); padding: 1px 8px; border-radius: 999px; background: var(--bg-muted); color: var(--fg-muted); }
+    .chip--concept { background: var(--c-blue-bg); color: var(--c-blue); }
+    .card__url { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--fg-faint); overflow-wrap: anywhere; }
+    .empty { color: var(--fg-muted); padding: var(--sp-4) 0; }
+    mark { background: var(--c-orange-bg); color: inherit; padding: 0 1px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <h1>Interactive Learning Widgets</h1>
+    <p class="muted">UC Berkeley CS185/285 Deep Reinforcement Learning 학습용 위젯 목록입니다. Notion에는 <b>Embed URL</b>(<code>?embed=true</code>)을 Embed 블록으로 붙여 넣으세요.</p>
+
+    <div class="toolbar">
+      <label class="sr-only" for="q">위젯 검색</label>
+      <input type="search" id="q" placeholder="제목, 개념, 태그로 검색 (예: argmax, γ, bootstrapping)" autocomplete="off">
+      <label class="sr-only" for="lecture-filter">Lecture 필터</label>
+      <select id="lecture-filter"><option value="">전체 Lecture</option></select>
+      <span class="muted" id="count" aria-live="polite"></span>
+    </div>
+
+    <div id="list"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner">CS185/285 Interactive Learning Hub · 정적 사이트 (GitHub Pages)</div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const listEl = document.getElementById('list');
+      const qEl = document.getElementById('q');
+      const lecEl = document.getElementById('lecture-filter');
+      const countEl = document.getElementById('count');
+      let DATA = null;
+
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const norm = (s) => String(s).toLowerCase().normalize('NFC');
+
+      function highlight(text, terms) {
+        // 원문을 검색어 기준으로 나눈 뒤 조각별로 escape (태그/엔티티 내부를 건드리지 않음)
+        const ts = terms.filter(Boolean).sort((a, b) => b.length - a.length);
+        if (!ts.length) return esc(text);
+        const re = new RegExp('(' + ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+        return String(text).split(re).map((part, i) => (i % 2 ? '<mark>' + esc(part) + '</mark>' : esc(part))).join('');
+      }
+
+      function matches(w, terms) {
+        const hay = norm([w.title, w.description, (w.concepts || []).join(' '), (w.tags || []).join(' '), 'lecture ' + w.lecture].join(' '));
+        return terms.every((t) => hay.includes(t));
+      }
+
+      function render() {
+        const terms = norm(qEl.value.trim()).split(/\s+/).filter(Boolean);
+        const lec = lecEl.value;
+        const widgets = DATA.widgets
+          .filter((w) => (!lec || String(w.lecture) === lec) && matches(w, terms))
+          .sort((a, b) => a.lecture - b.lecture || a.order - b.order);
+
+        countEl.textContent = widgets.length + ' / ' + DATA.widgets.length + '개';
+        if (!widgets.length) { listEl.innerHTML = '<p class="empty">검색 결과가 없습니다.</p>'; return; }
+
+        const byLecture = new Map();
+        widgets.forEach((w) => { if (!byLecture.has(w.lecture)) byLecture.set(w.lecture, []); byLecture.get(w.lecture).push(w); });
+
+        listEl.innerHTML = Array.from(byLecture.entries()).map(([num, ws]) => {
+          const meta = DATA.lectures.find((l) => l.number === num) || { title: 'Lecture ' + num };
+          return '<section class="lecture" aria-label="' + esc(meta.title) + '"><div class="lecture__head"><h2>' + esc(meta.title) + '</h2>' +
+            (meta.summary ? '<span class="muted">' + esc(meta.summary) + '</span>' : '') + '</div><div class="cards">' +
+            ws.map((w) => card(w, terms)).join('') + '</div></section>';
+        }).join('');
+
+        listEl.querySelectorAll('[data-copy-url]').forEach((b) => RLW.copyButton(b, () => b.getAttribute('data-copy-url')));
+      }
+
+      function card(w, terms) {
+        const url = RLW.absUrl(w.path);
+        const embed = RLW.embedUrl(w.path);
+        return '<article class="card" data-widget-id="' + esc(w.id) + '">' +
+          '<a class="card__title" href="' + esc(w.path) + '">' + highlight(w.title, terms) + '</a>' +
+          '<p class="card__desc">' + highlight(w.description, terms) + '</p>' +
+          '<div class="chips">' + (w.concepts || []).map((c) => '<span class="chip chip--concept">' + highlight(c, terms) + '</span>').join('') +
+          (w.tags || []).map((t) => '<span class="chip">#' + highlight(t, terms) + '</span>').join('') + '</div>' +
+          '<div class="card__url">' + esc(embed) + '</div>' +
+          '<div class="btn-row">' +
+          '<a class="btn btn--sm btn--primary" href="' + esc(w.path) + '">열기</a>' +
+          '<button type="button" class="btn btn--sm" data-copy-url="' + esc(url) + '">URL 복사</button>' +
+          '<button type="button" class="btn btn--sm" data-copy-url="' + esc(embed) + '">Notion Embed URL 복사</button>' +
+          '</div></article>';
+      }
+
+      function init(data) {
+        DATA = data;
+        data.lectures.slice().sort((a, b) => a.number - b.number).forEach((l) => {
+          const o = document.createElement('option'); o.value = String(l.number); o.textContent = l.title; lecEl.appendChild(o);
+        });
+        const params = new URLSearchParams(location.search);
+        if (params.get('q')) qEl.value = params.get('q');
+        qEl.addEventListener('input', render);
+        lecEl.addEventListener('change', render);
+        render();
+      }
+
+      fetch('data/widgets.json', { cache: 'no-cache' })
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(init)
+        .catch((e) => {
+          listEl.innerHTML = '<div class="callout callout--error">위젯 목록(data/widgets.json)을 불러오지 못했습니다: ' + esc(e.message) +
+            '<br>로컬에서 파일을 직접 열었다면 <code>python3 -m http.server</code>로 서버를 띄운 뒤 접속하세요.</div>';
+        });
+    })();
+  </script>
+</body>
+</html>
