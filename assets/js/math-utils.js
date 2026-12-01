@@ -636,6 +636,62 @@
     return t === 0 ? 1 : Math.exp(t * Math.log(tau));
   }
 
+  /* --- Lecture 8 · Chapter 6–7: efficiency, processes, value propagation --- */
+
+  /**
+   * UTD(update-to-data) 계산. 수집과 학습을 같은 시간 축에서 순차로 본다고 가정.
+   * @param {number} hz 환경 transition 수집 주기(Hz)  @param {number} msPerUpdate gradient update 1회 시간(ms)
+   * @param {number} utd 목표 UTD  @param {number} B mini-batch 크기  @param {number} seconds 관찰 시간(s)
+   */
+  function utdStats(hz, msPerUpdate, utd, B, seconds) {
+    const intervalMs = 1000 / hz;
+    const trainMs = utd * msPerUpdate;
+    const maxUtd = Math.floor(intervalMs / msPerUpdate + 1e-9);
+    const transitions = Math.floor(hz * seconds + 1e-9);
+    const updates = utd * transitions;
+    return { intervalMs, trainMs, maxUtd, feasible: trainMs <= intervalMs + 1e-9, transitions, updates, samples: updates * B, overrunMs: Math.max(0, trainMs - intervalMs) };
+  }
+
+  /**
+   * n-step Bellman target (한 trajectory 위에서).
+   * rewards[j]: j번째 transition의 reward (j = 0 … T−1), 마지막 transition 뒤 terminal.
+   * qmax[j]: state j에서의 max_a Q_target(s_j, a) (j = 0 … T−1; terminal은 0)
+   * y_t = Σ_{k=0}^{m−1} γ^k r_{t+k} + [t+n < T] γ^n qmax[t+n],  m = min(n, T − t)
+   */
+  function nStepTarget(rewards, qmax, t, n, gamma) {
+    const T = rewards.length, m = Math.min(n, T - t);
+    let ret = 0;
+    const terms = [];
+    for (let k = 0; k < m; k++) { const v = Math.pow(gamma, k) * rewards[t + k]; ret += v; terms.push({ k, r: rewards[t + k], v }); }
+    const boot = t + n < T ? { state: t + n, q: qmax[t + n], v: Math.pow(gamma, n) * qmax[t + n] } : null;
+    return { y: ret + (boot ? boot.v : 0), ret, terms, boot, terminal: !boot };
+  }
+
+  /**
+   * 1차원 chain (state 0 … L−1, 오른쪽 이동만, 마지막 state에서 Goal 도달 시 reward 1, Goal terminal).
+   * target network Q로 계산한 n-step Bellman target.
+   */
+  function chainNStepTargets(L, gamma, n, targetQ) {
+    const rewards = Array.from({ length: L }, (_, j) => (j === L - 1 ? 1 : 0));
+    return rewards.map((_, i) => nStepTarget(rewards, targetQ, i, n, gamma).y);
+  }
+
+  /**
+   * K, N, n, B, H 관계 (이상적인 chain, exact regression 가정)
+   * intervals = ceil(H/n): 시작 state까지 양수 target이 닿는 데 필요한 학습 구간(= target 고정 구간) 수
+   */
+  function dqnKnnStats(K, N, n, B, H) {
+    const intervals = Math.ceil(H / n);
+    return { perCopyTransitions: N, perCopyUpdates: K * N, perCopySamples: K * N * B, intervals, minCopiesBefore: intervals - 1, envSteps: intervals * N };
+  }
+
+  /** 선형 Q(s) = w·φ(s)에서 한 state에 대한 SGD 1회: w ← w + α(y − w·φ)φ  (공유 파라미터 예시) */
+  function linearSgdStep(w, phi, y, alpha) {
+    const q = w.reduce((a, wi, i) => a + wi * phi[i], 0);
+    return w.map((wi, i) => wi + alpha * (y - q) * phi[i]);
+  }
+  const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -666,5 +722,6 @@
     createReplayBuffer, replayPush, replaySetCapacity, replaySample,
     fittedScalarRun, targetNetworkRun, chainTargets, chainRegress, chainCopy, dqnLoopPosition,
     synthTheta, hardTargetRun, softTargetRun, polyakWeights, polyakResidual,
+    utdStats, nStepTarget, chainNStepTargets, dqnKnnStats, linearSgdStep, dot,
   };
 });

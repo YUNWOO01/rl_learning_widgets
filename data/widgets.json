@@ -12,7 +12,7 @@
       "number": 8,
       "id": "lecture-08",
       "title": "Lecture 8",
-      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성"
+      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization"
     }
   ],
   "widgets": [
@@ -669,6 +669,144 @@
         "FIFO",
         "capacity",
         "circular buffer"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-three-processes",
+      "lecture": 8,
+      "order": 12,
+      "title": "Three Processes of Q-learning",
+      "description": "데이터 수집, target network 갱신(hard/soft), Q-function regression 세 process의 실행 빈도를 따로 조절하며 실행 횟수와 데이터 흐름을 본다.",
+      "path": "lectures/lecture-08/three-processes.html",
+      "concepts": [
+        "Q-learning",
+        "DQN",
+        "replay buffer",
+        "target network",
+        "UTD"
+      ],
+      "tags": [
+        "process",
+        "offline RL",
+        "online Q-learning"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-algorithm-timeline",
+      "lecture": 8,
+      "order": 13,
+      "title": "Algorithm Timeline Comparison",
+      "description": "Online Q-learning, classic DQN, full fitted Q-iteration, offline RL의 수집·update·target 갱신 순서를 타임라인으로 비교한다.",
+      "path": "lectures/lecture-08/algorithm-timeline-comparison.html",
+      "concepts": [
+        "Q-learning",
+        "DQN",
+        "fitted Q-iteration",
+        "offline RL"
+      ],
+      "tags": [
+        "timeline",
+        "process"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-utd-ratio",
+      "lecture": 8,
+      "order": 14,
+      "title": "Update-to-Data Ratio Simulator",
+      "description": "수집 주기(Hz), update 시간(ms), UTD, mini-batch 크기로 필요한 학습 시간, 가능한 최대 UTD, update 수와 sample 사용량을 계산한다.",
+      "path": "lectures/lecture-08/utd-ratio-simulator.html",
+      "concepts": [
+        "UTD ratio",
+        "sample efficiency",
+        "overfitting"
+      ],
+      "tags": [
+        "Hz",
+        "mini-batch",
+        "compute"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-value-propagation",
+      "lecture": 8,
+      "order": 15,
+      "title": "Value Propagation Simulator",
+      "description": "1차원 grid world에서 Q regression과 target 복사, n-step horizon, 갱신 주기 N에 따라 가치가 시작 상태까지 전파되는 과정을 센다.",
+      "path": "lectures/lecture-08/value-propagation-simulator.html",
+      "concepts": [
+        "value propagation",
+        "target network",
+        "n-step return",
+        "bootstrapping"
+      ],
+      "tags": [
+        "grid world",
+        "regression",
+        "copy"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-nn-generalization",
+      "lecture": 8,
+      "order": 16,
+      "title": "Neural Network Generalization",
+      "description": "Tabular Q와 파라미터를 공유하는 Q를 비교해, 한 상태의 학습이 비슷한 상태의 Q-value를 바꾸는 generalization과 그 한계를 보여준다.",
+      "path": "lectures/lecture-08/neural-network-generalization.html",
+      "concepts": [
+        "generalization",
+        "function approximation",
+        "value propagation"
+      ],
+      "tags": [
+        "tabular",
+        "shared parameters",
+        "feature"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-n-step-return",
+      "lecture": 8,
+      "order": 17,
+      "title": "n-step Return",
+      "description": "실제 관측 reward와 bootstrap Q-value로 n-step Bellman target을 만들고, n에 따라 bootstrap state와 전파 범위가 바뀌는 것을 본다. terminal 처리와 off-policy bias 설명 포함.",
+      "path": "lectures/lecture-08/n-step-return.html",
+      "concepts": [
+        "n-step return",
+        "bootstrapping",
+        "off-policy"
+      ],
+      "tags": [
+        "Bellman target",
+        "horizon",
+        "bias"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-knn-hyperparameters",
+      "lecture": 8,
+      "order": 18,
+      "title": "K, N, n Hyperparameter Simulator",
+      "description": "K, N, n, B, H로 복사당 update 수·sample 사용량과 시작 상태까지 가치가 전파되는 데 필요한 학습 구간과 환경 step을 계산한다.",
+      "path": "lectures/lecture-08/dqn-hyperparameters-knn.html",
+      "concepts": [
+        "DQN",
+        "UTD ratio",
+        "target network",
+        "n-step return"
+      ],
+      "tags": [
+        "K",
+        "N",
+        "n",
+        "classic DQN"
       ],
       "added": "2026-12-02"
     }

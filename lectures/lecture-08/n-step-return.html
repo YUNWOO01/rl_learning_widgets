@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>n-step Return · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="관측 reward와 bootstrap Q-value로 n-step Bellman target을 만드는 과정을 n에 따라 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 160px; }
+    .tw { overflow-x: auto; max-width: 100%; }
+    .tr { min-width: 600px; }
+    .tr .st { fill: var(--bg); stroke: var(--border-strong); }
+    .tr .st--t { stroke: var(--fg); stroke-width: 2.2; }
+    .tr .st--b { fill: var(--c-orange-bg); stroke: var(--c-orange); stroke-width: 2; }
+    .tr .st--term { fill: var(--bg-subtle); stroke: var(--fg-muted); stroke-dasharray: 3 2; }
+    .tr .ed { stroke: var(--border-strong); stroke-width: 1.5; fill: none; }
+    .tr .ed--r { stroke: var(--c-blue); stroke-width: 3.5; }
+    .tr text.mu { fill: var(--fg-muted); font-size: 11px; }
+    .tr text.rb { fill: var(--c-blue); font-size: 11.5px; font-weight: 700; }
+    .tr text.qo { fill: var(--c-orange); font-size: 11px; font-weight: 700; }
+    .tr .span { fill: var(--c-green); opacity: 0.12; }
+    .tr text.sp { fill: var(--c-green); font-size: 11px; font-weight: 600; }
+    .terms { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-family: var(--font-mono); font-size: var(--fs-sm); }
+    .terms .t { border-radius: 3px; padding: 2px 6px; }
+    .terms .tr_ { background: var(--c-blue-bg); color: var(--c-blue); }
+    .terms .tq { background: var(--c-orange-bg); color: var(--c-orange); }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-green-bg); color: var(--c-green); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html" aria-current="page">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 17</div>
+      <h1>n-step Return</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 실제 reward를 더 길게 쓰기</h2>
+      <p>앞 위젯에서 1-step backup은 한 번에 한 칸씩만 가치를 전파했습니다. <b>n-step return</b>은 Bellman target을 만들 때 실제로 관측한 reward를 <var>n</var>개까지 더하고, 그다음 state에서만 target network로 bootstrap합니다. 그래서 한 번의 backup이 <var>n</var>칸을 건너뜁니다. 대신 대가가 있습니다(아래 off-policy bias).</p>
+    </section>
+
+    <section class="widget" aria-label="n-step Return widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">n-step Bellman target (종료 state에 닿으면 bootstrap 항 없음)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>y</var><sub><var>t</var></sub> = <span class="t-blue">Σ<sub><var>k</var>=0</sub><sup><var>n</var>−1</sup> γ<sup><var>k</var></sup> <var>r</var><sub><var>t</var>+<var>k</var></sub></span> + <span class="t-orange">γ<sup><var>n</var></sup> max<sub><var>a</var></sub> <var>Q</var><sub>target</sub>(<var>s</var><sub><var>t</var>+<var>n</var></sub>, <var>a</var>)</span></div>
+        </div>
+        <div class="terms" id="terms" style="margin-top:var(--sp-2)"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Buffer에 저장된 trajectory 하나: s<sub>0</sub> → … → s<sub>6</sub> → terminal</div>
+        <div class="tw"><svg class="viz tr" id="traj" role="img" aria-label="trajectory와 n-step 구간"></svg></div>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">실제 관측 reward (합산 구간)</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">bootstrap: max Q<sub>target</sub>(s<sub>t+n</sub>, ·)</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">한 번의 backup으로 가치가 전파되는 범위</span></span>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="align-items:center">
+          <span class="notes"><var>n</var>:</span>
+          <div class="seg" role="group" aria-label="n 선택" id="nseg"></div>
+        </div>
+        <div class="row2" style="margin-top:var(--sp-3)">
+          <div class="control accent-green">
+            <label class="control__label" for="n"><span class="name">n-step horizon <var>n</var></span><span class="hint">1 – 7</span></label>
+            <div class="control__row"><input type="range" id="n" min="1" max="7" step="1" value="1"><input type="number" data-for="n" step="1" aria-label="n"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="t"><span class="name">target을 만들 시점 <var>t</var></span><span class="hint">0 – 6</span></label>
+            <div class="control__row"><input type="range" id="t" min="0" max="6" step="1" value="0"><input type="number" data-for="t" step="1" aria-label="t"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0.5 – 1</span></label>
+            <div class="control__row"><input type="range" id="gamma" min="0.5" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma"></div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-2)"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+      <div class="callout callout--warn" style="margin-top:var(--sp-2)"><b>Off-policy bias</b> — n-step target의 중간 reward <var>r</var><sub><var>t</var>+1</sub> … <var>r</var><sub><var>t</var>+<var>n</var>−1</sub>은 buffer에 저장될 당시의 <b>과거 behavior policy</b>(ε-greedy, 예전 파라미터)가 고른 action으로 얻은 값입니다. 1-step target은 다음 action을 max로 고르므로 이 문제가 없지만, <var>n</var> > 1이면 target이 “현재 greedy policy를 따랐을 때의 값”이 아니라 “과거 policy를 <var>n</var> − 1 step 따른 값”을 추정하게 되어 bias가 생깁니다. 보통은 작은 <var>n</var>(예: 3)을 쓰거나 무시하고, importance sampling 등으로 보정하기도 합니다.</div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b><var>n</var>을 늘리면</b> 파란 구간(실제 reward를 쓰는 구간)이 길어지고, 주황 bootstrap state가 <var>n</var>칸 뒤로 밀려나며, target에 들어가는 bootstrap 가중치 γ<sup><var>n</var></sup>가 작아집니다. 한 번의 backup으로 <var>n</var>칸의 가치가 전파됩니다.</li>
+        <li><b>종료.</b> <var>t</var> + <var>n</var>이 trajectory 끝을 넘으면 terminal까지의 reward만 더하고 bootstrap 항은 0입니다(“bootstrap 없음” 표시).</li>
+        <li><b>트레이드오프.</b> <var>n</var>이 크면 아직 부정확한 target network에 덜 의존해(bias ↓, 학습 초기에 빠름) 가치가 빨리 퍼지지만, 여러 step의 random reward가 섞여 variance가 커지고 위의 off-policy bias가 생깁니다.</li>
+        <li><b>수치.</b> reward와 각 state의 max <var>Q</var><sub>target</sub> 값은 설명용으로 정한 숫자입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const { svg, clear } = RLW;
+      const R = [0, 0, 1, 0, 0, 0, 5];          // r_0 … r_6 (s_6 → terminal에서 5)
+      const QMAX = [2.0, 2.4, 2.1, 2.9, 3.6, 4.2, 5.0]; // 설명용 max_a Q_target(s_j, a)
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const ctl = { n: RLW.control('n', update), t: RLW.control('t', update), gamma: RLW.control('gamma', update) };
+      byId('nseg').innerHTML = [1, 2, 3, 7].map((n) => '<button type="button" data-n="' + n + '">' + (n === 7 ? 'n = 7 (끝까지)' : n + '-step') + '</button>').join('');
+      function compute() {
+        const n = Math.round(ctl.n.get()), t = Math.round(ctl.t.get()), g = ctl.gamma.get();
+        return { n, t, g, o: M.nStepTarget(R, QMAX, t, n, g) };
+      }
+      function render(s) {
+        const { o } = s;
+        // 식의 각 항
+        const parts = o.terms.map((tm) => '<span class="t tr_">' + (tm.k ? fmt(s.g, 2) + (tm.k > 1 ? '<sup>' + tm.k + '</sup>' : '') + '·' : '') + 'r<sub>' + (s.t + tm.k) + '</sub>=' + fmt(tm.v, 3) + '</span>');
+        if (o.boot) parts.push('<span class="t tq">' + fmt(s.g, 2) + '<sup>' + s.n + '</sup>·maxQ(s<sub>' + o.boot.state + '</sub>)=' + fmt(s.g, 2) + '<sup>' + s.n + '</sup>×' + fmt(o.boot.q, 1) + '=' + fmt(o.boot.v, 3) + '</span>');
+        else parts.push('<span class="t" style="border:1px dashed var(--border-strong)">terminal → bootstrap 없음</span>');
+        byId('terms').innerHTML = '<span>y<sub>' + s.t + '</sub> =</span> ' + parts.join(' + ') + ' <span>= <b>' + fmt(o.y, 3) + '</b></span>';
+
+        const el = byId('traj'); clear(el);
+        const W = 680, H = 150, x0 = 30, dx = (W - 60) / 7, cy = 70, r = 17;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const last = Math.min(s.t + s.n, 7);
+        svg('rect', { x: x0 + s.t * dx - r - 4, y: cy - 44, width: (last - s.t) * dx + 2 * r + 8, height: 88, rx: 6, class: 'span' }, el);
+        svg('text', { x: x0 + s.t * dx - r, y: cy - 30, class: 'sp', text: '한 번의 backup: s' + s.t + ' ← ' + (o.boot ? 's' + o.boot.state : 'terminal') + ' (' + (last - s.t) + '칸)' }, el);
+        for (let j = 0; j < 7; j++) {
+          const x1 = x0 + j * dx, x2 = x0 + (j + 1) * dx, inR = j >= s.t && j < s.t + s.n;
+          svg('line', { x1: x1 + r, y1: cy, x2: x2 - r, y2: cy, class: 'ed' + (inR ? ' ed--r' : '') }, el);
+          svg('text', { x: (x1 + x2) / 2, y: cy - 8, 'text-anchor': 'middle', class: inR ? 'rb' : 'mu', text: 'r' + j + '=' + R[j] }, el);
+        }
+        for (let j = 0; j <= 7; j++) {
+          const x = x0 + j * dx, term = j === 7;
+          const cls = term ? 'st st--term' : o.boot && j === o.boot.state ? 'st st--b' : j === s.t ? 'st st--t' : 'st';
+          svg('circle', { cx: x, cy, r, class: cls }, el);
+          svg('text', { x, y: cy + 4, 'text-anchor': 'middle', 'font-size': 11, text: term ? 'end' : 's' + j }, el);
+          if (!term) svg('text', { x, y: cy + 36, 'text-anchor': 'middle', class: o.boot && j === o.boot.state ? 'qo' : 'mu', text: 'maxQ ' + fmt(QMAX[j], 1) }, el);
+        }
+        svg('text', { x: x0 - 10, y: H - 8, class: 'mu', text: '굵은 원 = target을 만드는 시점 s' + s.t + ' · 주황 원 = bootstrap state' }, el);
+
+        byId('stats').innerHTML = [
+          stat('Bellman target y<sub>' + s.t + '</sub>', fmt(o.y, 3), 'green'),
+          stat('실제 reward 합', fmt(o.ret, 3), 'blue'),
+          stat('bootstrap 항', o.boot ? fmt(o.boot.v, 3) : '0 (terminal)', 'orange'),
+          stat('bootstrap state', o.boot ? 's' + o.boot.state + ' (가중치 γ<sup>' + s.n + '</sup> = ' + fmt(Math.pow(s.g, s.n), 3) + ')' : '없음', ''),
+          stat('reward 사용 구간', 'r' + s.t + ' … r' + (s.t + o.terms.length - 1) + ' (' + o.terms.length + '개)', ''),
+        ].join('');
+        document.querySelectorAll('[data-n]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.n === s.n)));
+        let msg;
+        if (!o.boot) msg = '<div class="callout callout--info"><b>종료 state 도달</b> — s' + s.t + '에서 ' + s.n + ' step 안에 trajectory가 끝나 terminal까지의 실제 reward만 더했습니다. 이 target은 target network에 전혀 의존하지 않습니다.</div>';
+        else if (s.n === 1) msg = '<div class="callout callout--info"><b>1-step</b>: 실제 reward 하나(r' + s.t + ')와 바로 다음 state s' + (s.t + 1) + '의 bootstrap. 한 번의 backup으로 한 칸만 전파됩니다.</div>';
+        else msg = '<div class="callout callout--info"><b>' + s.n + '-step</b>: 실제 reward ' + s.n + '개(r' + s.t + ' … r' + (s.t + s.n - 1) + ')를 더하고 s' + o.boot.state + '에서 bootstrap합니다. s' + s.t + '와 s' + o.boot.state + ' 사이의 reward가 한 번의 backup으로 반영됩니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { ctl.n.set(+b.dataset.n, true); update(); }));
+      byId('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      update();
+    })();
+  </script>
+</body>
+</html>

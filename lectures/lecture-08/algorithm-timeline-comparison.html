@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Algorithm Timeline Comparison · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Online Q-learning, classic DQN, fitted Q-iteration, offline RL의 process 실행 순서를 타임라인으로 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .tl-wrap { overflow-x: auto; max-width: 100%; }
+    .tl { min-width: 640px; }
+    .tl .ev-c { fill: var(--c-blue-bg); stroke: var(--c-blue); }
+    .tl .ev-g { fill: var(--c-green-bg); stroke: var(--c-green); }
+    .tl .ev-t { fill: var(--c-orange-bg); stroke: var(--c-orange); }
+    .tl text.tc { fill: var(--c-blue); font-size: 10px; font-weight: 700; }
+    .tl text.tg { fill: var(--c-green); font-size: 10px; font-weight: 700; }
+    .tl text.tt { fill: var(--c-orange); font-size: 10px; font-weight: 700; }
+    .tl text.nm { font-size: 12px; font-weight: 650; }
+    .tl text.mu { fill: var(--fg-muted); font-size: 10.5px; }
+    .tl .row-hl { fill: var(--bg-subtle); }
+    .tl .cursor { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .tl .rowhit { fill: transparent; cursor: pointer; }
+    .tl .fut { opacity: 0.3; }
+    .scroll-hint { display: none; font-size: 11px; color: var(--fg-muted); margin-top: 4px; }
+    @media (max-width: 640px) { .scroll-hint { display: block; } }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html" aria-current="page">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 13</div>
+      <h1>Algorithm Timeline Comparison</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 세 process, 다른 박자</h2>
+      <p>앞 위젯의 세 process(<b class="t-blue">C</b>: 데이터 수집, <b class="t-orange">T</b>: target 갱신, <b class="t-green">G</b>: gradient update)로 Lecture 8의 알고리즘들을 다시 그려 봅니다. Online Q-learning에서 출발해 replay buffer와 target network를 더한 DQN, target을 고정하고 regression을 끝까지 하는 fitted Q-iteration, 그리고 새 데이터를 전혀 모으지 않는 offline RL까지, 차이는 세 process가 <b>얼마나 자주, 어떤 순서로 겹쳐 실행되는지</b>입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Algorithm Timeline Comparison widget">
+      <div class="panel">
+        <div class="panel__title">실행 순서 (왼쪽 → 오른쪽 시간). 한 칸 = 한 단계, 칸 안의 글자 = 그 단계에서 실행되는 process</div>
+        <div class="tl-wrap"><svg class="viz tl" id="tl" role="img" aria-label="알고리즘별 process 실행 타임라인"></svg></div>
+        <div class="scroll-hint">↔ 좌우로 밀어 볼 수 있습니다. 행을 누르면 설명이 바뀝니다.</div>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">C: 데이터 수집</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">G: gradient update (regression)</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">T: target 갱신·재계산</span></span>
+        </div>
+        <div class="control accent-blue" style="margin-top:var(--sp-3)">
+          <label class="control__label" for="t"><span class="name">시간 커서</span><span class="hint">0 – 24 단계</span></label>
+          <div class="control__row"><input type="range" id="t" min="0" max="24" step="1" value="24"><input type="number" data-for="t" step="1" aria-label="시간 커서"></div>
+        </div>
+        <div class="control accent-orange">
+          <label class="control__label" for="n"><span class="name">그림용 DQN target 갱신 간격 <var>N</var></span><span class="hint">2 – 12 (실제 classic DQN은 10,000)</span></label>
+          <div class="control__row"><input type="range" id="n" min="2" max="12" step="1" value="6"><input type="number" data-for="n" step="1" aria-label="N"></div>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-2)">
+          <div class="seg" role="group" aria-label="설명할 알고리즘" id="seg"></div>
+          <button type="button" class="btn btn--sm" id="play">▶ Play</button>
+          <button type="button" class="btn btn--sm" id="reset">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>알고리즘</th><th>replay buffer</th><th class="t-blue">C 수집</th><th class="t-green">G update</th><th class="t-orange">T 갱신</th><th>update / 수집</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="panel" id="desc" aria-live="polite" style="margin-top:var(--sp-3)"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Online Q-learning</b>: buffer 용량 1, C·G·T가 매 단계 같은 빈도로 실행됩니다. target이 매 단계 바뀌는 moving target이고, 데이터는 한 번 쓰고 버립니다.</li>
+        <li><b>Classic DQN</b>: 큰 buffer, C와 G가 1:1로 번갈아 실행되고 T만 드물게(<var>N</var> step마다) 실행됩니다. 원본 슬라이드의 DQN “<var>N</var> = 1” 표기는 오타이고 강의에서 <var>N</var> = 10,000으로 정정되었습니다. 그림은 보기 쉽게 <var>N</var>을 줄였습니다.</li>
+        <li><b>Full fitted Q-iteration</b>: dataset 단위로 한꺼번에 수집하고, T(target 계산) 뒤 G를 여러 번 반복해 regression을 충분히 한 다음 다시 T를 합니다. 안쪽 루프(T → G…)가 바깥 루프(데이터 수집) 안에 중첩된 구조입니다.</li>
+        <li><b>Offline RL</b>: C가 없습니다. 고정된 dataset으로 G와 (필요하면) T만 반복합니다.</li>
+        <li><b>그림의 한계.</b> 칸 수와 반복 횟수는 구조를 보여주기 위한 예시이며 실제 비율이 아닙니다(실제 FQI의 regression 반복이나 DQN의 <var>N</var>은 훨씬 큽니다).</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const { fmt } = RLMath;
+      const byId = (id) => document.getElementById(id);
+      const { svg, clear } = RLW;
+      const SLOTS = 24;
+      const ALGOS = [
+        { id: 'ql', name: 'Online Q-learning', buf: '용량 1' },
+        { id: 'dqn', name: 'Classic DQN', buf: '대용량 (예: 10⁶)' },
+        { id: 'fqi', name: 'Full fitted Q-iteration', buf: 'dataset 단위' },
+        { id: 'off', name: 'Offline RL', buf: '고정 dataset' },
+      ];
+      const DESC = {
+        ql: '<b>Online Q-learning</b> — 매 단계: transition 1개 수집(C) → 그 transition 하나로 gradient update 1회(G) → 다음 단계의 target은 바뀐 network로 계산(T). 세 process가 같은 빈도라 target이 매 단계 움직입니다.',
+        dqn: '<b>Classic DQN</b> — 매 단계: transition 1개 수집 후 buffer에서 mini-batch를 뽑아 update 1회 (수집:학습 = 1:1). target network는 <var>N</var> 단계마다 복사(그림에서는 <var>N</var> = <span data-n></span>, 실제는 10,000). 원본 슬라이드의 “<var>N</var> = 1”은 오타로 정정된 값입니다.',
+        fqi: '<b>Full fitted Q-iteration</b> — dataset을 한꺼번에 수집(C×여러 번) → target 계산·고정(T) → 그 target에 regression을 충분히(G×여러 번) → target 재계산(T) → … → 필요하면 새 dataset 수집. 수집 루프 안에 target 루프, 그 안에 regression 루프가 중첩됩니다.',
+        off: '<b>Offline RL</b> — 데이터 수집이 없습니다(C 없음). 고정된 dataset에서 mini-batch로 Q-function을 학습하고(G), 필요하면 target network를 갱신합니다(T). (offline RL 특유의 distribution shift 문제는 이후 강의 주제입니다.)',
+      };
+      function schedule(id, N) {
+        const s = [];
+        for (let i = 0; i < SLOTS; i++) {
+          if (id === 'ql') s.push(['C', 'G', 'T']);
+          else if (id === 'dqn') s.push((i + 1) % N === 0 ? ['C', 'G', 'T'] : ['C', 'G']);
+          else if (id === 'off') s.push((i + 1) % N === 0 ? ['G', 'T'] : ['G']);
+        }
+        if (id === 'fqi') {
+          const block = () => ['T', 'G', 'G', 'G', 'G'];
+          const seq = [['C'], ['C'], ['C'], ['C']].concat(block().map((e) => [e]), block().map((e) => [e]), [['C'], ['C'], ['C'], ['C']], block().map((e) => [e]), block().map((e) => [e]));
+          return seq.slice(0, SLOTS);
+        }
+        return s;
+      }
+      let sel = 'dqn';
+      const onUser = () => { player.pause(); update(); };
+      const ctl = { t: RLW.control('t', onUser), n: RLW.control('n', onUser) };
+      const player = RLW.Player({
+        button: byId('play'), interval: 350,
+        onStart() { if (ctl.t.get() >= SLOTS) ctl.t.set(0, true); },
+        onTick() { const t = Math.min(SLOTS, ctl.t.get() + 1); ctl.t.set(t, true); update(); return t < SLOTS; },
+      });
+      byId('seg').innerHTML = ALGOS.map((a) => '<button type="button" data-a="' + a.id + '">' + a.name + '</button>').join('');
+
+      function compute() {
+        const t = Math.round(ctl.t.get()), N = Math.round(ctl.n.get());
+        const rows = ALGOS.map((a) => {
+          const sch = schedule(a.id, N), done = sch.slice(0, t).flat();
+          const cnt = { C: done.filter((e) => e === 'C').length, G: done.filter((e) => e === 'G').length, T: done.filter((e) => e === 'T').length };
+          return { ...a, sch, cnt };
+        });
+        return { t, N, rows, sel };
+      }
+      function render(s) {
+        const el = byId('tl'); clear(el);
+        const W = 700, left = 150, rowH = 62, top = 22, cw = (W - left - 6) / SLOTS;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + (top + rowH * s.rows.length + 6));
+        for (let i = 0; i < SLOTS; i += 4) svg('text', { x: left + i * cw + cw / 2, y: 14, 'text-anchor': 'middle', class: 'mu', text: String(i + 1) }, el);
+        s.rows.forEach((r, ri) => {
+          const y0 = top + ri * rowH;
+          if (r.id === s.sel) svg('rect', { x: 0, y: y0, width: W, height: rowH - 4, rx: 4, class: 'row-hl' }, el);
+          svg('text', { x: 6, y: y0 + 22, class: 'nm', text: r.name }, el);
+          svg('text', { x: 6, y: y0 + 40, class: 'mu', text: 'buffer: ' + r.buf }, el);
+          r.sch.forEach((evs, i) => {
+            const x = left + i * cw, fut = i >= s.t;
+            evs.forEach((e, k) => {
+              const h = 15, yy = y0 + 4 + k * (h + 2);
+              const g = svg('g', { class: fut ? 'fut' : '' }, el);
+              svg('rect', { x: x + 1.5, y: yy, width: cw - 3, height: h, rx: 2, class: 'ev-' + e.toLowerCase() }, g);
+              svg('text', { x: x + cw / 2, y: yy + 11, 'text-anchor': 'middle', class: 't' + e.toLowerCase(), text: e }, g);
+            });
+          });
+          const hit = svg('rect', { x: 0, y: y0, width: W, height: rowH - 4, class: 'rowhit' }, el);
+          hit.addEventListener('click', () => { sel = r.id; update(); });
+        });
+        const cx = left + s.t * cw;
+        svg('line', { x1: cx, y1: 18, x2: cx, y2: top + rowH * s.rows.length, class: 'cursor' }, el);
+        byId('rows').innerHTML = s.rows.map((r) => '<tr' + (r.id === s.sel ? ' style="font-weight:600"' : '') + '><td>' + r.name + '</td><td>' + r.buf + '</td><td class="t-blue">' + r.cnt.C + '</td><td class="t-green">' + r.cnt.G + '</td><td class="t-orange">' + r.cnt.T + '</td><td>' + (r.cnt.C ? fmt(r.cnt.G / r.cnt.C, 2) : (r.cnt.G ? '수집 없음' : '—')) + '</td></tr>').join('');
+        document.querySelectorAll('[data-a]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.a === s.sel)));
+        byId('desc').innerHTML = DESC[s.sel] + '<div class="notes" style="margin-top:6px">커서(' + s.t + '단계)까지 누적 실행 횟수는 위 표에 있습니다.</div>';
+        byId('desc').querySelectorAll('[data-n]').forEach((e) => { e.textContent = s.N; });
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => { sel = b.dataset.a; update(); }));
+      byId('reset').addEventListener('click', () => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); sel = 'dqn'; update(); });
+      update();
+    })();
+  </script>
+</body>
+</html>

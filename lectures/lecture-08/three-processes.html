@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Three Processes of Q-learning · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Data collection, target network update, Q-function regression 세 process의 실행 빈도를 따로 조절하며 데이터 흐름을 보는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 170px; }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 12px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-orange-bg); color: var(--c-orange); font-weight: 600; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .procs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+    @media (max-width: 640px) { .procs { grid-template-columns: 1fr; } }
+    .proc { border: var(--border-w) solid var(--border-strong); border-radius: var(--radius); padding: 8px 10px; transition: background .2s; }
+    .proc h3 { margin: 0 0 4px; font-size: var(--fs-sm); }
+    .proc ol { margin: 0; padding-left: 1.2em; font-size: var(--fs-xs); color: var(--fg-muted); }
+    .proc .cnt { font: 700 var(--fs-lg) var(--font-mono); margin-top: 4px; }
+    .proc .act { font-size: 11px; min-height: 1.4em; font-weight: 600; }
+    .proc--c { border-color: var(--c-blue); } .proc--c h3, .proc--c .cnt, .proc--c .act { color: var(--c-blue); }
+    .proc--t { border-color: var(--c-orange); } .proc--t h3, .proc--t .cnt, .proc--t .act { color: var(--c-orange); }
+    .proc--g { border-color: var(--c-green); } .proc--g h3, .proc--g .cnt, .proc--g .act { color: var(--c-green); }
+    .proc--c.on { background: var(--c-blue-bg); } .proc--t.on { background: var(--c-orange-bg); } .proc--g.on { background: var(--c-green-bg); }
+    .bufbar { height: 12px; border: var(--border-w) solid var(--border-strong); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+    .bufbar > div { height: 100%; background: var(--c-blue); opacity: 0.55; }
+    .flowline { font-size: var(--fs-xs); color: var(--fg-muted); margin-top: var(--sp-2); line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html" aria-current="page">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 12</div>
+      <h1>Three Processes of Q-learning</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 알고리즘의 차이는 “무엇을 얼마나 자주 하느냐”</h2>
+      <p>지금까지 본 online Q-learning, DQN, fitted Q-iteration은 서로 달라 보이지만 같은 세 가지 일로 이루어져 있습니다. <b class="t-blue">① 데이터 수집</b>(ε-greedy로 transition을 모아 replay buffer에 넣기), <b class="t-orange">② target network 갱신</b>(<var>θ</var>를 <var class="acc-bar">θ</var>에 반영), <b class="t-green">③ Q-function regression</b>(buffer에서 mini-batch를 뽑아 gradient update)입니다. 세 process의 <b>실행 빈도</b>를 어떻게 정하느냐가 곧 알고리즘의 차이입니다. 이 위젯에서는 세 빈도를 따로 조절합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Three Processes of Q-learning widget">
+      <div class="procs">
+        <div class="proc proc--c" id="p1"><h3>① Data Collection</h3>
+          <ol><li>online <var>θ</var>의 ε-greedy로 action 선택</li><li>environment에서 transition 수집</li><li>replay buffer에 저장 (초과 시 오래된 것 제거)</li></ol>
+          <div class="cnt" data-cnt></div><div class="act" data-act></div>
+          <div class="notes" style="font-size:11px">buffer <span id="bufnum"></span></div><div class="bufbar"><div id="buf"></div></div>
+        </div>
+        <div class="proc proc--t" id="p2"><h3>② Target Network Update</h3>
+          <ol><li id="p2rule">online <var>θ</var> → target <var class="acc-bar">θ</var></li></ol>
+          <div class="cnt" data-cnt></div><div class="act" data-act></div>
+          <div class="notes" style="font-size:11px" id="stale"></div>
+        </div>
+        <div class="proc proc--g" id="p3"><h3>③ Q-function Regression</h3>
+          <ol><li>buffer에서 mini-batch sampling</li><li>target <var class="acc-bar">θ</var>로 Bellman target <var>y</var> 계산</li><li>online <var>θ</var> gradient update</li></ol>
+          <div class="cnt" data-cnt></div><div class="act" data-act></div>
+        </div>
+      </div>
+      <div class="flowline">데이터 흐름: <span class="t-blue">environment → ① → replay buffer</span> → <span class="t-green">③ mini-batch → <var>θ</var> 갱신</span> → <span class="t-blue">① 다음 행동 선택</span> · <span class="t-orange"><var>θ</var> → ② → <var class="acc-bar">θ</var></span> → <span class="t-green">③의 <var>y</var> 계산</span></div>
+
+      <div class="stats" id="stats" aria-live="polite" style="margin-top:var(--sp-3)"></div>
+
+      <div class="panel">
+        <div class="panel__title">실행 빈도 (1 tick = 시뮬레이션의 시간 단위)</div>
+        <div class="row2">
+          <div class="control accent-blue">
+            <label class="control__label" for="c"><span class="name">① 수집: tick당 transition 수</span><span class="hint">0 – 4</span></label>
+            <div class="control__row"><input type="range" id="c" min="0" max="4" step="1" value="1"><input type="number" data-for="c" step="1" aria-label="수집 빈도"></div>
+          </div>
+          <div class="control accent-green">
+            <label class="control__label" for="g"><span class="name">③ Regression: tick당 gradient update 수</span><span class="hint">0 – 8</span></label>
+            <div class="control__row"><input type="range" id="g" min="0" max="8" step="1" value="1"><input type="number" data-for="g" step="1" aria-label="regression 빈도"></div>
+          </div>
+          <div class="control accent-orange">
+            <label class="control__label" for="u"><span class="name">② Target 갱신 간격 (tick)</span><span class="hint">1 – 50</span></label>
+            <div class="control__row"><input type="range" id="u" min="1" max="50" step="1" value="10"><input type="number" data-for="u" step="1" aria-label="target 갱신 간격"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="cap"><span class="name">replay buffer 용량</span><span class="hint">1 – 60</span></label>
+            <div class="control__row"><input type="range" id="cap" min="1" max="60" step="1" value="30"><input type="number" data-for="cap" step="1" aria-label="buffer 용량"></div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-3);align-items:center">
+          <span class="notes">② 방식:</span>
+          <div class="seg" role="group" aria-label="target 갱신 방식"><button type="button" data-mode="hard" aria-pressed="true">Hard (복사)</button><button type="button" data-mode="soft" aria-pressed="false">Soft (Polyak)</button></div>
+          <div class="control accent-orange" id="taubox" style="flex:1 1 180px;margin:0">
+            <label class="control__label" for="tau"><span class="name">soft τ</span><span class="hint">0.5 – 0.999</span></label>
+            <div class="control__row"><input type="range" id="tau" min="0.5" max="0.999" step="0.001" value="0.95"><input type="number" data-for="tau" step="0.001" aria-label="tau"></div>
+          </div>
+        </div>
+        <div class="presets" style="margin-top:var(--sp-3)">
+          <span class="notes">프리셋:</span>
+          <button type="button" class="btn btn--sm" data-preset="online">Online Q-learning</button>
+          <button type="button" class="btn btn--sm" data-preset="dqn">DQN 형태 (갱신 간격 축소)</button>
+          <button type="button" class="btn btn--sm" data-preset="utd">높은 UTD (update 4/tick)</button>
+          <button type="button" class="btn btn--sm" data-preset="offline">Offline RL (수집 없음)</button>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-3)">
+          <button type="button" class="btn btn--primary" id="step">Step: 1 tick</button>
+          <button type="button" class="btn" id="play">▶ Play</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>세 다이얼.</b> 프리셋을 바꿔 보면 같은 세 process가 빈도만 달리해 online Q-learning(모두 매 tick, buffer 1), DQN(수집:학습 = 1:1, target은 가끔), offline RL(수집 0)이 됩니다. UTD = (gradient update 수)/(수집한 transition 수)도 이 빈도의 비율입니다.</li>
+        <li><b>② 간격과 staleness.</b> “target 갱신 후 gradient update 수”가 target이 얼마나 오래된 파라미터인지를 나타냅니다. 간격을 늘리면 target이 오래 고정되고(moving target 완화), 줄이면 새 정보가 빨리 반영됩니다.</li>
+        <li><b>논리적 분리일 뿐입니다.</b> 세 process는 개념적으로 분리되어 있어 따로 돌릴 수도 있지만(분산 학습 구현 등), 반드시 병렬로 실행해야 하는 것은 아닙니다. classic DQN도 한 루프 안에서 순서대로 실행합니다. 이 위젯도 한 tick 안에서 ① → ③ → ② 순서로 실행합니다.</li>
+        <li><b>설명용 시뮬레이션.</b> network 값은 계산하지 않고 실행 횟수와 데이터 흐름만 셉니다. mini-batch 크기는 8로 가정했습니다(buffer가 8보다 작으면 저장된 수만큼).</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const B = 8;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      let st, mode = 'hard';
+      const onParam = () => { player.pause(); fitCap(); update(); };
+      const ctl = { c: RLW.control('c', onParam), g: RLW.control('g', onParam), u: RLW.control('u', onParam), cap: RLW.control('cap', onParam), tau: RLW.control('tau', onParam) };
+      function init(prefill) {
+        st = { tick: 0, buf: M.createReplayBuffer(Math.round(ctl.cap.get())), nc: 0, ng: 0, nt: 0, sinceT: 0, last: null, skipped: 0 };
+        if (prefill) for (let i = 0; i < st.buf.capacity; i++) M.replayPush(st.buf, { id: 'D' + i });
+        st.offlineFill = !!prefill;
+      }
+      function fitCap() { M.replaySetCapacity(st.buf, Math.round(ctl.cap.get())); }
+      function tick() {
+        const c = Math.round(ctl.c.get()), g = Math.round(ctl.g.get()), u = Math.round(ctl.u.get());
+        st.tick += 1;
+        const L = { c: 0, ev: 0, g: 0, t: false, skip: false };
+        for (let i = 0; i < c; i++) { st.nc += 1; L.ev += M.replayPush(st.buf, { id: st.nc }).length; L.c += 1; }
+        for (let i = 0; i < g; i++) {
+          if (!st.buf.items.length) { L.skip = true; st.skipped += 1; continue; }
+          st.ng += 1; st.sinceT += 1; L.g += 1;
+        }
+        if (st.tick % u === 0) { st.nt += 1; st.sinceT = 0; L.t = true; }
+        st.last = L;
+      }
+      const player = RLW.Player({ button: byId('play'), interval: 300, onTick() { tick(); update(); return st.tick < 500; } });
+
+      function compute() {
+        return { st, mode, c: Math.round(ctl.c.get()), g: Math.round(ctl.g.get()), u: Math.round(ctl.u.get()), tau: ctl.tau.get(), cap: st.buf.capacity };
+      }
+      function setProc(id, count, unit, act) {
+        const el = byId(id);
+        el.querySelector('[data-cnt]').textContent = count + unit;
+        el.querySelector('[data-act]').textContent = act || '';
+        el.classList.toggle('on', !!act);
+      }
+      function render(s) {
+        const L = s.st.last;
+        setProc('p1', s.st.nc, ' transition', L && L.c ? '이번 tick: +' + L.c + ' 수집' + (L.ev ? ', ' + L.ev + '개 제거' : '') : (s.c === 0 ? '수집 안 함 (빈도 0)' : ''));
+        setProc('p2', s.st.nt, '회 갱신', L && L.t ? (s.mode === 'hard' ? '이번 tick: target ← online 복사' : '이번 tick: soft 갱신 (τ = ' + fmt(s.tau, 3) + ')') : '');
+        setProc('p3', s.st.ng, ' update', L && L.g ? '이번 tick: ' + L.g + '번 (mini-batch ' + Math.min(B, s.st.buf.items.length) + '개씩)' : (L && L.skip ? 'buffer가 비어 학습 불가' : ''));
+        byId('p2rule').innerHTML = s.mode === 'hard' ? '<b>Hard</b>: ' + s.u + ' tick마다 <var class="acc-bar">θ</var> ← <var>θ</var>' : '<b>Soft</b>: ' + s.u + ' tick마다 <var class="acc-bar">θ</var> ← ' + fmt(s.tau, 3) + '<var class="acc-bar">θ</var> + ' + fmt(1 - s.tau, 3) + '<var>θ</var>';
+        byId('taubox').style.display = s.mode === 'soft' ? '' : 'none';
+        byId('stale').textContent = 'target 갱신 후 gradient update ' + s.st.sinceT + '회' + (s.mode === 'soft' ? ' (soft는 매 갱신마다 일부만 반영)' : '');
+        byId('bufnum').textContent = s.st.buf.items.length + ' / ' + s.cap + ' · 제거 누적 ' + s.st.buf.evicted.length + (s.st.offlineFill ? ' · 고정 dataset' : '');
+        byId('buf').style.width = (100 * s.st.buf.items.length / s.cap).toFixed(1) + '%';
+        const utd = s.st.nc ? s.st.ng / s.st.nc : null;
+        byId('stats').innerHTML = [
+          stat('경과 tick', String(s.st.tick), ''),
+          stat('실행 비율 ① : ③', s.c + ' : ' + s.g + ' / tick', ''),
+          stat('누적 UTD (update / 수집)', utd === null ? '수집 없음' : fmt(utd, 2), 'green'),
+          stat('target 갱신 간격', s.u + ' tick (≈ ' + s.u * s.g + ' update)', 'orange'),
+        ].join('');
+        document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === s.mode)));
+        let msg;
+        if (s.c === 0 && !s.st.buf.items.length) msg = '<div class="callout callout--warn">수집 빈도 0이고 buffer가 비어 있어 regression을 할 수 없습니다. <b>Offline RL</b> 프리셋은 고정 dataset으로 buffer를 미리 채웁니다.</div>';
+        else if (s.c === 0) msg = '<div class="callout callout--info"><b>수집 없음</b> — 고정된 dataset만으로 ③ regression과 ② target 갱신을 반복합니다 (offline RL 형태).</div>';
+        else if (s.cap === 1 && s.u === 1 && s.c === 1 && s.g === 1) msg = '<div class="callout callout--info"><b>Online Q-learning 형태</b> — buffer 용량 1, 세 process가 매 tick 한 번씩. 최신 transition 하나로 학습하고 target도 매 tick 바뀝니다.</div>';
+        else msg = '<div class="callout callout--info">매 tick ① ' + s.c + '회 → ③ ' + s.g + '회 → (' + s.u + ' tick마다) ②. 현재 UTD 비율은 ' + (s.c ? fmt(s.g / s.c, 2) : '—') + '입니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      const PRE = {
+        online: { c: 1, g: 1, u: 1, cap: 1, mode: 'hard' },
+        dqn: { c: 1, g: 1, u: 20, cap: 30, mode: 'hard' },
+        utd: { c: 1, g: 4, u: 10, cap: 30, mode: 'hard' },
+        offline: { c: 0, g: 2, u: 10, cap: 30, mode: 'hard', prefill: true },
+      };
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+        const p = PRE[b.dataset.preset]; player.pause();
+        ['c', 'g', 'u', 'cap'].forEach((k) => ctl[k].set(p[k], true)); mode = p.mode; init(p.prefill); update();
+      }));
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { player.pause(); mode = b.dataset.mode; update(); }));
+      byId('step').addEventListener('click', () => { player.pause(); tick(); update(); });
+      byId('reset').addEventListener('click', () => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); mode = 'hard'; init(false); update(); });
+      init(false); update();
+    })();
+  </script>
+</body>
+</html>

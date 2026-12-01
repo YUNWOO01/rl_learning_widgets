@@ -569,3 +569,46 @@ test('L08 Ch5: replay buffer는 FIFO, 용량 6 초과분만 제거', () => {
   for (let i = 1; i <= 8; i++) M.replayPush(b, i);
   assert.deepEqual(b.items, [3, 4, 5, 6, 7, 8]); assert.deepEqual(b.evicted, [1, 2]);
 });
+
+/* ---------------- Lecture 8 · Chapter 6–7 ---------------- */
+test('L08 Ch6: UTD — 50 Hz, 2 ms/update', () => {
+  const u = M.utdStats(50, 2, 5, 256, 10);
+  close(u.intervalMs, 20); close(u.trainMs, 10); assert.equal(u.maxUtd, 10); assert.equal(u.feasible, true);
+  assert.equal(u.transitions, 500); assert.equal(u.updates, 2500); assert.equal(u.samples, 640000);
+  const v = M.utdStats(50, 5, 8, 32, 1);
+  assert.equal(v.maxUtd, 4); assert.equal(v.feasible, false); close(v.overrunMs, 20);
+});
+test('L08 Ch7: n-step target — bootstrap과 terminal', () => {
+  const r = [0, 1, 0, 2], q = [3, 4, 5, 6];
+  let o = M.nStepTarget(r, q, 0, 1, 0.9); close(o.y, 0 + 0.9 * 4);
+  o = M.nStepTarget(r, q, 0, 2, 0.9); close(o.y, 0 + 0.9 * 1 + 0.81 * 5);
+  o = M.nStepTarget(r, q, 2, 3, 0.9); close(o.y, 0 + 0.9 * 2); assert.equal(o.terminal, true);   // terminal 도달 → bootstrap 없음
+  o = M.nStepTarget(r, q, 3, 1, 0.9); close(o.y, 2); assert.equal(o.boot, null);
+});
+test('L08 Ch7: chain에서 n-step backup 한 번에 n칸 전파', () => {
+  const L = 7, g = 0.9;
+  let tq = new Array(L).fill(0);
+  let on = M.chainNStepTargets(L, g, 1, tq);
+  assert.deepEqual(on.map((v) => v > 0), [false, false, false, false, false, false, true]);
+  on = M.chainNStepTargets(L, g, 3, tq);
+  assert.deepEqual(on.map((v) => v > 0), [false, false, false, false, true, true, true]);
+  close(on[4], g * g);
+  // ceil(7/3) = 3번의 backup(regression + 복사)이면 시작 state가 Q* = γ^6
+  for (let i = 0; i < 3; i++) tq = M.chainNStepTargets(L, g, 3, tq);
+  close(tq[0], Math.pow(g, 6));
+});
+test('L08 Ch7: K, N, n 관계', () => {
+  const s = M.dqnKnnStats(1, 10000, 1, 32, 7);
+  assert.equal(s.perCopyUpdates, 10000); assert.equal(s.perCopySamples, 320000);
+  assert.equal(s.intervals, 7); assert.equal(s.minCopiesBefore, 6); assert.equal(s.envSteps, 70000);
+  const t = M.dqnKnnStats(4, 1000, 3, 64, 7);
+  assert.equal(t.intervals, 3); assert.equal(t.minCopiesBefore, 2); assert.equal(t.perCopyUpdates, 4000);
+});
+test('L08 Ch7: 공유 파라미터 — A만 학습해도 feature가 겹치는 상태의 Q가 바뀐다', () => {
+  const A = [1, 1, 0, 0, 1], B = [1, 0, 0, 0, 1], C = [0, 0, 1, 0, 1], D = [1, 1, 0, 1, 1];
+  let w = [0, 0, 0, 0, 0];
+  w = M.linearSgdStep(w, A, 1, 0.25);
+  close(M.dot(w, A), 0.75); close(M.dot(w, B), 0.5); close(M.dot(w, C), 0.25); close(M.dot(w, D), 0.75);
+  for (let i = 0; i < 200; i++) w = M.linearSgdStep(w, A, 1, 0.25);
+  close(M.dot(w, A), 1, 1e-9);
+});

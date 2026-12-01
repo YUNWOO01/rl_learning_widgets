@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neural Network Generalization · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="파라미터를 공유하는 Q-function에서 한 상태의 학습이 비슷한 상태의 Q-value를 바꾸는 것을 tabular와 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+    @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .card { border: var(--border-w) solid var(--border-strong); border-radius: var(--radius); padding: 8px; min-width: 0; }
+    .card.train { border-color: var(--c-green); border-width: 2px; }
+    .card h3 { margin: 0 0 2px; font-size: var(--fs-sm); display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+    .card .sub { font-size: 11px; color: var(--fg-muted); margin-bottom: 4px; min-height: 2.6em; }
+    .card svg { width: 100%; max-width: 130px; display: block; margin: 0 auto 6px; }
+    .gw .cell { fill: var(--bg); stroke: var(--border); }
+    .gw .wall { fill: var(--c-gray); opacity: 0.6; }
+    .gw .lava { fill: var(--c-red); opacity: 0.55; }
+    .gw .goal { fill: var(--bg-subtle); stroke: var(--fg-muted); }
+    .gw .agent { fill: var(--c-blue); }
+    .gw text { font-size: 9px; font-weight: 700; }
+    .feats { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+    .feats span { font-size: 10.5px; border: var(--border-w) solid var(--border); border-radius: 3px; padding: 0 4px; color: var(--fg-muted); }
+    .feats span.on { color: var(--fg); border-color: var(--border-strong); }
+    .feats span.shared { border-color: var(--c-green); color: var(--c-green); background: var(--c-green-bg); }
+    .qv { font-size: 11.5px; display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; }
+    .qv b { font-family: var(--font-mono); }
+    .qv .lin { color: var(--c-blue); }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 12px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .wv { font-family: var(--font-mono); font-size: var(--fs-xs); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html" aria-current="page">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 16</div>
+      <h1>Neural Network Generalization</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 앞 위젯의 전파 속도는 tabular 가정</h2>
+      <p>앞 위젯은 state마다 Q-value가 독립적인 <b>tabular</b> 경우였습니다. 그때 가치는 Bellman backup을 통해서만, 한 번에 <var>n</var>칸씩 퍼집니다. Deep Q-learning에서는 모든 state가 <b>하나의 network 파라미터를 공유</b>합니다. 비슷한 state는 공통 feature를 가지므로 한 state를 학습하면 다른 state의 Q-value도 함께 바뀝니다. 이것이 backup 없이도 가치를 퍼뜨리는 <b>generalization</b>입니다. 단, 항상 옳은 방향으로 퍼지지는 않습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Neural Network Generalization widget">
+      <div class="callout callout--info" style="margin-bottom:var(--sp-3)">개념 설명용 모델입니다. neural network 대신 <b>선형 Q</b>(<var>Q</var>(<var>s</var>) = <var>w</var> · <var>φ</var>(<var>s</var>))로 파라미터 공유를 흉내 냈고, feature <var>φ</var>와 정답 값은 직접 정한 예시입니다.</div>
+
+      <div class="cards" id="cards"></div>
+      <div class="legend" style="margin-top:6px">
+        <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">상태 A와 공통인 feature</span></span>
+        <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">공유 파라미터(선형) Q</span></span>
+        <span class="legend__item t-red"><span class="legend__swatch"></span><span class="muted">용암</span></span>
+      </div>
+
+      <div class="panel" style="margin-top:var(--sp-3)">
+        <div class="btn-row">
+          <button type="button" class="btn btn--primary" id="a1">상태 A 학습 ×1</button>
+          <button type="button" class="btn" id="a10">상태 A 학습 ×10</button>
+          <button type="button" class="btn" id="d1">상태 D 학습 ×1 (용암 경험)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+        <div class="wv" id="wv" style="margin-top:var(--sp-2)"></div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Tabular는 학습한 칸만 바뀝니다.</b> A를 학습해도 B, C, D의 tabular Q는 0 그대로입니다. 다른 state로 가치가 가려면 Bellman backup이 필요합니다.</li>
+        <li><b>공유 파라미터는 함께 바뀝니다.</b> A만 학습해도 feature가 많이 겹치는 B는 크게, bias만 겹치는 C는 조금 바뀝니다. B의 참값도 1이므로 이 generalization은 가치 전파를 도와줍니다(B를 한 번도 학습하지 않았는데 참값에 가까워짐).</li>
+        <li><b>틀린 generalization.</b> D는 A와 feature가 거의 같지만 용암 때문에 참값이 −1입니다. A만 학습하면 D의 Q도 A만큼 올라갑니다. D를 직접 경험(“D 학습”)해야 용암 feature의 가중치가 음수가 되어 바로잡힙니다. 실제 neural network에서도 일반화는 도움이 될 수 있지만 정확성을 보장하지 않으며, 체인 환경의 이론적 전파 속도와 실제 학습 속도가 다를 수 있습니다.</li>
+        <li><b>가정.</b> 각 학습은 해당 state의 target(A: 1, D: −1)에 대한 SGD 1회(<var>α</var> = 0.25)입니다. target은 고정값으로 두었고 bootstrap은 생략했습니다. 참값은 설명용(C는 Goal까지 4칸이라 0.9⁴ ≈ 0.66으로 가정)입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const ALPHA = 0.25;
+      const FEATS = ['Goal 바로 옆', '오른쪽 벽', '열쇠 보유', '용암이 사이에', 'bias'];
+      // grid: a = agent, g = goal, w = wall, l = lava (5×5, row-major)
+      const STATES = [
+        { id: 'A', sub: 'Goal 바로 위, 오른쪽 벽', phi: [1, 1, 0, 0, 1], truth: 1, a: [1, 3], g: [2, 3], walls: [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]], lava: [] },
+        { id: 'B', sub: 'Goal 바로 왼쪽, 벽 없음 — A와 비슷', phi: [1, 0, 0, 0, 1], truth: 1, a: [2, 1], g: [2, 2], walls: [], lava: [] },
+        { id: 'C', sub: 'Goal에서 멀고 열쇠 보유 — A와 다름', phi: [0, 0, 1, 0, 1], truth: Math.pow(0.9, 4), a: [4, 0], g: [1, 2], walls: [], lava: [], key: true },
+        { id: 'D', sub: 'A와 거의 같지만 사이에 용암', phi: [1, 1, 0, 1, 1], truth: -1, a: [0, 3], g: [2, 3], walls: [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]], lava: [[1, 3]] },
+      ];
+      let w, tab, nA, nD, last;
+      function init() { w = [0, 0, 0, 0, 0]; tab = { A: 0, B: 0, C: 0, D: 0 }; nA = 0; nD = 0; last = null; }
+      function train(id, y) {
+        const s = STATES.find((x) => x.id === id);
+        w = M.linearSgdStep(w, s.phi, y, ALPHA);
+        tab[id] = tab[id] + ALPHA * (y - tab[id]);
+      }
+      function grid(s) {
+        const c = 24, parts = ['<svg class="gw" viewBox="0 0 ' + c * 5 + ' ' + c * 5 + '" role="img" aria-label="state ' + s.id + ' grid">'];
+        const has = (arr, r, q) => arr.some(([a, b]) => a === r && b === q);
+        for (let r = 0; r < 5; r++) for (let q = 0; q < 5; q++) {
+          const cls = has(s.walls, r, q) ? 'wall' : has(s.lava, r, q) ? 'lava' : r === s.g[0] && q === s.g[1] ? 'goal' : 'cell';
+          parts.push('<rect x="' + (q * c + 1) + '" y="' + (r * c + 1) + '" width="' + (c - 2) + '" height="' + (c - 2) + '" rx="2" class="' + cls + '"/>');
+        }
+        parts.push('<text x="' + (s.g[1] * c + c / 2) + '" y="' + (s.g[0] * c + c / 2 + 3) + '" text-anchor="middle">G</text>');
+        if (s.key) parts.push('<text x="' + (s.a[1] * c + c / 2 + 8) + '" y="' + (s.a[0] * c + 9) + '" text-anchor="middle">K</text>');
+        parts.push('<circle cx="' + (s.a[1] * c + c / 2) + '" cy="' + (s.a[0] * c + c / 2) + '" r="7" class="agent"/></svg>');
+        return parts.join('');
+      }
+      function compute() {
+        const A = STATES[0].phi;
+        return { rows: STATES.map((s) => ({ s, lin: M.dot(w, s.phi), tab: tab[s.id], shared: s.phi.map((v, i) => v && A[i]) })), w, nA, nD, last };
+      }
+      function render(r) {
+        byId('cards').innerHTML = r.rows.map(({ s, lin, tab: tq, shared }) =>
+          '<div class="card' + ((r.last === 'A' && s.id === 'A') || (r.last === 'D' && s.id === 'D') ? ' train' : '') + '"><h3>상태 ' + s.id + (s.id === 'A' ? ' <span class="badge badge--green">학습 대상</span>' : '') + '</h3>' +
+          '<div class="sub">' + s.sub + '</div>' + grid(s) +
+          '<div class="feats">' + FEATS.map((f, i) => '<span class="' + (s.phi[i] ? (shared[i] && s.id !== 'A' ? 'shared' : 'on') : '') + '">' + (s.phi[i] ? '✓ ' : '· ') + f + '</span>').join('') + '</div>' +
+          '<div class="qv"><span>Tabular Q</span><b>' + fmt(tq, 3) + '</b><span class="lin">공유 파라미터 Q</span><b class="lin">' + fmt(lin, 3) + '</b><span class="muted">참값 (설명용)</span><b>' + fmt(s.truth, 3) + '</b></div></div>').join('');
+        byId('wv').innerHTML = '공유 파라미터 w = [' + r.w.map((x, i) => FEATS[i] + ': ' + fmt(x, 3)).join(', ') + '] · A 학습 ' + r.nA + '회, D 학습 ' + r.nD + '회';
+        const B = r.rows[1], D = r.rows[3];
+        let msg;
+        if (!r.nA && !r.nD) msg = '<div class="callout callout--info">모든 Q가 0입니다. <b>상태 A 학습</b>을 눌러 A의 target(1)에 맞추면, tabular와 공유 파라미터 Q가 어떻게 다르게 반응하는지 보세요.</div>';
+        else if (D.lin > 0.3) msg = '<div class="callout callout--warn">A만 학습했는데 B의 공유 파라미터 Q가 ' + fmt(B.lin, 2) + '로 올라 참값 1에 가까워졌습니다(도움이 된 generalization). 하지만 용암이 있는 D도 ' + fmt(D.lin, 2) + '로 올라 참값 −1과 반대 방향입니다(<span class="t-red">틀린 generalization</span>). <b>D 학습</b>으로 직접 경험시켜 보세요.</div>';
+        else msg = '<div class="callout callout--ok">D를 직접 경험하면서 “용암” feature의 가중치가 ' + fmt(r.w[3], 2) + '가 되어 D의 Q가 ' + fmt(D.lin, 2) + '로 내려갔습니다. A의 Q(' + fmt(r.rows[0].lin, 2) + ')도 함께 조금 바뀌었을 수 있습니다 — 공유 파라미터에서는 한 state의 학습이 다른 state에 영향을 줍니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      byId('a1').addEventListener('click', () => { train('A', 1); nA += 1; last = 'A'; update(); });
+      byId('a10').addEventListener('click', () => { for (let i = 0; i < 10; i++) train('A', 1); nA += 10; last = 'A'; update(); });
+      byId('d1').addEventListener('click', () => { train('D', -1); nD += 1; last = 'D'; update(); });
+      byId('reset').addEventListener('click', () => { init(); update(); });
+      init(); update();
+    })();
+  </script>
+</body>
+</html>

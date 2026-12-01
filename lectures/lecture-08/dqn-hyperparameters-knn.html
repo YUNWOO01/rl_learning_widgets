@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>K, N, n Hyperparameter Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="K, N, n, B, H에 따른 복사당 update 수, sample 사용량, 가치 전파에 필요한 학습 구간을 계산하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 170px; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .presets .btn[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .chain { display: flex; flex-wrap: wrap; gap: 3px; align-items: stretch; }
+    .chain .c { min-width: 34px; flex: 0 0 auto; border: var(--border-w) solid var(--border-strong); border-radius: 4px; padding: 3px 4px; text-align: center; font-size: 10.5px; }
+    .chain .c b { display: block; font-family: var(--font-mono); font-size: 12px; }
+    .chain .c.k0 { background: var(--c-green-bg); border-color: var(--c-green); }
+    .chain .c.k1 { background: var(--bg-subtle); }
+    .chain .c.goal { border-style: dashed; color: var(--fg-muted); }
+    .chain .c.start { border-width: 2px; border-color: var(--c-blue); }
+    .ex { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+    @media (max-width: 680px) { .ex { grid-template-columns: 1fr; } }
+    .ex > div { border: var(--border-w) solid var(--border); border-radius: var(--radius); padding: 8px 10px; font-size: var(--fs-xs); line-height: 1.6; }
+    .ex h3 { margin: 0 0 4px; font-size: var(--fs-sm); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html" aria-current="page">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 18</div>
+      <h1>K, N, n Hyperparameter Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 세 다이얼을 한 화면에</h2>
+      <p>Lecture 8의 흐름을 정리하면, DQN 계열 알고리즘의 동작은 세 숫자로 요약됩니다. <b class="t-green"><var>K</var></b>: transition 하나를 모은 뒤 gradient update를 몇 번 하는지(UTD), <b class="t-orange"><var>N</var></b>: target network를 복사하기 전까지 수집·학습을 몇 번 반복하는지, <b class="t-blue"><var>n</var></b>: n-step return의 horizon. 여기에 mini-batch 크기 <var>B</var>와 Goal까지의 거리 <var>H</var>를 더해, 복사 한 번당 계산량과 가치가 시작 state까지 닿는 데 걸리는 시간을 계산합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="K, N, n Hyperparameter Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">관계식 (이상적인 chain, target 고정 구간마다 regression이 충분히 수렴한다고 가정)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">복사당 새 transition = <var>N</var>, &nbsp;복사당 gradient update = <var>K</var> × <var>N</var>, &nbsp;sample 사용량 = <var>K</var> × <var>N</var> × <var>B</var></div>
+          <div class="eq eq--wrap">필요한 학습 구간 = ⌈<var>H</var>/<var>n</var>⌉, &nbsp;최소 선행 복사 = ⌈<var>H</var>/<var>n</var>⌉ − 1, &nbsp;전체 환경 step = ⌈<var>H</var>/<var>n</var>⌉ × <var>N</var> <span id="eq-v"></span></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-green">
+            <label class="control__label" for="k"><span class="name"><var>K</var>: 수집 후 gradient update 횟수</span><span class="hint">1 – 20</span></label>
+            <div class="control__row"><input type="range" id="k" min="1" max="20" step="1" value="1"><input type="number" data-for="k" step="1" aria-label="K"></div>
+          </div>
+          <div class="control accent-orange">
+            <label class="control__label" for="nn"><span class="name"><var>N</var>: target 복사 전 반복 횟수</span><span class="hint">1 – 20,000</span></label>
+            <div class="control__row"><input type="range" id="nn" min="1" max="20000" step="1" value="10000"><input type="number" data-for="nn" step="1" aria-label="N"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="n"><span class="name"><var>n</var>: n-step horizon</span><span class="hint">1 – 10</span></label>
+            <div class="control__row"><input type="range" id="n" min="1" max="10" step="1" value="1"><input type="number" data-for="n" step="1" aria-label="n"></div>
+          </div>
+          <div class="control accent-green">
+            <label class="control__label" for="b"><span class="name"><var>B</var>: mini-batch 크기</span><span class="hint">16 – 512</span></label>
+            <div class="control__row"><input type="range" id="b" min="16" max="512" step="16" value="32"><input type="number" data-for="b" step="16" aria-label="B"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="h"><span class="name"><var>H</var>: Goal까지의 horizon</span><span class="hint">1 – 30</span></label>
+            <div class="control__row"><input type="range" id="h" min="1" max="30" step="1" value="7"><input type="number" data-for="h" step="1" aria-label="H"></div>
+          </div>
+        </div>
+        <div class="presets" style="margin-top:var(--sp-3)">
+          <button type="button" class="btn btn--sm" data-p="classic">Classic DQN (K = 1, N = 10,000, n = 1)</button>
+          <button type="button" class="btn btn--sm" data-p="n3">n = 3</button>
+          <button type="button" class="btn btn--sm" data-p="fast">N = 1,000, K = 4</button>
+          <button type="button" class="btn btn--sm" id="reset">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Chain에서 각 state가 처음 양수 target을 받는 학습 구간</div>
+        <div class="chain" id="chain"></div>
+        <div class="notes" style="margin-top:6px" id="chain-note"></div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+
+      <div class="ex" style="margin-top:var(--sp-2)">
+        <div><h3 class="t-green"><var>K</var> ↑ (UTD ↑)</h3>같은 transition으로 더 많이 학습 → <b>sample efficiency</b>가 좋아질 수 있음. 대신 계산량 증가, 적은 데이터에 과하게 맞추는 <span class="t-red">overfitting</span>과 Q-value 과대평가 위험.</div>
+        <div><h3 class="t-orange"><var>N</var> ↓ (복사 자주)</h3>target이 자주 갱신되어 <b>value propagation</b>이 빨라짐(학습 구간이 짧아짐). 대신 target이 자주 움직여 <span class="t-red">moving target</span> 문제가 커짐. <var>N</var> = 1이면 target network가 사실상 없음.</div>
+        <div><h3 class="t-blue"><var>n</var> ↑ (긴 return)</h3>한 번의 backup이 <var>n</var>칸을 전파 → 필요한 학습 구간 ⌈<var>H</var>/<var>n</var>⌉ 감소. 대신 return의 variance 증가와 과거 behavior policy로 인한 off-policy bias.</div>
+      </div>
+      <div class="callout callout--info" style="margin-top:var(--sp-2)">Target 갱신 주기 1,000~10,000이나 UTD 5~10 같은 값은 <b>경험적인 시작점</b>이지 보장된 최적값이 아닙니다. 원본 슬라이드의 DQN “<var>N</var> = 1” 표기는 오타이며 강의에서 <var>N</var> = 10,000으로 정정되었습니다.</div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Classic DQN의 의미.</b> <var>K</var> = 1, <var>N</var> = 10,000, <var>n</var> = 1이면 target 고정 구간 하나가 10,000 step이고, Goal에서 <var>H</var> = 7칸 떨어진 시작 state가 양수 target을 받으려면 이상적인 경우에도 7번째 구간(6번의 선행 복사 후), 즉 약 70,000 환경 step이 필요합니다.</li>
+        <li><b>세 다이얼은 다른 것을 바꿉니다.</b> <var>K</var>는 학습 구간 수를 바꾸지 않고 구간당 계산량만 바꿉니다. <var>N</var>은 구간 길이(환경 step)를, <var>n</var>은 필요한 구간 수를 바꿉니다.</li>
+        <li><b>이상화의 한계.</b> 실제로는 한 구간의 regression이 완전히 수렴하지 않고, neural network의 generalization 때문에 체인 환경의 이론적 전파 속도보다 빠르거나 느릴 수 있습니다. 이 수치는 “최소 이 정도는 필요하다”는 감각을 위한 계산입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const byId = (id) => document.getElementById(id);
+      const num = (x) => Math.round(x).toLocaleString('en-US');
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const ctl = { k: RLW.control('k', update), nn: RLW.control('nn', update), n: RLW.control('n', update), b: RLW.control('b', update), h: RLW.control('h', update) };
+      function compute() {
+        const K = Math.round(ctl.k.get()), N = Math.round(ctl.nn.get()), n = Math.round(ctl.n.get()), B = Math.round(ctl.b.get()), H = Math.round(ctl.h.get());
+        return { K, N, n, B, H, s: M.dqnKnnStats(K, N, n, B, H) };
+      }
+      function render(r) {
+        const { s } = r;
+        byId('eq-v').innerHTML = '<span class="faint">= ⌈' + r.H + '/' + r.n + '⌉ = ' + s.intervals + '구간, ' + s.minCopiesBefore + '회, ' + num(s.envSteps) + ' step</span>';
+        byId('stats').innerHTML = [
+          stat('복사당 새 transition (N)', num(s.perCopyTransitions), 'blue'),
+          stat('복사당 gradient update (K × N)', num(s.perCopyUpdates), 'green'),
+          stat('복사당 sample 사용량 (K × N × B)', num(s.perCopySamples), ''),
+          stat('필요한 학습 구간 ⌈H/n⌉', String(s.intervals), ''),
+          stat('최소 선행 복사 ⌈H/n⌉ − 1', String(s.minCopiesBefore), 'orange'),
+          stat('전체 환경 step ⌈H/n⌉ × N', num(s.envSteps), 'blue'),
+        ].join('');
+        // chain: state i (0 = 시작) 의 Goal까지 거리 d = H − i, 처음 양수 target을 받는 구간 = ceil(d/n)
+        let h = '';
+        for (let i = 0; i < r.H; i++) {
+          const d = r.H - i, k = Math.ceil(d / r.n);
+          h += '<div class="c ' + (k % 2 ? 'k0' : 'k1') + (i === 0 ? ' start' : '') + '">' + (i === 0 ? 'S' : 's' + i) + '<b>' + k + '</b></div>';
+        }
+        h += '<div class="c goal">Goal<b>+1</b></div>';
+        byId('chain').innerHTML = h;
+        byId('chain-note').innerHTML = '숫자 = 그 state가 처음 양수 target을 받는 학습 구간 번호(같은 구간은 같은 색). 구간 하나 = target 고정 <var>N</var> = ' + num(r.N) + ' 환경 step. 시작 state S는 ' + s.intervals + '번째 구간에서 받습니다.';
+        document.querySelectorAll('[data-p]').forEach((b) => { const p = P[b.dataset.p]; b.setAttribute('aria-pressed', String(p.k === r.K && p.nn === r.N && p.n === r.n)); });
+        let msg;
+        if (r.N === 1) msg = '<div class="callout callout--warn"><b class="t-red">N = 1</b> — 매 반복 target을 복사하므로 전파는 가장 빠르지만 target이 계속 움직입니다(moving target).</div>';
+        else if (r.K >= 10) msg = '<div class="callout callout--warn">K = ' + r.K + ': transition 하나당 update ' + r.K + '번. sample efficiency에는 유리할 수 있지만 <span class="t-red">overfitting</span>과 계산 비용(복사당 sample ' + num(s.perCopySamples) + '개)에 주의하세요.</div>';
+        else msg = '<div class="callout callout--info">이 설정에서는 Goal의 reward가 시작 state까지 닿는 데 이상적으로도 약 <b>' + num(s.envSteps) + '</b> 환경 step(target 복사 ' + s.minCopiesBefore + '회 후)이 필요합니다. ' + (r.n > 1 ? 'n = ' + r.n + '이 필요한 구간을 ' + r.H + ' → ' + s.intervals + '개로 줄였습니다.' : 'n을 늘리면 필요한 구간 수가 줄어듭니다.') + '</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      const P = { classic: { k: 1, nn: 10000, n: 1 }, n3: { k: 1, nn: 10000, n: 3 }, fast: { k: 4, nn: 1000, n: 1 } };
+      document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { const p = P[b.dataset.p]; ctl.k.set(p.k, true); ctl.nn.set(p.nn, true); ctl.n.set(p.n, true); update(); }));
+      byId('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      update();
+    })();
+  </script>
+</body>
+</html>

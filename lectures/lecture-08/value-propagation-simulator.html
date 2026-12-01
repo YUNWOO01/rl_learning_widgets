@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Value Propagation Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="1차원 grid world에서 regression, target 복사, n-step return, 갱신 주기 N에 따른 가치 전파를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 160px; }
+    .grid-wrap { overflow-x: auto; max-width: 100%; }
+    table.gw { border-collapse: separate; border-spacing: 3px; font-family: var(--font-mono); font-size: 12px; min-width: 100%; }
+    table.gw th { font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted); font-weight: 600; text-align: right; padding-right: 6px; white-space: nowrap; }
+    table.gw td { text-align: center; padding: 5px 2px; border-radius: 3px; min-width: 38px; border: var(--border-w) solid var(--border); }
+    table.gw tr.on td { background: var(--c-blue-bg); color: var(--c-blue); }
+    table.gw tr.tg td { background: var(--c-orange-bg); color: var(--c-orange); }
+    table.gw tr.y td { border-style: dashed; border-color: var(--c-green); color: var(--c-green); }
+    table.gw tr.qs td { color: var(--fg-muted); border-style: dotted; }
+    table.gw tr.hd td { border: 0; font-family: var(--font-sans); font-weight: 650; font-size: 12px; }
+    table.gw td.zero { opacity: 0.45; }
+    table.gw td.goal { background: var(--bg-subtle) !important; color: var(--fg-muted) !important; }
+    table.gw td.chg { outline: 2px solid currentColor; outline-offset: -2px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html" aria-current="page">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 15</div>
+      <h1>Value Propagation Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 가치는 한 번에 얼마나 멀리 퍼지나</h2>
+      <p>Target network를 쓰면 새 가치는 “regression으로 online에 배우고 → target으로 복사”할 때마다 이전 state로 전파됩니다. Goal에서 멀리 떨어진 시작 state가 reward를 알게 되려면 이 과정이 여러 번 필요하고, 그 사이마다 target 고정 구간(<var>N</var>)이 끼어 있습니다. n-step return은 한 번의 backup으로 여러 칸을 건너뛰게 해 줍니다. 1차원 grid world로 이 속도를 직접 셉니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Value Propagation Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">환경: S → … → Goal, 행동은 오른쪽 이동 하나, Goal 도달 시 reward +1, 나머지 0</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="t-green t-strong">Q Regression</span>: <var>Q</var><sub>online</sub>(<var>s</var>) ← <var>y</var>(<var>s</var>) = Σ<sub><var>k</var>=0</sub><sup><var>n</var>−1</sup> γ<sup><var>k</var></sup><var>r</var><sub><var>t</var>+<var>k</var></sub> + γ<sup><var>n</var></sup> <span class="t-orange"><var>Q</var><sub>target</sub>(<var>s</var><sub><var>t</var>+<var>n</var></sub>)</span> <span class="faint">(Goal에 닿으면 bootstrap 없음)</span></div>
+          <div class="eq eq--wrap"><span class="t-orange t-strong">Target 복사</span>: <var>Q</var><sub>target</sub> ← <var>Q</var><sub>online</sub>, &nbsp; 참값 <var>Q</var>*(S) = γ<sup><var>L</var>−1</sup> <span id="eq-q"></span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="grid-wrap"><table class="gw" id="gw"></table></div>
+        <div class="btn-row" style="margin-top:var(--sp-3)">
+          <button type="button" class="btn" id="reg">Q Regression</button>
+          <button type="button" class="btn" id="copy">Target Network 복사</button>
+          <button type="button" class="btn btn--primary" id="both">Regression + Target 복사</button>
+          <button type="button" class="btn" id="step">Step (N 주기 적용)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls (값을 바꾸면 Q가 초기화됩니다)</div>
+        <div class="row2">
+          <div class="control accent-blue">
+            <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0.5 – 1</span></label>
+            <div class="control__row"><input type="range" id="gamma" min="0.5" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma"></div>
+          </div>
+          <div class="control accent-green">
+            <label class="control__label" for="n"><span class="name">return horizon <var>n</var></span><span class="hint">1 – 6</span></label>
+            <div class="control__row"><input type="range" id="n" min="1" max="6" step="1" value="1"><input type="number" data-for="n" step="1" aria-label="n"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="len"><span class="name">환경 길이 <var>L</var> (이동 transition 수)</span><span class="hint">3 – 12</span></label>
+            <div class="control__row"><input type="range" id="len" min="3" max="12" step="1" value="7"><input type="number" data-for="len" step="1" aria-label="L"></div>
+          </div>
+          <div class="control accent-orange">
+            <label class="control__label" for="nn"><span class="name">target 갱신 주기 <var>N</var> (Step 몇 번마다 복사)</span><span class="hint">1 – 5</span></label>
+            <div class="control__row"><input type="range" id="nn" min="1" max="5" step="1" value="1"><input type="number" data-for="nn" step="1" aria-label="N"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>복사 없이는 멈춘다.</b> 초기화 후 Q Regression만 반복하면 Goal 바로 앞 <var>n</var>칸만 값을 얻고 더 퍼지지 않습니다. target network가 0이라 그보다 앞 state의 target이 계속 0이기 때문입니다.</li>
+        <li><b>backup 한 번에 <var>n</var>칸.</b> “Regression + Target 복사” 한 번이 Bellman backup 한 번이고, 1-step이면 한 칸, <var>n</var>-step이면 <var>n</var>칸씩 전파됩니다. 시작 state까지 ⌈<var>L</var>/<var>n</var>⌉번이 필요합니다.</li>
+        <li><b><var>N</var>의 비용.</b> Step 버튼은 regression <var>N</var>번마다 한 번 복사합니다. regression이 이미 정확히 수렴한다고 가정했으므로 <var>N</var> > 1이면 같은 target에 대한 regression이 반복될 뿐이고, 시작 state가 양수가 되기까지 regression이 (⌈<var>L</var>/<var>n</var>⌉ − 1)·<var>N</var> + 1번 필요합니다. 실제로는 한 번의 regression이 완전히 수렴하지 않으므로 <var>N</var> step 동안의 학습이 의미가 있지만, 전파 속도는 여전히 복사 횟수에 묶입니다.</li>
+        <li><b>이상적인 tabular 가정.</b> 각 state의 Q를 독립적으로 정확히 맞춘다고 가정했습니다. 실제 neural network는 비슷한 state 사이의 generalization 때문에 이 이론적 전파 속도보다 빠를 수도, 틀린 값으로 퍼질 수도 있습니다(다음 위젯). γ = 1도 Goal이 terminal이라 값이 유한합니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const onParam = () => { init(); update(); };
+      const ctl = { gamma: RLW.control('gamma', onParam), n: RLW.control('n', onParam), len: RLW.control('len', onParam), nn: RLW.control('nn', onParam) };
+      let st;
+      const P = () => ({ g: ctl.gamma.get(), n: Math.round(ctl.n.get()), L: Math.round(ctl.len.get()), N: Math.round(ctl.nn.get()) });
+      function init() { const { L } = P(); st = { on: new Array(L).fill(0), tg: new Array(L).fill(0), nReg: 0, nCopy: 0, since: 0, last: null, firstPos: null }; }
+      const eq = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-12);
+      function regress(kind) {
+        const p = P(), before = st.on.slice();
+        st.on = M.chainNStepTargets(p.L, p.g, p.n, st.tg); st.nReg += 1; st.since += 1;
+        if (st.firstPos === null && st.on[0] > 0) st.firstPos = { reg: st.nReg, copy: st.nCopy };
+        st.last = { kind: kind || 'reg', chOn: st.on.map((v, i) => Math.abs(v - before[i]) > 1e-12), noop: eq(before, st.on) };
+      }
+      function copy(kind) {
+        const before = st.tg.slice();
+        st.tg = st.on.slice(); st.nCopy += 1; st.since = 0;
+        const ch = st.tg.map((v, i) => Math.abs(v - before[i]) > 1e-12);
+        st.last = { kind: kind || 'copy', chTg: ch, chOn: st.last && kind ? st.last.chOn : null, noop: eq(before, st.tg) };
+      }
+      function compute() {
+        const p = P();
+        const y = M.chainNStepTargets(p.L, p.g, p.n, st.tg);
+        const qstar = Array.from({ length: p.L }, (_, i) => Math.pow(p.g, p.L - 1 - i));
+        const need = Math.ceil(p.L / p.n);
+        return { ...p, y, qstar, need, minReg: (need - 1) * p.N + 1, prop: st.on.filter((v) => v > 0).length, st };
+      }
+      function render(s) {
+        const L = s.st.last;
+        const names = Array.from({ length: s.L }, (_, i) => (i === 0 ? 'S' : 's' + i));
+        const cell = (v, ch) => '<td class="' + (v > 0 ? '' : 'zero') + (ch ? ' chg' : '') + '">' + fmt(v, 3) + '</td>';
+        let h = '<tr class="hd"><th></th>' + names.map((n) => '<td>' + n + '</td>').join('') + '<td>Goal</td></tr>';
+        h += '<tr class="on"><th>Online Q</th>' + s.st.on.map((v, i) => cell(v, L && L.chOn && L.chOn[i])).join('') + '<td class="goal">—</td></tr>';
+        h += '<tr class="tg"><th>Target Q</th>' + s.st.tg.map((v, i) => cell(v, L && L.chTg && L.chTg[i])).join('') + '<td class="goal">—</td></tr>';
+        h += '<tr class="y"><th>다음 regression target y</th>' + s.y.map((v) => cell(v)).join('') + '<td class="goal">r = +1</td></tr>';
+        h += '<tr class="qs"><th>참값 Q*</th>' + s.qstar.map((v) => '<td>' + fmt(v, 3) + '</td>').join('') + '<td class="goal">0</td></tr>';
+        byId('gw').innerHTML = h;
+        byId('eq-q').innerHTML = '= ' + fmt(s.g, 2) + '<sup>' + (s.L - 1) + '</sup> = <b>' + fmt(s.qstar[0], 4) + '</b>';
+        byId('stats').innerHTML = [
+          stat('시작 상태 Q(S)', fmt(s.st.on[0], 4), s.st.on[0] > 0 ? 'green' : 'blue'),
+          stat('시작 상태 참값 Q*(S)', fmt(s.qstar[0], 4), ''),
+          stat('가치가 전파된 상태', s.prop + ' / ' + s.L, s.prop === s.L ? 'green' : ''),
+          stat('Regression 횟수', String(s.st.nReg), 'green'),
+          stat('Target 복사 횟수', String(s.st.nCopy), 'orange'),
+          stat('필요 backup ⌈L/n⌉', String(s.need), ''),
+          stat('Step으로 필요한 regression', String(s.minReg) + ' (N = ' + s.N + ')', ''),
+        ].join('');
+        let msg;
+        const done = eq(s.st.on, s.qstar) && eq(s.st.tg, s.qstar);
+        if (done) msg = '<div class="callout callout--ok"><b class="t-green">전파 완료</b> — 모든 state가 참값 Q*에 도달했습니다' + (s.st.firstPos ? ' (시작 상태가 처음 양수가 된 것은 regression ' + s.st.firstPos.reg + '번째, 그 전 복사 ' + s.st.firstPos.copy + '회).' : '.') + '</div>';
+        else if (!L) msg = '<div class="callout callout--info">모든 Q가 0입니다. <b>Q Regression</b>만 여러 번 눌러 본 다음, <b>Regression + Target 복사</b>와 비교해 보세요.</div>';
+        else if (L.kind === 'reg' && L.noop) msg = '<div class="callout callout--warn"><b class="t-orange">전파 멈춤</b> — Target network가 그대로라 regression을 반복해도 같은 값입니다. 새 가치를 앞 state로 보내려면 <b>Target Network 복사</b>가 필요합니다.</div>';
+        else if (L.kind === 'copy' && L.noop) msg = '<div class="callout callout--warn">Online과 Target이 이미 같아 복사해도 바뀌지 않습니다. Regression을 먼저 하세요.</div>';
+        else if (L.kind === 'step') msg = '<div class="callout callout--info">Step: regression 1회' + (s.st.since === 0 ? ' 후 <b class="t-orange">target 복사</b> (N = ' + s.N + '번째)' : ' (다음 복사까지 ' + (s.N - s.st.since) + '번)') + '.</div>';
+        else if (L.kind === 'both') msg = '<div class="callout callout--info">Bellman backup 1회: 가치가 최대 <var>n</var> = ' + s.n + '칸 앞으로 전파되었습니다. 지금 ' + s.prop + ' / ' + s.L + '개 state가 양수입니다.</div>';
+        else if (L.kind === 'copy') msg = '<div class="callout callout--info">Target이 바뀌어 다음 regression target <var>y</var>가 새로 계산되었습니다. 이제 regression하면 값이 앞으로 전파됩니다.</div>';
+        else msg = '<div class="callout callout--info">Online이 고정된 target으로 만든 <var>y</var>에 정확히 맞춰졌습니다. 이 값이 다음 <var>y</var>에 쓰이려면 복사가 필요합니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      byId('reg').addEventListener('click', () => { regress(); update(); });
+      byId('copy').addEventListener('click', () => { copy(); update(); });
+      byId('both').addEventListener('click', () => { regress('both'); copy('both'); update(); });
+      byId('step').addEventListener('click', () => { regress('step'); const N = P().N; if (st.since >= N) copy('step'); else st.last.kind = 'step'; update(); });
+      byId('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); init(); update(); });
+      init(); update();
+    })();
+  </script>
+</body>
+</html>

@@ -44,6 +44,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Target Parameter Decay | `lectures/lecture-08/target-parameter-decay.html` |
 | 8 | Replay Buffer and Target Network Independence | `lectures/lecture-08/replay-buffer-target-independence.html` |
 | 8 | Ring Buffer Simulator | `lectures/lecture-08/ring-buffer-target-update.html` |
+| 8 | Three Processes of Q-learning | `lectures/lecture-08/three-processes.html` |
+| 8 | Algorithm Timeline Comparison | `lectures/lecture-08/algorithm-timeline-comparison.html` |
+| 8 | Update-to-Data Ratio Simulator | `lectures/lecture-08/utd-ratio-simulator.html` |
+| 8 | Value Propagation Simulator | `lectures/lecture-08/value-propagation-simulator.html` |
+| 8 | Neural Network Generalization | `lectures/lecture-08/neural-network-generalization.html` |
+| 8 | n-step Return | `lectures/lecture-08/n-step-return.html` |
+| 8 | K, N, n Hyperparameter Simulator | `lectures/lecture-08/dqn-hyperparameters-knn.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -158,3 +165,9 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L08 Widget 09**: τ = 0.999에서 1,000 step 후 잔존 0.999^1000 ≈ 36.77%, 10,000 step 후 ≈ 0.0045%를 테스트로 확인합니다. 시간 척도 1/(1−τ)가 지나도 약 e⁻¹ ≈ 36.8%가 남는다는 점을 명시했습니다.
 - **L08 Widget 10·11** 의 max Q 값과 transition 내용은 설명용 숫자입니다. Widget 11의 ring buffer는 기존 `createReplayBuffer`/`replayPush`(FIFO)를 그대로 쓰고, 칸 번호는 (k − 1) mod 6으로 계산합니다.
 - **θ̄ 표기**: 수식 글꼴에서 결합 macron이 사라지는 문제를 피하려고 `common.css`에 `.acc-bar`(`<var class="acc-bar">θ</var>`)를 추가했습니다.
+- **Lecture 8 Chapter 6–7 (2026-12-02 추가, Widget 12–18)**: 색은 명세에 따라 online/데이터 수집 = 파랑, target 갱신 = 주황, Q-function regression = 초록, overfitting·불안정 경고만 제한적으로 빨강입니다. 원본 슬라이드의 DQN “N = 1”은 오타이며 강의에서 N = 10,000으로 정정되었다는 사용자 명세를 Widget 13·18에 반영했습니다(슬라이드 원문은 대조하지 않음). UTD 5~10, target 갱신 주기 1,000~10,000은 경험적 시작점으로만 표기했습니다.
+- **L08 Widget 12** 는 실행 횟수와 데이터 흐름만 세는 시뮬레이션이며 network 값은 계산하지 않습니다. 한 tick 안의 실행 순서는 ① 수집 → ③ regression → ② target 갱신으로 정했습니다. **Widget 13** 의 칸 수·반복 수는 구조를 보이기 위한 예시입니다.
+- **L08 Widget 14** 는 수집 시간 자체를 0으로, update 시간을 일정하게 두고 수집 간격 안에 순차로 학습한다고 가정합니다. 데이터 로딩·통신 비용은 별도라고 명시했습니다.
+- **L08 Widget 15·18** 은 tabular·exact regression 가정입니다. n-step target은 Goal에 닿으면 bootstrap을 제거합니다(`RLMath.nStepTarget`). Widget 15의 Step 버튼은 regression N번마다 복사하며, 시작 상태가 양수가 되기까지 필요한 regression 수를 (⌈L/n⌉ − 1)·N + 1로 표시합니다.
+- **L08 Widget 16** 은 neural network 대신 선형 Q = w·φ로 파라미터 공유를 흉내 낸 개념 모델입니다. feature와 참값(용암 상태 −1 등)은 설명용입니다.
+- **L08 Widget 17** 의 reward와 max Q_target 값은 설명용 숫자입니다. n > 1의 off-policy bias를 별도 callout으로 설명했습니다.

@@ -64,7 +64,9 @@ const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', '
   'exploration-greedy-trap', 'exploration-strategies', 'long-horizon-exploration', 'experience-replay'].map((s) => `lectures/lecture-07/${s}.html`);
 WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator', 'target-network-reward-propagation',
   'dqn-architecture', 'generalized-dqn-loop', 'hard-update-timeline', 'hard-vs-soft-update', 'polyak-ema-weights',
-  'target-parameter-decay', 'replay-buffer-target-independence', 'ring-buffer-target-update'].map((s) => `lectures/lecture-08/${s}.html`));
+  'target-parameter-decay', 'replay-buffer-target-independence', 'ring-buffer-target-update', 'three-processes',
+  'algorithm-timeline-comparison', 'utd-ratio-simulator', 'value-propagation-simulator', 'neural-network-generalization',
+  'n-step-return', 'dqn-hyperparameters-knn'].map((s) => `lectures/lecture-08/${s}.html`));
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
