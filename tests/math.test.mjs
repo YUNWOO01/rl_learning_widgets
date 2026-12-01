@@ -542,3 +542,30 @@ test('L08 W5: DQN loop 위치 (K=1, N=10000 / K=4, N=3)', () => {
   p = M.dqnLoopPosition(0, 1, 1);
   assert.equal(p.copies, 0); assert.equal(p.untilCopy, 1);
 });
+
+/* ---------------- Lecture 8 · Chapter 5 ---------------- */
+test('L08 Ch5: hard update — 복사 직후 lag 0, 다음 복사 직전 N−1', () => {
+  const th = Array.from({ length: 13 }, (_, k) => k);
+  const h = M.hardTargetRun(th, 4);
+  assert.deepEqual(h.lag, [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0]);
+  assert.deepEqual(h.src.slice(4, 8), [4, 4, 4, 4]);
+  assert.equal(h.bar[7], 4); assert.equal(h.bar[8], 8);
+});
+test('L08 Ch5: soft update 재귀식 = 펼친 EMA 식', () => {
+  const th = Array.from({ length: 31 }, (_, k) => M.synthTheta(k));
+  const tau = 0.8, bar = M.softTargetRun(th, tau, 1.5);
+  const { w0, w } = M.polyakWeights(30, tau);
+  close(bar[30], w0 * 1.5 + w.reduce((s, wk, i) => s + wk * th[i + 1], 0));
+  close(w0 + w.reduce((a, b) => a + b, 0), 1);          // 가중치 합 = 1
+  assert.ok(w[29] > w[28] && w[1] > w[0]);              // 최근일수록 큼
+});
+test('L08 Ch5: τ = 0.999 잔존 가중치 (1,000 step ≈ 36.77%, 10,000 step ≈ 0.0045%)', () => {
+  close(M.polyakResidual(0.999, 1000), 0.3677, 1e-4);
+  close(M.polyakResidual(0.999, 10000) * 100, 0.0045, 1e-4);
+  close(M.polyakResidual(0.9, 0), 1);
+});
+test('L08 Ch5: replay buffer는 FIFO, 용량 6 초과분만 제거', () => {
+  const b = M.createReplayBuffer(6);
+  for (let i = 1; i <= 8; i++) M.replayPush(b, i);
+  assert.deepEqual(b.items, [3, 4, 5, 6, 7, 8]); assert.deepEqual(b.evicted, [1, 2]);
+});

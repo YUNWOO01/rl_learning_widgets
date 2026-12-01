@@ -38,6 +38,12 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Reward Propagation with a Target Network | `lectures/lecture-08/target-network-reward-propagation.html` |
 | 8 | DQN Architecture | `lectures/lecture-08/dqn-architecture.html` |
 | 8 | Generalized DQN Loop (K, N) | `lectures/lecture-08/generalized-dqn-loop.html` |
+| 8 | Hard Update Timeline | `lectures/lecture-08/hard-update-timeline.html` |
+| 8 | Hard Update vs Soft Update | `lectures/lecture-08/hard-vs-soft-update.html` |
+| 8 | Polyak Averaging as an Exponential Moving Average | `lectures/lecture-08/polyak-ema-weights.html` |
+| 8 | Target Parameter Decay | `lectures/lecture-08/target-parameter-decay.html` |
+| 8 | Replay Buffer and Target Network Independence | `lectures/lecture-08/replay-buffer-target-independence.html` |
+| 8 | Ring Buffer Simulator | `lectures/lecture-08/ring-buffer-target-update.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -147,3 +153,8 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L08 Widget 03** 의 regression은 tabular 모델이 target을 정확히 맞추는 것으로 단순화했습니다. “Bellman backup” 버튼 = regression 후 즉시 복사이며, 결과 [0,0,10] → [0,9,10] → [8.1,9,10]은 명세와 같습니다.
 - **L08 Widget 05** 의 K(수집 후 gradient update 수), N(복사 전 반복 수) 정의는 사용자 명세를 따른 것입니다. 강의 슬라이드와 문자 이름·정의가 다를 수 있으며 대조하지 않았습니다. 학습 결과는 시뮬레이션하지 않고 일정만 보여줍니다.
 - **수식 렌더링**: Lecture 8 명세는 LaTeX 렌더링을 요청했지만, 저장소 원칙(외부 CDN 금지)과 작업 환경에서 KaTeX를 받을 수 없었던 사정으로 기존 위젯과 같은 HTML/CSS 수식 표기를 유지했습니다. KaTeX를 `assets/vendor/`에 넣으면 교체할 수 있습니다.
+- **Lecture 8 Chapter 5 (2026-12-02 추가, Widget 06–11)**: 색은 명세에 따라 online = 파랑, hard update target = 주황, soft update target = 초록입니다. τ는 강의 정의 `θ̄ ← τθ̄ + (1−τ)θ`(τ = 기존 target의 가중치)를 쓰며, 위젯에 “Stable-Baselines3 등 여러 라이브러리는 τ를 online 쪽 가중치로 정의한다”고 적었습니다. online 파라미터 궤적 `θ_k = 5(1 − 0.97^k) + 0.6 sin(0.25k)`(`RLMath.synthTheta`)는 설명용 가상 값이며, target이 online 학습에 다시 주는 영향은 모델링하지 않았습니다. hard와 soft 중 어느 쪽이 우월하다고 쓰지 않았습니다.
+- **L08 Widget 08** 의 “가중 평균 나이 ≈ τ/(1−τ)”는 t가 충분히 클 때의 기하분포 평균입니다. 파라미터 평균이 출력 평균과 같지 않다는 점(neural network는 비선형)도 해설에 적었습니다.
+- **L08 Widget 09**: τ = 0.999에서 1,000 step 후 잔존 0.999^1000 ≈ 36.77%, 10,000 step 후 ≈ 0.0045%를 테스트로 확인합니다. 시간 척도 1/(1−τ)가 지나도 약 e⁻¹ ≈ 36.8%가 남는다는 점을 명시했습니다.
+- **L08 Widget 10·11** 의 max Q 값과 transition 내용은 설명용 숫자입니다. Widget 11의 ring buffer는 기존 `createReplayBuffer`/`replayPush`(FIFO)를 그대로 쓰고, 칸 번호는 (k − 1) mod 6으로 계산합니다.
+- **θ̄ 표기**: 수식 글꼴에서 결합 macron이 사라지는 문제를 피하려고 `common.css`에 `.acc-bar`(`<var class="acc-bar">θ</var>`)를 추가했습니다.

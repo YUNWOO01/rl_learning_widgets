@@ -313,13 +313,14 @@ input[aria-invalid="true"] { border-color: var(--c-red); }
 .eq .num { font-family: var(--font-mono); font-size: 0.9em; font-style: normal; }
 .eq-block { display: grid; gap: 2px; }
 /* 결합 문자(Ṽ, V̂)는 수식 글꼴에서 accent가 사라질 수 있어 직접 그린다: <var class="acc-tilde">V</var> */
-.acc-tilde, .acc-hat { position: relative; display: inline-block; }
-.acc-tilde::after, .acc-hat::after {
+.acc-tilde, .acc-hat, .acc-bar { position: relative; display: inline-block; }
+.acc-tilde::after, .acc-hat::after, .acc-bar::after {
   position: absolute; left: 58%; transform: translateX(-50%);
   font-family: var(--font-sans); font-style: normal; font-weight: 600; line-height: 1; pointer-events: none;
 }
 .acc-tilde::after { content: "\223C"; top: -0.42em; font-size: 0.8em; }   /* ∼ */
 .acc-hat::after { content: "\02C6"; top: -0.18em; font-size: 1.05em; }    /* ˆ */
+.acc-bar::after { content: "\00AF"; top: -0.02em; font-size: 1em; }       /* ¯ (θ̄) */
 .eq--wrap { white-space: normal; }
 
 .t-blue { color: var(--c-blue); }
@@ -432,6 +433,8 @@ html.is-embed .widget { border: none; padding: 0; }
 .flow li { display: inline-flex; align-items: center; }
 .flow li + li::before { content: "→"; color: var(--fg-muted); margin-right: 2px; }
 .flow a, .flow span { padding: 2px 8px; border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); color: var(--fg-muted); text-decoration: none; }
+.flow__label { font-size: 11px; color: var(--fg-muted); margin: 4px 0 3px; }
+.flow ol + .flow__label { margin-top: 8px; }
 .flow a:hover { border-color: var(--border-strong); color: var(--fg); }
 .flow [aria-current="page"] { border-color: var(--c-blue); color: var(--c-blue); background: var(--c-blue-bg); font-weight: 600; }
 .bg-note { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--fg); line-height: 1.65; }

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Target Parameter Decay · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="초기 target 파라미터의 잔존 가중치 τ^t와 시간 척도 1/(1−τ)를 τ별로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { font: inherit; font-family: var(--font-mono); font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 12px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-green-bg); color: var(--c-green); font-weight: 600; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .split { height: 14px; border-radius: 3px; overflow: hidden; display: flex; border: var(--border-w) solid var(--border); margin-top: 6px; }
+    .split > div:first-child { background: var(--c-gray); opacity: 0.55; }
+    .split > div:last-child { background: var(--c-blue); opacity: 0.55; flex: 1; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html" aria-current="page">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 09</div>
+      <h1>Target Parameter Decay</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 처음 target은 언제 잊히나</h2>
+      <p>앞 위젯의 펼친 식에서 처음 target 파라미터 <var class="acc-bar">θ</var><sub>0</sub>의 가중치는 <var>τ</var><sup><var>t</var></sup>였습니다. <var>τ</var>가 1에 가까우면 이 값은 아주 천천히 줄어듭니다. Soft update를 쓸 때 <var>τ</var> 하나가 target의 “기억 길이”를 정한다는 것을 숫자로 확인합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Target Parameter Decay widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">공식</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">초기 파라미터 잔존 가중치 = <span class="t-gray t-strong"><var>τ</var><sup><var>t</var></sup></span> <span id="eq-r"></span></div>
+          <div class="eq eq--wrap">이후 online 파라미터들의 가중치 합 = <span class="t-blue t-strong">1 − <var>τ</var><sup><var>t</var></sup></span> <span id="eq-o"></span></div>
+          <div class="eq eq--wrap">대략적인 시간 척도 ≈ 1/(1 − <var>τ</var>) <span id="eq-s"></span></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="align-items:center">
+          <span class="notes"><var>τ</var>:</span>
+          <div class="seg" role="group" aria-label="tau 선택">
+            <button type="button" data-tau="0.9" aria-pressed="false">0.9</button>
+            <button type="button" data-tau="0.99" aria-pressed="false">0.99</button>
+            <button type="button" data-tau="0.999" aria-pressed="true">0.999</button>
+            <button type="button" data-tau="0.9999" aria-pressed="false">0.9999</button>
+          </div>
+        </div>
+        <div class="control accent-blue" style="margin-top:var(--sp-3)">
+          <label class="control__label" for="t"><span class="name">training step <var>t</var></span><span class="hint">0 – 50,000</span></label>
+          <div class="control__row"><input type="range" id="t" min="0" max="50000" step="1" value="1000"><input type="number" data-for="t" step="1" aria-label="training step 값"></div>
+        </div>
+        <div class="presets" style="margin-top:var(--sp-2)">
+          <span class="notes">step 바로가기:</span>
+          <button type="button" class="btn btn--sm" data-t="100">100</button>
+          <button type="button" class="btn btn--sm" data-t="1000">1,000</button>
+          <button type="button" class="btn btn--sm" data-t="10000">10,000</button>
+          <button type="button" class="btn btn--sm" data-scale="1">1/(1 − τ)</button>
+          <button type="button" class="btn btn--sm" data-scale="4.6">≈ 4.6/(1 − τ)</button>
+          <button type="button" class="btn btn--sm" id="reset">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">잔존 가중치 곡선 <var>τ</var><sup><var>t</var></sup> (세로 점선 = 시간 척도 1/(1 − τ))</div>
+        <svg class="viz" id="chart" role="img" aria-label="초기 파라미터 잔존 가중치 곡선"></svg>
+        <div class="notes" style="margin-top:4px">step <span id="split-t"></span>에서 target의 구성</div>
+        <div class="split" aria-hidden="true"><div id="split-a"></div><div></div></div>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray"><span class="legend__swatch"></span><span class="muted">처음 target θ̄<sub>0</sub> 잔존 τ<sup>t</sup></span></span>
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">이후 online 파라미터들 1 − τ<sup>t</sup></span></span>
+        </div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b><var>τ</var> = 0.999의 예.</b> 1,000 step 뒤에도 처음 파라미터가 약 36.77% 남아 있고, 10,000 step 뒤에는 약 0.0045%로 거의 사라집니다.</li>
+        <li><b>시간 척도 ≠ 완전 교체 시간.</b> 1/(1 − <var>τ</var>) step이 지나도 처음 파라미터는 약 <var>e</var><sup>−1</sup> ≈ 36.8% 남습니다. 가중치가 1% 아래로 내려가려면 약 4.6/(1 − <var>τ</var>) step(ln 100 ≈ 4.6)이 필요하고, 수학적으로는 0이 되지 않습니다. 시간 척도는 “대략 이 정도 길이의 과거를 기억한다”는 감각일 뿐입니다.</li>
+        <li><b>자릿수 하나의 차이.</b> <var>τ</var>를 0.99 → 0.999 → 0.9999로 바꾸면 시간 척도가 100 → 1,000 → 10,000 step으로 10배씩 늘어납니다. 1 − <var>τ</var>가 10배 작아지기 때문입니다.</li>
+        <li><b>정의.</b> 강의 정의 <var class="acc-bar">θ</var> ← <var>τ</var><var class="acc-bar">θ</var> + (1 − <var>τ</var>)<var>θ</var>를 씁니다. τ를 online 쪽 가중치로 정의하는 라이브러리에서는 같은 곡선이 (1 − <var>τ</var>)<sup><var>t</var></sup>입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const num = (x) => Math.round(x).toLocaleString('en-US');
+      function pct(x) {
+        const p = x * 100;
+        if (p >= 1) return p.toFixed(2) + '%';
+        if (p >= 0.0001) return p.toFixed(4) + '%';
+        if (p === 0) return '0%';
+        const e = Math.floor(Math.log10(p)), m = p / Math.pow(10, e);
+        return m.toFixed(2) + ' × 10<sup>' + e + '</sup>%';
+      }
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const TAU0 = 0.999;
+      let tau = TAU0;
+      const ctl = { t: RLW.control('t', update) };
+
+      function compute() {
+        const t = Math.round(ctl.t.get()), r = M.polyakResidual(tau, t), scale = 1 / (1 - tau);
+        const xMax = Math.min(50000, Math.max(5 * scale, t * 1.15, 10));
+        const n = 240, pts = [];
+        for (let i = 0; i <= n; i++) { const x = (xMax * i) / n; pts.push([x, M.polyakResidual(tau, x)]); }
+        return { tau, t, r, scale, xMax, pts, to1: Math.log(0.01) / Math.log(tau) };
+      }
+
+      function render(s) {
+        const ts = String(s.tau);
+        byId('eq-r').innerHTML = '= ' + ts + '<sup>' + num(s.t) + '</sup> = <b>' + pct(s.r) + '</b>';
+        byId('eq-o').innerHTML = '= <b class="t-blue">' + pct(1 - s.r) + '</b>';
+        byId('eq-s').innerHTML = '= 1/' + fmt(1 - s.tau, 4) + ' = <b>' + num(s.scale) + ' step</b>';
+        byId('stats').innerHTML = [
+          stat('처음 파라미터 잔존 τ<sup>t</sup>', pct(s.r), ''),
+          stat('이후 파라미터 합 1 − τ<sup>t</sup>', pct(1 - s.r), 'blue'),
+          stat('시간 척도 1/(1 − τ)', num(s.scale) + ' step', 'green'),
+          stat('t / 시간 척도', fmt(s.t / s.scale, 2), ''),
+          stat('잔존 1% 미만이 되는 step', '≈ ' + num(Math.ceil(s.to1)), ''),
+        ].join('');
+        const el = byId('chart');
+        const cw = Math.max(300, Math.min(860, el.clientWidth || 640));
+        RLW.xyChart(el, {
+          width: cw, height: 240, xDomain: [0, s.xMax], yDomain: [0, 1], xLabel: 'training step t', yLabel: 'τ^t',
+          vlines: [{ x: s.scale, className: 'stroke-gray', label: '1/(1−τ)' }, { x: s.t, className: 'stroke-blue' }],
+          hlines: [{ y: Math.exp(-1), className: 'stroke-gray', label: 'e⁻¹ ≈ 36.8%' }],
+          lines: [{ points: s.pts, className: 'stroke-gray', width: 2.2 }],
+          points: [{ x: s.t, y: s.r, className: 'fill-blue', r: 5 }],
+        });
+        byId('split-t').textContent = num(s.t);
+        byId('split-a').style.width = (s.r * 100).toFixed(3) + '%';
+        document.querySelectorAll('[data-tau]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.tau === s.tau)));
+        let msg;
+        if (s.t === 0) msg = '<div class="callout callout--info">step 0: target은 아직 처음 파라미터 그대로입니다 (잔존 100%).</div>';
+        else if (s.r > 0.5) msg = '<div class="callout callout--info">아직 처음 target 파라미터가 절반 이상(' + pct(s.r) + ') 남아 있습니다. 시간 척도 ' + num(s.scale) + ' step의 ' + fmt(s.t / s.scale, 2) + '배만 지났습니다.</div>';
+        else if (s.r > 0.01) msg = '<div class="callout callout--info">처음 파라미터가 ' + pct(s.r) + ' 남았습니다. 시간 척도(' + num(s.scale) + ' step)를 지나도 바로 사라지지 않습니다 — 1% 아래로 내려가려면 약 ' + num(Math.ceil(s.to1)) + ' step이 필요합니다.</div>';
+        else msg = '<div class="callout callout--ok">처음 파라미터의 영향이 ' + pct(s.r) + '로 거의 사라졌습니다. target은 사실상 그동안의 online 파라미터들의 평균입니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-tau]').forEach((b) => b.addEventListener('click', () => { tau = +b.dataset.tau; update(); }));
+      document.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => { ctl.t.set(+b.dataset.t, true); update(); }));
+      document.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { ctl.t.set(Math.min(50000, Math.round(+b.dataset.scale / (1 - tau))), true); update(); }));
+      byId('reset').addEventListener('click', () => { tau = TAU0; ctl.t.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

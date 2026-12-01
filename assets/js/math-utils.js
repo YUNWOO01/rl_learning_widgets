@@ -591,6 +591,51 @@
     };
   }
 
+  /* --- Lecture 8 · Chapter 5: target network alternatives (hard vs soft update) --- */
+
+  /** 설명용 가상 online 파라미터 궤적 θ_k (실제 학습 결과 아님): 천천히 수렴 + 작은 진동 */
+  function synthTheta(k) {
+    return 5 * (1 - Math.pow(0.97, k)) + 0.6 * Math.sin(0.25 * k);
+  }
+
+  /**
+   * Hard update: step t에서 online이 θ_t로 바뀐 뒤, t가 N의 배수면 θ̄ ← θ_t.
+   * @param {number[]} theta θ_0 … θ_T
+   * @returns {{bar:number[], src:number[], lag:number[]}} src[t]: θ̄_t가 복사해 온 online의 step, lag[t] = t − src[t]
+   */
+  function hardTargetRun(theta, N) {
+    const n = Math.max(1, Math.floor(N));
+    const bar = [theta[0]], src = [0], lag = [0];
+    for (let t = 1; t < theta.length; t++) {
+      if (t % n === 0) { bar.push(theta[t]); src.push(t); }
+      else { bar.push(bar[t - 1]); src.push(src[t - 1]); }
+      lag.push(t - src[t]);
+    }
+    return { bar, src, lag };
+  }
+
+  /** Soft update (강의 정의): θ̄_t = τ θ̄_{t−1} + (1−τ) θ_t, θ̄_0 = bar0 */
+  function softTargetRun(theta, tau, bar0 = theta[0]) {
+    const bar = [bar0];
+    for (let t = 1; t < theta.length; t++) bar.push(tau * bar[t - 1] + (1 - tau) * theta[t]);
+    return bar;
+  }
+
+  /**
+   * Polyak averaging 펼친 형태의 가중치: θ̄_t = τ^t θ̄_0 + (1−τ) Σ_{k=1..t} τ^{t−k} θ_k
+   * @returns {{w0:number, w:number[]}} w[k−1] = θ_k의 가중치 (k = 1 … t)
+   */
+  function polyakWeights(t, tau) {
+    const w = [];
+    for (let k = 1; k <= t; k++) w.push((1 - tau) * Math.pow(tau, t - k));
+    return { w0: Math.pow(tau, t), w };
+  }
+
+  /** 초기 target 파라미터의 잔존 가중치 τ^t (큰 t에서도 안정적으로 exp(t·ln τ)) */
+  function polyakResidual(tau, t) {
+    return t === 0 ? 1 : Math.exp(t * Math.log(tau));
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -620,5 +665,6 @@
     sequenceProbLog10, atLeastOneSuccess, randomSequenceTrial,
     createReplayBuffer, replayPush, replaySetCapacity, replaySample,
     fittedScalarRun, targetNetworkRun, chainTargets, chainRegress, chainCopy, dqnLoopPosition,
+    synthTheta, hardTargetRun, softTargetRun, polyakWeights, polyakResidual,
   };
 });

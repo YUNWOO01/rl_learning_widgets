@@ -12,7 +12,7 @@
       "number": 8,
       "id": "lecture-08",
       "title": "Lecture 8",
-      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N)"
+      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성"
     }
   ],
   "widgets": [
@@ -556,6 +556,121 @@
         "schedule"
       ],
       "added": "2026-12-01"
+    },
+    {
+      "id": "l08-hard-update-timeline",
+      "lecture": 8,
+      "order": 6,
+      "title": "Hard Update Timeline",
+      "description": "Hard update에서 target network가 참조하는 과거 online 파라미터 시점을 화살표로, lag를 톱니 모양 막대그래프로 보여준다.",
+      "path": "lectures/lecture-08/hard-update-timeline.html",
+      "concepts": [
+        "target network",
+        "hard update",
+        "lag"
+      ],
+      "tags": [
+        "N",
+        "timeline",
+        "θ̄ ← θ"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-hard-vs-soft-update",
+      "lecture": 8,
+      "order": 7,
+      "title": "Hard Update vs Soft Update",
+      "description": "가상 online 파라미터 궤적에 hard update(N step마다 복사)와 soft update(θ̄ ← τθ̄ + (1−τ)θ)를 적용해 비교하는 설명용 시뮬레이션.",
+      "path": "lectures/lecture-08/hard-vs-soft-update.html",
+      "concepts": [
+        "target network",
+        "soft update",
+        "Polyak averaging",
+        "hard update"
+      ],
+      "tags": [
+        "τ",
+        "N",
+        "simulation"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-polyak-ema-weights",
+      "lecture": 8,
+      "order": 8,
+      "title": "Polyak Averaging as an Exponential Moving Average",
+      "description": "Soft update target이 과거 online 파라미터들의 지수이동평균임을 τ에 따른 가중치 막대그래프로 보여주고 hard update(가중치 하나)와 비교한다.",
+      "path": "lectures/lecture-08/polyak-ema-weights.html",
+      "concepts": [
+        "Polyak averaging",
+        "exponential moving average",
+        "soft update"
+      ],
+      "tags": [
+        "EMA",
+        "τ",
+        "가중치"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-target-parameter-decay",
+      "lecture": 8,
+      "order": 9,
+      "title": "Target Parameter Decay",
+      "description": "초기 target 파라미터의 잔존 가중치 τ^t, 이후 파라미터 가중치 합 1−τ^t, 시간 척도 1/(1−τ)를 τ = 0.9 … 0.9999에 대해 보여준다.",
+      "path": "lectures/lecture-08/target-parameter-decay.html",
+      "concepts": [
+        "Polyak averaging",
+        "soft update",
+        "time scale"
+      ],
+      "tags": [
+        "τ^t",
+        "1/(1−τ)",
+        "decay"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-replay-target-independence",
+      "lecture": 8,
+      "order": 10,
+      "title": "Replay Buffer and Target Network Independence",
+      "description": "Replay buffer의 같은 transition을 이전/새 target network로 평가해 Bellman target만 바뀌고 buffer 데이터는 그대로임을 보여준다 (off-policy).",
+      "path": "lectures/lecture-08/replay-buffer-target-independence.html",
+      "concepts": [
+        "experience replay",
+        "target network",
+        "off-policy",
+        "Bellman target"
+      ],
+      "tags": [
+        "replay buffer",
+        "y = r + γ max Q"
+      ],
+      "added": "2026-12-02"
+    },
+    {
+      "id": "l08-ring-buffer-target-update",
+      "lecture": 8,
+      "order": 11,
+      "title": "Ring Buffer Simulator",
+      "description": "용량 6의 ring buffer에서 수집·덮어쓰기·제거 개수를 보고, target network 갱신이 buffer를 바꾸지 않음을 확인한다.",
+      "path": "lectures/lecture-08/ring-buffer-target-update.html",
+      "concepts": [
+        "experience replay",
+        "ring buffer",
+        "target network"
+      ],
+      "tags": [
+        "FIFO",
+        "capacity",
+        "circular buffer"
+      ],
+      "added": "2026-12-02"
     }
   ]
 }
