@@ -33,6 +33,11 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 7 | Exploration Strategy Comparison (45:09–48:39) | `lectures/lecture-07/exploration-strategies.html` |
 | 7 | Long-horizon Exploration Probability (48:49–49:33) | `lectures/lecture-07/long-horizon-exploration.html` |
 | 7 | Experience Replay Simulator (49:38–50:26) | `lectures/lecture-07/experience-replay.html` |
+| 8 | Q-learning vs Full Fitted Q-Iteration | `lectures/lecture-08/q-learning-vs-fitted-q-iteration.html` |
+| 8 | Target Network Simulator | `lectures/lecture-08/target-network-simulator.html` |
+| 8 | Reward Propagation with a Target Network | `lectures/lecture-08/target-network-reward-propagation.html` |
+| 8 | DQN Architecture | `lectures/lecture-08/dqn-architecture.html` |
+| 8 | Generalized DQN Loop (K, N) | `lectures/lecture-08/generalized-dqn-loop.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -68,7 +73,7 @@ rl_learning_widgets/
 │       ├── common.js           # RLW: 모드 처리, control 바인딩, Player, 차트, 복사
 │       └── math-utils.js       # RLMath: 순수 계산 함수 (Node 테스트 가능)
 ├── data/widgets.json           # 위젯 메타데이터 (단일 출처)
-├── lectures/lecture-07/*.html  # 위젯 페이지
+├── lectures/lecture-XX/*.html  # 위젯 페이지 (lecture-07, lecture-08)
 ├── templates/widget-template.html
 └── tests/
     ├── math.test.mjs           # 수치 검증 (node:test)
@@ -137,3 +142,8 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - 패널 제목에 `text-transform: uppercase`를 쓰지 않습니다. γ → Γ, ε → Ε로 바뀌어 기호의 의미가 달라졌기 때문입니다(2026-11-30 수정, 모든 위젯의 패널 제목이 대문자 대신 원래 표기로 보입니다).
 - 결합 문자(Ṽ, V̂)는 수식 글꼴에서 accent가 사라질 수 있어 `.acc-tilde`, `.acc-hat` 클래스로 그립니다.
 - 수식 렌더링에는 KaTeX를 쓰지 않고 HTML/CSS로 표기했습니다. 외부 CDN 의존 없이 오프라인·Notion iframe에서 동일하게 보이게 하기 위함입니다. 복잡한 수식이 필요한 위젯이 생기면 KaTeX를 `assets/vendor/`에 넣어 도입할 수 있습니다.
+- **Lecture 8 (2026-12-01 추가)**: 5개 위젯은 상단의 흐름 표시(`.flow`, standalone 전용)로 Q-learning → moving target → fitted Q-iteration → target network → DQN 순서를 잇습니다. 명세의 색 지정에 따라 Lecture 8에서는 **Bellman target = 초록**, **target network = 주황**, online network = 파랑을 씁니다(Lecture 7의 “Bellman target = 주황”과 다름).
+- **L08 Widget 01·02** 는 단일 state self-loop(r = 1)에서 Q를 숫자 하나로 학습하는 스칼라 모델입니다. moving target으로 인한 실제 불안정성(function approximation에서의 발산)은 이 1차원 모델로 재현되지 않으며, 위젯 해설에도 그렇게 적었습니다. Widget 02에서 N = 1의 경로가 online Q-learning(Widget 01)과 같다는 것은 `math.test.mjs`로 확인합니다.
+- **L08 Widget 03** 의 regression은 tabular 모델이 target을 정확히 맞추는 것으로 단순화했습니다. “Bellman backup” 버튼 = regression 후 즉시 복사이며, 결과 [0,0,10] → [0,9,10] → [8.1,9,10]은 명세와 같습니다.
+- **L08 Widget 05** 의 K(수집 후 gradient update 수), N(복사 전 반복 수) 정의는 사용자 명세를 따른 것입니다. 강의 슬라이드와 문자 이름·정의가 다를 수 있으며 대조하지 않았습니다. 학습 결과는 시뮬레이션하지 않고 일정만 보여줍니다.
+- **수식 렌더링**: Lecture 8 명세는 LaTeX 렌더링을 요청했지만, 저장소 원칙(외부 CDN 금지)과 작업 환경에서 KaTeX를 받을 수 없었던 사정으로 기존 위젯과 같은 HTML/CSS 수식 표기를 유지했습니다. KaTeX를 `assets/vendor/`에 넣으면 교체할 수 있습니다.

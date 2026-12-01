@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generalized DQN Loop (K, N) · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Gradient update 횟수 K와 target 복사 주기 N에 따라 학습 루프가 어떻게 바뀌는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 100%; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .presets .btn[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .code { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; margin: 0; white-space: pre-wrap; }
+    .code span { display: block; padding: 0 6px; border-radius: var(--radius-sm); }
+    .code span.on { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .code span.on-c { background: var(--c-orange-bg); color: var(--c-orange); font-weight: 600; }
+    .bar { height: 8px; border-radius: 4px; background: var(--bg-muted); overflow: hidden; margin-top: 6px; }
+    .bar > div { height: 100%; background: var(--c-orange); }
+    .tl-wrap { overflow-x: auto; max-width: 100%; }
+    .tl { min-width: 540px; }
+    .tl .cell { fill: var(--bg); stroke: var(--border-strong); }
+    .tl .cell--g { fill: var(--c-blue-bg); stroke: var(--c-blue); }
+    .tl .cell--c { fill: var(--c-orange-bg); stroke: var(--c-orange); stroke-width: 1.5; }
+    .tl .cur { fill: none; stroke: var(--c-blue); stroke-width: 2; stroke-dasharray: 4 3; }
+    .tl text.tb { fill: var(--c-blue); }
+    .tl text.to { fill: var(--c-orange); font-weight: 600; }
+    .tl text.mu { fill: var(--fg-muted); font-size: 11px; }
+    .scroll-hint { display: none; font-size: 11px; color: var(--fg-muted); margin-top: 4px; }
+    @media (max-width: 640px) { .scroll-hint { display: block; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html" aria-current="page">⑤ DQN Loop</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 05</div>
+      <h1>Generalized DQN Loop (K, N)</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Q-learning, FQI, DQN은 같은 루프의 다른 설정</h2>
+      <p>Lecture 8은 지금까지의 알고리즘을 하나의 일반화된 루프로 정리합니다. 데이터를 조금 모으고, replay buffer에서 mini-batch를 뽑아 gradient update를 <b><var>K</var>번</b> 하고, 이것을 <b><var>N</var>번</b> 반복한 뒤 target network를 복사합니다. target이 고정된 동안 일어나는 gradient update는 <b><var>K</var> × <var>N</var></b>번입니다. Classic DQN은 <var>K</var> = 1, <var>N</var> = 10,000으로, transition 하나를 모을 때마다 gradient update를 한 번 하고 10,000 step마다 target을 복사합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Generalized DQN Loop Simulator widget">
+      <div class="grid-2">
+        <div class="panel panel--subtle">
+          <div class="panel__title">Generalized loop</div>
+          <pre class="code" id="code"></pre>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="row2">
+            <div class="control accent-blue">
+              <label class="control__label" for="k"><span class="name"><var>K</var>: 수집 후 gradient update 횟수</span><span class="hint">1 – 20</span></label>
+              <div class="control__row"><input type="range" id="k" min="1" max="20" step="1" value="2"><input type="number" data-for="k" step="1" aria-label="K 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="n"><span class="name"><var>N</var>: 복사 전까지 반복 횟수</span><span class="hint">1 – 20,000</span></label>
+              <div class="control__row"><input type="range" id="n" min="1" max="20000" step="1" value="5"><input type="number" data-for="n" step="1" aria-label="N 값"></div>
+            </div>
+          </div>
+          <div class="presets" style="margin-top:var(--sp-3)">
+            <button type="button" class="btn btn--sm" data-k="1" data-n="10000">Classic DQN (K = 1, N = 10,000)</button>
+            <button type="button" class="btn btn--sm" data-k="1" data-n="1">N = 1 (매번 복사)</button>
+            <button type="button" class="btn btn--sm" data-k="2" data-n="5">작은 예 (K = 2, N = 5)</button>
+          </div>
+          <div class="btn-row" style="margin-top:var(--sp-3)">
+            <button type="button" class="btn btn--primary" id="step">Step: 1 iteration</button>
+            <button type="button" class="btn" id="play">▶ Play</button>
+            <button type="button" class="btn" id="skip">다음 복사까지 ⏭</button>
+            <button type="button" class="btn" id="reset">↺ Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Target 복사 한 사이클의 구성</div>
+        <div class="tl-wrap"><svg class="viz tl" id="tl" role="img" aria-label="한 사이클 동안의 수집, gradient update, target 복사 순서"></svg></div>
+        <div class="scroll-hint">↔ 좌우로 밀어 전체 사이클을 볼 수 있습니다.</div>
+        <div class="notes" id="cycle-note" style="margin-top:6px"></div>
+        <div class="bar" aria-hidden="true"><div id="bar"></div></div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 해석</h2>
+      <ul>
+        <li><b><var>K</var> × <var>N</var>이 “target이 고정된 동안의 regression 길이”입니다.</b> 이 값이 클수록 각 target에 대해 regression을 오래 하는 full fitted Q-iteration에 가깝고, 작을수록 target이 자주 바뀌는 online Q-learning에 가깝습니다.</li>
+        <li><b><var>N</var> = 1</b>이면 매 iteration target을 복사하므로 target network가 거의 효과가 없습니다(moving target). <var>K</var>를 키우면 같은 데이터로 더 많이 학습하지만(sample 재사용), 그동안에도 target은 고정됩니다.</li>
+        <li><b>Classic DQN (<var>K</var> = 1, <var>N</var> = 10,000).</b> 데이터 수집과 gradient update가 1:1로 번갈아 일어나고, 10,000 step 동안 target network가 고정됩니다. 위젯의 Play는 <var>N</var>이 크면 한 tick에 여러 iteration을 건너뜁니다.</li>
+        <li><b>정의.</b> 여기서 iteration 하나 = transition 수집 1회 + gradient update <var>K</var>회입니다. 강의·논문마다 문자 이름(<var>K</var>, <var>N</var>, <var>C</var> 등)과 수집하는 transition 수가 다를 수 있으며, 이 위젯은 요청된 정의를 따릅니다. 학습 결과(Q 값)는 시뮬레이션하지 않고 루프의 일정만 보여줍니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const byId = (id) => document.getElementById(id);
+      const { svg, clear } = RLW;
+      const num = (x) => Number(x).toLocaleString('en-US');
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      let iters = 0, lastAct = null; // lastAct: 'iter' | 'copy'
+      const onParam = () => { player.pause(); iters = 0; lastAct = null; update(); };
+      const ctl = { k: RLW.control('k', onParam), n: RLW.control('n', onParam) };
+      function advance(n) {
+        const N = Math.round(ctl.n.get());
+        const before = Math.floor(iters / N);
+        iters += n;
+        lastAct = Math.floor(iters / N) > before ? 'copy' : 'iter';
+      }
+      const player = RLW.Player({
+        button: byId('play'), interval: 180,
+        onTick() { const N = Math.round(ctl.n.get()); advance(Math.max(1, Math.round(N / 40))); update(); return true; },
+      });
+
+      function compute() {
+        const K = Math.round(ctl.k.get()), N = Math.round(ctl.n.get());
+        return { K, N, pos: M.dqnLoopPosition(iters, K, N), lastAct };
+      }
+
+      function renderCode(s) {
+        const hiIter = s.lastAct === 'iter' || s.lastAct === 'copy';
+        const L = [
+          ['', '반복 (target 복사 사이클마다):'],
+          ['', '  for i = 1 … N:                    # N = ' + num(s.N)],
+          [hiIter ? 'on' : '', '    ① ε-greedy로 transition 수집 → replay buffer'],
+          ['', '    for j = 1 … K:                  # K = ' + s.K],
+          [hiIter ? 'on' : '', '      ② mini-batch 샘플 → y 계산(φ′) → gradient step(φ)'],
+          [s.lastAct === 'copy' ? 'on-c' : '', '  ③ φ′ ← φ   # target network 복사'],
+        ];
+        byId('code').innerHTML = L.map(([c, t]) => '<span' + (c ? ' class="' + c + '"' : '') + '>' + t.replace(/</g, '&lt;') + '</span>').join('');
+      }
+
+      function renderTimeline(s) {
+        const el = byId('tl');
+        clear(el);
+        const W = 680;
+        const compact = s.N > 10;
+        const cols = compact ? [1, 2, 3, null, s.N - 1, s.N] : Array.from({ length: s.N }, (_, i) => i + 1);
+        const gRows = s.K <= 6 ? s.K : 1;
+        const H = 46 + 28 + gRows * 22 + 30;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const copyW = 92, left = 6, gap = 6;
+        const cw = Math.min(80, (W - left - copyW - gap * (cols.length + 1)) / cols.length);
+        const cur = s.pos.inCycle + 1; // 다음에 실행될 iteration (사이클 내 번호)
+        let x = left;
+        cols.forEach((it) => {
+          if (it === null) {
+            const hid = cur > 3 && cur < s.N - 1;
+            svg('text', { x: x + cw / 2, y: 46 + 30, 'text-anchor': 'middle', class: 'mu', text: '…' }, el);
+            svg('text', { x: x + cw / 2, y: 46 + 48, 'text-anchor': 'middle', class: 'mu', text: num(s.N - 5) + '회' }, el);
+            if (hid) svg('rect', { x: x - 2, y: 20, width: cw + 4, height: H - 26, rx: 4, class: 'cur' }, el);
+            x += cw + gap; return;
+          }
+          svg('text', { x: x + cw / 2, y: 14, 'text-anchor': 'middle', class: 'mu', text: 'i = ' + num(it) }, el);
+          svg('rect', { x, y: 24, width: cw, height: 24, rx: 3, class: 'cell' }, el);
+          svg('text', { x: x + cw / 2, y: 40, 'text-anchor': 'middle', 'font-size': 11, text: '수집' }, el);
+          for (let r = 0; r < gRows; r++) {
+            const yy = 54 + r * 22;
+            svg('rect', { x, y: yy, width: cw, height: 18, rx: 3, class: 'cell cell--g' }, el);
+            svg('text', { x: x + cw / 2, y: yy + 13, 'text-anchor': 'middle', 'font-size': 11, class: 'tb', text: s.K <= 6 ? 'G' : 'G × ' + s.K }, el);
+          }
+          if (it === cur) svg('rect', { x: x - 2, y: 20, width: cw + 4, height: 38 + gRows * 22, rx: 4, class: 'cur' }, el);
+          x += cw + gap;
+        });
+        const cy = 24, ch = 24 + 6 + gRows * 22 - 4;
+        svg('rect', { x, y: cy, width: copyW, height: ch, rx: 4, class: 'cell cell--c' }, el);
+        svg('text', { x: x + copyW / 2, y: cy + ch / 2 - 2, 'text-anchor': 'middle', class: 'to', 'font-size': 12, text: 'φ′ ← φ' }, el);
+        svg('text', { x: x + copyW / 2, y: cy + ch / 2 + 14, 'text-anchor': 'middle', class: 'mu', text: '복사' }, el);
+        const by = H - 14;
+        svg('text', { x: left, y: by, class: 'mu', text: '← target 고정: gradient update ' + num(s.K * s.N) + '번 (= K × N) →' }, el);
+        byId('cycle-note').innerHTML = '현재 사이클: iteration <b>' + num(s.pos.inCycle) + ' / ' + num(s.N) + '</b> 완료 · 다음 복사까지 ' + num(s.pos.untilCopy) + ' iteration (gradient update ' + num(s.pos.untilCopy * s.K) + '번)';
+        byId('bar').style.width = (100 * s.pos.inCycle / s.N).toFixed(2) + '%';
+      }
+
+      function render(s) {
+        renderCode(s);
+        const copiesAt = [1, 2, 3].map((c) => 'iteration ' + num(c * s.N) + ' 후 (update ' + num(c * s.K * s.N) + '번째 직후)');
+        byId('stats').innerHTML = [
+          stat('복사 1회당 수집 반복', num(s.N) + '회', 'orange'),
+          stat('복사 1회당 gradient update', num(s.K * s.N) + '번', 'blue'),
+          stat('누적 수집 iteration', num(s.pos.iters), ''),
+          stat('누적 gradient update', num(s.pos.grads), ''),
+          stat('Target 복사 횟수', num(s.pos.copies), s.pos.copies ? 'green' : ''),
+          stat('다음 복사 시점', 'update ' + num(s.pos.nextCopyAtGrad) + '번째 직후', ''),
+        ].join('');
+        renderTimeline(s);
+        document.querySelectorAll('[data-k]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.k === s.K && +b.dataset.n === s.N)));
+        let msg = '<div class="callout callout--info">Target 복사 시점: ' + copiesAt.join(', ') + ', …</div>';
+        if (s.lastAct === 'copy') msg = '<div class="callout callout--warn"><b class="t-orange">Target network 복사!</b> iteration ' + num(s.pos.copies * s.N) + '이 끝나 φ′ ← φ. 지금부터 다음 ' + num(s.K * s.N) + '번의 gradient update 동안 target이 고정됩니다.</div>';
+        if (s.N === 1) msg += '<div class="callout callout--warn" style="margin-top:6px"><b class="t-orange">N = 1</b> — 매 iteration 복사하므로 target이 K = ' + s.K + '번의 update마다 바뀝니다. target network의 효과가 거의 없습니다.</div>';
+        else if (s.K === 1 && s.N === 10000) msg += '<div class="callout callout--ok" style="margin-top:6px"><b class="t-green">Classic DQN 설정</b> — transition 1개 수집 ↔ gradient update 1번이 번갈아 일어나고, 10,000 step마다 target을 복사합니다.</div>';
+        byId('status').innerHTML = msg;
+      }
+
+      function update() { render(compute()); }
+      byId('step').addEventListener('click', () => { player.pause(); advance(1); update(); });
+      byId('skip').addEventListener('click', () => { player.pause(); advance(M.dqnLoopPosition(iters, ctl.k.get(), ctl.n.get()).untilCopy); update(); });
+      byId('reset').addEventListener('click', () => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); iters = 0; lastAct = null; update(); });
+      document.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
+        player.pause(); ctl.k.set(+b.dataset.k, true); ctl.n.set(+b.dataset.n, true); iters = 0; lastAct = null; update();
+      }));
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -62,6 +62,8 @@ const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', '
   'shared-parameters', 'approximate-bellman-convergence', 'q-network-architecture',
   'target-update-vs-gradient-steps', 'off-policy-bellman-target', 'bellman-error-policy-performance', 'watkins-q-learning-update',
   'exploration-greedy-trap', 'exploration-strategies', 'long-horizon-exploration', 'experience-replay'].map((s) => `lectures/lecture-07/${s}.html`);
+WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator', 'target-network-reward-propagation',
+  'dqn-architecture', 'generalized-dqn-loop'].map((s) => `lectures/lecture-08/${s}.html`));
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {

@@ -424,3 +424,16 @@ html.is-embed .widget { border: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- lecture flow (standalone) */
+/* 강의 안의 위젯 순서를 보여주는 줄. Embed에서는 .standalone-only로 숨긴다. */
+.flow { margin: 0 0 var(--sp-4); }
+.flow ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 2px; font-size: var(--fs-xs); }
+.flow li { display: inline-flex; align-items: center; }
+.flow li + li::before { content: "→"; color: var(--fg-muted); margin-right: 2px; }
+.flow a, .flow span { padding: 2px 8px; border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); color: var(--fg-muted); text-decoration: none; }
+.flow a:hover { border-color: var(--border-strong); color: var(--fg); }
+.flow [aria-current="page"] { border-color: var(--c-blue); color: var(--c-blue); background: var(--c-blue-bg); font-weight: 600; }
+.bg-note { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--fg); line-height: 1.65; }
+.bg-note h2 { font-size: var(--fs-md); margin: 0 0 var(--sp-2); }
+.bg-note p { margin: 0 0 var(--sp-2); }

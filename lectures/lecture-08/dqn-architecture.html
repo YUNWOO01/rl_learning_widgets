@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DQN Architecture · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Environment, replay buffer, online network, target network, Bellman target, loss, gradient, periodic copy의 데이터 흐름도">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .dg-wrap { overflow-x: auto; max-width: 100%; }
+    .dg { min-width: 620px; }
+    .dg .box { fill: var(--bg); stroke: var(--border-strong); stroke-width: 1.2; }
+    .dg .box--on { fill: var(--c-blue-bg); stroke: var(--c-blue); stroke-width: 2; }
+    .dg .box--tg { fill: var(--c-orange-bg); stroke: var(--c-orange); stroke-width: 2; }
+    .dg .box--y { fill: var(--c-green-bg); stroke: var(--c-green); stroke-width: 1.5; }
+    .dg text.ttl { font-weight: 650; font-size: 13px; }
+    .dg text.sub { fill: var(--fg-muted); font-size: 11px; font-family: var(--font-mono); }
+    .dg text.tb { fill: var(--c-blue); }
+    .dg text.to { fill: var(--c-orange); }
+    .dg text.tgn { fill: var(--c-green); }
+    .dg text.tr { fill: var(--c-red); }
+    .dg text.el { fill: var(--fg-muted); font-size: 11px; }
+    .dg .edge { fill: none; stroke: var(--c-gray); stroke-width: 1.6; }
+    .dg .edge--grad { stroke: var(--c-blue); stroke-dasharray: 6 4; stroke-width: 2; }
+    .dg .edge--copy { stroke: var(--c-orange); stroke-dasharray: 6 4; stroke-width: 2; }
+    .dg .stop { stroke: var(--c-red); stroke-width: 2.5; }
+    .dg [data-g] { transition: opacity .2s; }
+    .dg.focus [data-g]:not(.hl) { opacity: 0.15; }
+    .mode-desc ol { margin: 0; padding-left: 1.3em; font-size: var(--fs-sm); }
+    .mode-desc li + li { margin-top: 3px; }
+    .scroll-hint { display: none; font-size: 11px; color: var(--fg-muted); margin-top: 4px; }
+    @media (max-width: 640px) { .scroll-hint { display: block; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html" aria-current="page">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 04</div>
+      <h1>DQN Architecture</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 지금까지의 조각을 합치면 DQN</h2>
+      <p>Classic DQN(Mnih et al., 2013/2015)은 지금까지 본 요소를 하나로 묶은 알고리즘입니다. ε-greedy로 데이터를 모으고(exploration), transition을 <b>replay buffer</b>에 쌓아 무작위 <b>mini-batch</b>로 학습하며(데이터 상관성 완화), Bellman target은 <b>target network</b>로 계산해 moving target을 줄입니다. 아래 흐름도에서 각 단계를 눌러 어떤 데이터가 어디로 가는지 확인하세요.</p>
+    </section>
+
+    <section class="widget" aria-label="DQN Architecture widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">DQN loss (target network 파라미터 φ′는 상수)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>L</var>(<var>φ</var>) = ½ Σ<sub><var>i</var></sub> ( <span class="t-blue"><var>Q</var><sub>φ</sub>(<var>s</var><sub><var>i</var></sub>, <var>a</var><sub><var>i</var></sub>)</span> − <span class="t-green"><var>y</var><sub><var>i</var></sub></span> )², &nbsp; <span class="t-green"><var>y</var><sub><var>i</var></sub></span> = <var>r</var><sub><var>i</var></sub> + γ max<sub><var>a</var>′</sub> <span class="t-orange"><var>Q</var><sub>φ′</sub>(<var>s</var>′<sub><var>i</var></sub>, <var>a</var>′)</span></div>
+          <div class="eq eq--wrap"><span class="t-blue">∇<sub>φ</sub><var>L</var></span>는 online network <var>φ</var>로만 흐르고, <span class="t-orange">φ′</span>은 <var>N</var> step마다 <span class="t-orange">φ′ ← φ</span>로 복사만 됩니다.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="btn-row" style="justify-content:space-between">
+          <div class="seg" role="group" aria-label="강조할 단계">
+            <button type="button" data-mode="all" aria-pressed="true">전체</button>
+            <button type="button" data-mode="collect" aria-pressed="false">① 데이터 수집</button>
+            <button type="button" data-mode="train" aria-pressed="false">② Target·Loss</button>
+            <button type="button" data-mode="grad" aria-pressed="false">③ Gradient</button>
+            <button type="button" data-mode="copy" aria-pressed="false">④ Target 복사</button>
+          </div>
+          <button type="button" class="btn btn--sm" id="tour">▶ 순서대로 보기</button>
+        </div>
+        <div class="dg-wrap" style="margin-top:var(--sp-3)">
+          <svg class="viz dg" id="dg" viewBox="0 0 680 470" role="img" aria-label="DQN 데이터 흐름도"></svg>
+        </div>
+        <div class="scroll-hint">↔ 흐름도를 좌우로 밀어 전체를 볼 수 있습니다.</div>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">Online network φ (학습됨)</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">Target network φ′ (복사만 됨)</span></span>
+          <span class="legend__item t-blue"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">gradient 흐름</span></span>
+          <span class="legend__item t-red"><span class="legend__swatch"></span><span class="muted">✕ gradient 차단 (stop-gradient)</span></span>
+        </div>
+      </div>
+      <div class="panel mode-desc" id="desc" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 해석</h2>
+      <ul>
+        <li><b>두 network, 두 역할.</b> 파란 online network <var>Q</var><sub>φ</sub>는 행동 선택(ε-greedy)과 loss의 예측값에 쓰이고 gradient로 학습됩니다. 주황 target network <var>Q</var><sub>φ′</sub>는 Bellman target 계산에만 쓰이고 학습되지 않습니다.</li>
+        <li><b>Stop-gradient.</b> <var>y</var>도 network 출력으로 만든 값이지만 loss에서는 상수로 취급합니다. <var>y</var> 쪽으로 gradient를 보내지 않는 것이 regression(“정답 <var>y</var>에 맞추기”)이라는 해석의 전제입니다. 구현에서는 <code>torch.no_grad()</code>나 <code>.detach()</code>로 처리합니다.</li>
+        <li><b>세 가지 안정화 장치.</b> replay buffer는 연속된 transition의 상관성을 줄이고, mini-batch는 gradient의 분산을 줄이며, target network는 target이 매 step 움직이는 문제를 줄입니다.</li>
+        <li><b>참고.</b> 그림은 classic DQN의 hard update(<var>N</var> step마다 통째로 복사) 기준입니다. Polyak averaging φ′ ← τφ + (1 − τ)φ′ 같은 soft update 변형도 있습니다. replay buffer에서 mini-batch를 몇 번 뽑는지는 다음 위젯의 <var>K</var>, 복사 주기는 <var>N</var>입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const byId = (id) => document.getElementById(id);
+      const { svg } = RLW;
+      const W = 150, H = 50;
+      const BOX = {
+        env:  { x: 20,  y: 20,  t: 'Environment', s: 's → (a) → r, s′', g: 'collect' },
+        pol:  { x: 265, y: 20,  t: 'ε-greedy policy', s: 'argmax Q_φ 또는 무작위', g: 'collect' },
+        buf:  { x: 20,  y: 125, t: 'Replay Buffer', s: '(s, a, r, s′) 저장', g: 'collect train' },
+        mb:   { x: 20,  y: 230, t: 'Mini-batch sampling', s: '{(sᵢ, aᵢ, rᵢ, s′ᵢ)}', g: 'train' },
+        on:   { x: 265, y: 230, t: 'Online Network', s: 'Q_φ(s, a)', g: 'collect train grad copy', k: 'on' },
+        tg:   { x: 265, y: 395, t: 'Target Network', s: 'Q_φ′(s′, a′)', g: 'train copy', k: 'tg' },
+        bt:   { x: 510, y: 395, t: 'Bellman Target', s: 'y = r + γ max Q_φ′', g: 'train', k: 'y' },
+        loss: { x: 510, y: 230, t: 'Regression Loss', s: '½ Σ (Q_φ − y)²', g: 'train grad' },
+        grad: { x: 510, y: 125, t: 'Gradient update', s: 'φ ← φ − α ∇_φ L', g: 'grad' },
+      };
+      // [path points, group, label, label x, label y, kind]
+      const EDGES = [
+        [[[265, 45], [172, 45]], 'collect', 'action a', 218, 38],
+        [[[95, 70], [95, 123]], 'collect', '(s, a, r, s′)', 101, 101],
+        [[[320, 230], [320, 72]], 'collect', 'Q_φ(s, ·)', 326, 152],
+        [[[95, 175], [95, 228]], 'train', 'uniform sample', 101, 206],
+        [[[170, 255], [263, 255]], 'train', 's, a', 200, 248],
+        [[[60, 280], [60, 420], [263, 420]], 'train', 's′', 160, 413],
+        [[[415, 420], [508, 420]], 'train', 'max Q_φ′(s′, a′)', 462, 448, 'mid'],
+        [[[415, 255], [508, 255]], 'train', 'Q_φ(s, a)', 462, 248, 'mid'],
+        [[[585, 395], [585, 282]], 'train', '+ r, γ  →  y', 592, 375],
+        [[[585, 230], [585, 177]], 'grad', '∇_φ L', 592, 207, null, 'grad'],
+        [[[510, 150], [390, 150], [390, 228]], 'grad', 'φ 갱신', 396, 190, null, 'grad'],
+        [[[345, 280], [345, 393]], 'copy', 'N step마다 φ′ ← φ', 352, 340, null, 'copy'],
+      ];
+      const el = byId('dg');
+      const defs = svg('defs', null, el);
+      [['gray', 'fill-gray'], ['blue', 'fill-blue'], ['orange', 'fill-orange']].forEach(([n, c]) => {
+        const m = svg('marker', { id: 'ah-' + n, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+        svg('path', { d: 'M0,0 L10,5 L0,10 z', class: c }, m);
+      });
+      EDGES.forEach(([pts, g, label, lx, ly, anchor, kind]) => {
+        const gr = svg('g', { 'data-g': g }, el);
+        const cls = 'edge' + (kind ? ' edge--' + kind : '');
+        const mk = kind === 'grad' ? 'blue' : kind === 'copy' ? 'orange' : 'gray';
+        svg('polyline', { points: pts.map((p) => p.join(',')).join(' '), class: cls, 'marker-end': 'url(#ah-' + mk + ')' }, gr);
+        svg('text', { x: lx, y: ly, 'text-anchor': anchor === 'mid' ? 'middle' : 'start', class: 'el halo' + (kind === 'grad' ? ' tb' : kind === 'copy' ? ' to' : ''), text: label }, gr);
+      });
+      // stop-gradient 표시: y → loss 경로 위의 ✕
+      const stop = svg('g', { 'data-g': 'grad' }, el);
+      svg('line', { x1: 578, y1: 322, x2: 592, y2: 336, class: 'stop' }, stop);
+      svg('line', { x1: 592, y1: 322, x2: 578, y2: 336, class: 'stop' }, stop);
+      svg('text', { x: 572, y: 326, 'text-anchor': 'end', class: 'el tr halo', text: 'gradient 차단' }, stop);
+      svg('text', { x: 572, y: 340, 'text-anchor': 'end', class: 'el tr halo', text: '(y는 상수 취급)' }, stop);
+      Object.values(BOX).forEach((b) => {
+        const gr = svg('g', { 'data-g': b.g }, el);
+        svg('rect', { x: b.x, y: b.y, width: W, height: H, rx: 6, class: 'box' + (b.k ? ' box--' + b.k : '') }, gr);
+        svg('text', { x: b.x + W / 2, y: b.y + 21, 'text-anchor': 'middle', class: 'ttl' + (b.k === 'on' ? ' tb' : b.k === 'tg' ? ' to' : b.k === 'y' ? ' tgn' : ''), text: b.t }, gr);
+        svg('text', { x: b.x + W / 2, y: b.y + 38, 'text-anchor': 'middle', class: 'sub', text: b.s }, gr);
+      });
+
+      const DESC = {
+        all: '<b>전체 흐름</b><ol><li>Online network와 ε-greedy policy로 action을 고르고 environment에서 transition을 얻습니다.</li><li>transition을 replay buffer에 넣고, buffer에서 mini-batch를 무작위로 뽑습니다.</li><li>target network로 Bellman target <var>y</var>를, online network로 <var>Q</var><sub>φ</sub>(<var>s</var>, <var>a</var>)를 계산해 regression loss를 만듭니다.</li><li>gradient는 online network로만 흘러 φ를 갱신합니다.</li><li><var>N</var> step마다 φ′ ← φ로 target network를 복사합니다.</li></ol>',
+        collect: '<b>① 데이터 수집</b><ol><li>현재 state <var>s</var>에서 online network가 <var>Q</var><sub>φ</sub>(<var>s</var>, ·)를 계산합니다.</li><li>ε-greedy: 확률 1 − ε로 argmax action, 확률 ε로 무작위 action <var>a</var>.</li><li>Environment가 <var>r</var>, <var>s</var>′을 돌려주고 (<var>s</var>, <var>a</var>, <var>r</var>, <var>s</var>′)이 replay buffer에 저장됩니다. 오래된 transition은 FIFO로 밀려납니다.</li></ol>',
+        train: '<b>② Target · Loss 계산</b><ol><li>Replay buffer에서 mini-batch {(<var>s</var><sub><var>i</var></sub>, <var>a</var><sub><var>i</var></sub>, <var>r</var><sub><var>i</var></sub>, <var>s</var>′<sub><var>i</var></sub>)}를 균등하게 뽑습니다.</li><li><span class="t-orange">Target network</span>가 <var>s</var>′<sub><var>i</var></sub>에서 max<sub><var>a</var>′</sub> <var>Q</var><sub>φ′</sub>를 계산하고, <span class="t-green"><var>y</var><sub><var>i</var></sub> = <var>r</var><sub><var>i</var></sub> + γ max<sub><var>a</var>′</sub> <var>Q</var><sub>φ′</sub>(<var>s</var>′<sub><var>i</var></sub>, <var>a</var>′)</span>를 만듭니다 (terminal이면 <var>y</var><sub><var>i</var></sub> = <var>r</var><sub><var>i</var></sub>).</li><li><span class="t-blue">Online network</span>가 <var>Q</var><sub>φ</sub>(<var>s</var><sub><var>i</var></sub>, <var>a</var><sub><var>i</var></sub>)를 계산하고 loss ½ Σ(<var>Q</var><sub>φ</sub> − <var>y</var>)²를 구합니다.</li></ol>',
+        grad: '<b>③ Gradient update</b><ol><li>∇<sub>φ</sub><var>L</var> = Σ(<var>Q</var><sub>φ</sub>(<var>s</var><sub><var>i</var></sub>, <var>a</var><sub><var>i</var></sub>) − <var>y</var><sub><var>i</var></sub>) ∇<sub>φ</sub><var>Q</var><sub>φ</sub>(<var>s</var><sub><var>i</var></sub>, <var>a</var><sub><var>i</var></sub>) — <var>y</var>는 상수입니다.</li><li>gradient는 <span class="t-blue">online network φ</span>로만 흐릅니다. <span class="t-red">✕</span> 표시처럼 Bellman target → target network 방향으로는 전달되지 않아 φ′은 이 단계에서 바뀌지 않습니다.</li></ol>',
+        copy: '<b>④ Target network 복사</b><ol><li><var>N</var> step마다(classic DQN은 10,000 step) φ′ ← φ로 online의 파라미터를 통째로 복사합니다.</li><li>복사 사이의 <var>N</var> step 동안 target network가 고정되므로 <var>y</var>도 고정되고, online network는 그 <var>y</var>에 대한 supervised regression을 합니다.</li></ol>',
+      };
+      let mode = 'all';
+      function render() {
+        el.classList.toggle('focus', mode !== 'all');
+        el.querySelectorAll('[data-g]').forEach((n) => n.classList.toggle('hl', mode !== 'all' && n.dataset.g.split(' ').includes(mode)));
+        document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+        byId('desc').innerHTML = DESC[mode];
+      }
+      const ORDER = ['collect', 'train', 'grad', 'copy', 'all'];
+      let ti = -1;
+      const tourBtn = byId('tour');
+      const setTourLabel = () => { tourBtn.textContent = player.playing ? '❚❚ 멈춤' : '▶ 순서대로 보기'; };
+      const player = RLW.Player({
+        interval: 2600,
+        onStart() { ti = 0; mode = ORDER[0]; render(); },
+        onTick() { ti += 1; mode = ORDER[ti]; render(); const more = ti < ORDER.length - 1; if (!more) setTimeout(setTourLabel, 0); return more; },
+      });
+      tourBtn.addEventListener('click', () => { player.toggle(); setTourLabel(); });
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { player.pause(); setTourLabel(); mode = b.dataset.mode; render(); }));
+      render();
+    })();
+  </script>
+</body>
+</html>

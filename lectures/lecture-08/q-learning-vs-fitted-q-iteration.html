@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Q-learning vs Full Fitted Q-Iteration · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Online Q-learning과 full fitted Q-iteration의 target 계산·gradient step 순서를 나란히 비교해 moving target 문제를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 150px; }
+    .stages { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font-size: var(--fs-xs); }
+    .stages li { border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); padding: 2px 7px; color: var(--fg-muted); }
+    .stages li.on { border-color: var(--c-blue); color: var(--c-blue); background: var(--c-blue-bg); font-weight: 600; }
+    .stages li.on-t { border-color: var(--c-green); color: var(--c-green); background: var(--c-green-bg); font-weight: 600; }
+    .algo-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }
+    .algo-desc { font-size: var(--fs-xs); color: var(--fg-muted); margin: 0 0 var(--sp-2); }
+    .mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-bottom: var(--sp-2); }
+    .mini div { border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; }
+    .mini small { display: block; color: var(--fg-muted); font-size: 11px; }
+    .mini b { font-family: var(--font-mono); font-size: var(--fs-sm); }
+    .strip { display: flex; flex-wrap: wrap; gap: 2px; margin-top: var(--sp-2); min-height: 18px; }
+    .strip span { font: 600 10px/16px var(--font-mono); width: 16px; text-align: center; border-radius: 2px; border: var(--border-w) solid var(--border); color: var(--fg-muted); }
+    .strip span.t { border-color: var(--c-green); color: var(--c-green); background: var(--c-green-bg); }
+    .strip-cap { font-size: 11px; color: var(--fg-muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><ol><li><a href="q-learning-vs-fitted-q-iteration.html" aria-current="page">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 01</div>
+      <h1>Q-learning vs Full Fitted Q-Iteration</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — moving target</h2>
+      <p>Lecture 7의 online Q-learning은 transition 하나를 볼 때마다 Bellman target <var>y</var> = <var>r</var> + γ max<sub><var>a</var>′</sub> <var>Q</var><sub>φ</sub>(<var>s</var>′, <var>a</var>′)을 계산하고, gradient step을 <b>한 번</b>만 밟은 뒤 다시 target을 계산합니다. target 안에 지금 학습 중인 <var>Q</var><sub>φ</sub>가 들어 있어서 step을 밟을 때마다 target도 함께 움직입니다. 이것이 <b>moving target</b> 문제입니다.</p>
+      <p>Full fitted Q-iteration(FQI)은 target을 계산해 <b>고정</b>하고, 그 target에 대해 regression이 수렴할 때까지 gradient step을 여러 번 밟은 뒤에야 target을 다시 계산합니다. 안쪽 루프는 평범한 supervised regression입니다. 이 차이에서 다음 위젯의 <b>target network</b>가 나옵니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Q-learning vs Full Fitted Q-Iteration widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">설정 — 단일 state·단일 action self-loop, reward <var>r</var> = 1</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="t-green t-strong">Bellman target</span>: <var>y</var> = <var>r</var> + γ<var>Q</var> = 1 + γ<var>Q</var> &nbsp;<span class="faint">(계산한 순간의 <var>Q</var>로 만든 상수)</span></div>
+          <div class="eq eq--wrap"><span class="t-blue t-strong">Gradient step</span>: <var>L</var> = ½(<var>Q</var> − <var>y</var>)², &nbsp;<var>Q</var> ← <var>Q</var> − <var>α</var>(<var>Q</var> − <var>y</var>)</div>
+          <div class="eq eq--wrap">True fixed point: <var>Q</var>* = <var>r</var>/(1 − γ) = <b id="qstar"></b></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls — Step 한 번 = 양쪽 모두 gradient step 1회</div>
+        <div class="row2">
+          <div class="control accent-blue">
+            <label class="control__label" for="alpha"><span class="name">learning rate <var>α</var></span><span class="hint">0.05 – 1</span></label>
+            <div class="control__row"><input type="range" id="alpha" min="0.05" max="1" step="0.05" value="0.3"><input type="number" data-for="alpha" step="0.05" aria-label="alpha 값"></div>
+          </div>
+          <div class="control accent-blue">
+            <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+            <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+          </div>
+          <div class="control accent-green">
+            <label class="control__label" for="m"><span class="name">FQI: target당 gradient step <var>M</var></span><span class="hint">2 – 40</span></label>
+            <div class="control__row"><input type="range" id="m" min="2" max="40" step="1" value="12"><input type="number" data-for="m" step="1" aria-label="M 값"></div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-3)">
+          <button type="button" class="btn btn--primary" id="step">Step ▸</button>
+          <button type="button" class="btn" id="play">▶ Play</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+          <span class="notes" id="stepcount"></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel" id="ql">
+          <div class="algo-head"><div class="panel__title" style="margin:0">Q-learning (online)</div><span data-badge></span></div>
+          <p class="algo-desc">Target 계산 → gradient step 1회 → target 재계산 → …</p>
+          <ol class="stages"><li data-s="T">① Target 계산</li><li data-s="G">② Gradient step × 1</li><li data-s="R">③ Target 재계산</li></ol>
+          <div class="mini" data-mini></div>
+          <svg class="viz" data-chart role="img" aria-label="Q-learning의 Q와 target"></svg>
+          <div class="strip" data-strip></div><div class="strip-cap">최근 순서 — <b class="t-green">T</b>: target 계산, G: gradient step</div>
+        </div>
+        <div class="panel" id="fq">
+          <div class="algo-head"><div class="panel__title" style="margin:0">Full Fitted Q-Iteration</div><span data-badge></span></div>
+          <p class="algo-desc">Target 계산 → 고정된 target에 gradient step <var>M</var>회 (regression) → target 재계산 → …</p>
+          <ol class="stages"><li data-s="T">① Target 계산·고정</li><li data-s="G">② Gradient step × <span data-m></span> (target 고정)</li><li data-s="R">③ Regression 수렴 → Target 재계산</li></ol>
+          <div class="mini" data-mini></div>
+          <svg class="viz" data-chart role="img" aria-label="Fitted Q-iteration의 Q와 target"></svg>
+          <div class="strip" data-strip></div><div class="strip-cap">최근 순서 — <b class="t-green">T</b>: target 계산, G: gradient step</div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">Q (학습 중인 값)</span></span>
+        <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">Bellman target y (계단 = target이 고정된 구간)</span></span>
+        <span class="legend__item t-gray"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">true Q*</span></span>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 해석</h2>
+      <ul>
+        <li><b>초록 선의 모양이 핵심입니다.</b> Q-learning의 target은 매 step 조금씩 움직이는 매끈한 선이고, FQI의 target은 <var>M</var> step 동안 평평했다가 한 번에 바뀌는 계단입니다. 평평한 구간에서 FQI의 안쪽 루프는 “고정된 정답 <var>y</var>에 맞추는” 진짜 regression입니다.</li>
+        <li><b>Moving target.</b> Q-learning의 update <var>Q</var> ← <var>Q</var> − <var>α</var>(<var>Q</var> − <var>y</var>(<var>Q</var>))에서 <var>y</var>가 <var>Q</var>에 의존하지만 gradient는 <var>y</var>를 상수로 취급합니다. 그래서 이것은 어떤 고정된 loss의 gradient descent도 아닙니다. 이 스칼라 예제에서는 문제가 드러나지 않지만, neural network처럼 한 update가 여러 state의 값을 함께 바꾸면 target이 쫓아오며 학습이 불안정해질 수 있습니다.</li>
+        <li><b>속도 비교에 주의.</b> 같은 gradient step 수에서 이 예제는 Q-learning이 <var>Q</var>*에 더 빨리 다가갈 수 있습니다. FQI(그리고 target network)의 장점은 속도가 아니라 “target이 고정된 동안은 안정적인 supervised regression”이라는 점입니다.</li>
+        <li><b>설정.</b> 단일 state·단일 action, self-loop, <var>r</var> = 1인 설명용 MDP이고 <var>Q</var>를 파라미터 하나로 직접 학습합니다. max는 action이 하나라 생략했습니다. 초기 <var>Q</var> = 0. FQI의 “regression 수렴”은 <var>M</var>번의 gradient step으로 근사하며, 남은 오차는 |<var>Q</var> − <var>y</var>| = (1 − <var>α</var>)<sup><var>M</var></sup>|<var>Q</var><sub>0</sub> − <var>y</var>|입니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const R = 1, MAXS = 300;
+      let steps = 0;
+      const ctl = {
+        alpha: RLW.control('alpha', restart),
+        gamma: RLW.control('gamma', restart),
+        m: RLW.control('m', restart),
+      };
+      const player = RLW.Player({
+        button: byId('play'), interval: 160,
+        onStart() { if (steps >= MAXS) steps = 0; },
+        onTick() { if (steps >= MAXS) return false; steps += 1; update(); return steps < MAXS; },
+      });
+      function restart() { player.pause(); steps = 0; update(); }
+
+      // 한 알고리즘의 현재 상태 (targetEvery = 1 → Q-learning, M → FQI)
+      function algo(every, a, g) {
+        const run = M.fittedScalarRun(R, g, a, 0, steps, every);
+        const q = run.q[steps];
+        const y = steps ? run.y[steps - 1] : R + g * run.q[0];
+        let targets = 1;
+        const events = ['T'];
+        for (let i = 0; i < steps; i++) {
+          if (i > 0 && run.recompute[i]) { targets += 1; events.push('T'); }
+          events.push('G');
+        }
+        const justRecomputed = steps > 1 && run.recompute[steps - 1];
+        const k = steps ? ((steps - 1) % every) + 1 : 0; // 현재 target으로 밟은 gradient step 수
+        const yPts = [];
+        for (let i = 0; i < steps; i++) yPts.push([i, run.y[i]], [i + 1, run.y[i]]);
+        if (!steps) yPts.push([0, y], [0.4, y]);
+        return { every, run, q, y, targets, events, justRecomputed, k, yPts, resid: Math.abs(q - y) };
+      }
+
+      function compute() {
+        const a = ctl.alpha.get(), g = ctl.gamma.get(), m = Math.round(ctl.m.get());
+        const qstar = R / (1 - g);
+        return { a, g, m, qstar, steps, ql: algo(1, a, g), fq: algo(m, a, g) };
+      }
+
+      function mini(label, value, cls) { return '<div><small>' + label + '</small><b class="' + (cls || '') + '">' + value + '</b></div>'; }
+
+      function renderAlgo(root, s, A, isFqi, dom) {
+        // 이번 Step에서 일어난 과정 강조
+        const on = new Set();
+        if (s.steps === 0) on.add('T');
+        else { on.add('G'); if (A.justRecomputed) on.add('R'); }
+        root.querySelectorAll('.stages li').forEach((li) => {
+          li.className = on.has(li.dataset.s) ? (li.dataset.s === 'G' ? 'on' : 'on-t') : '';
+        });
+        let badge;
+        if (s.steps === 0) badge = '<span class="badge badge--green">Target 계산됨</span>';
+        else if (A.justRecomputed) badge = '<span class="badge badge--orange">Target 변경됨</span>';
+        else if (!isFqi) badge = '<span class="badge badge--green">초기 target 사용</span>';
+        else badge = '<span class="badge badge--green">Target 고정 🔒 ' + A.k + ' / ' + A.every + '</span>';
+        root.querySelector('[data-badge]').innerHTML = badge;
+        root.querySelector('[data-mini]').innerHTML = [
+          mini('Q', fmt(A.q, 4), 't-blue'), mini('target y', fmt(A.y, 4), 't-green'),
+          mini('regression 오차 |Q − y|', fmt(A.resid, 4)), mini('|Q − Q*|', fmt(Math.abs(A.q - s.qstar), 4)),
+          mini('target 계산 횟수', String(A.targets)),
+        ].join('');
+        root.querySelector('[data-strip]').innerHTML = A.events.slice(-48).map((e) => e === 'T' ? '<span class="t">T</span>' : '<span>G</span>').join('');
+        const el = root.querySelector('[data-chart]');
+        const cw = Math.max(280, Math.min(520, el.clientWidth || 420));
+        const recomputes = [];
+        A.run.recompute.forEach((r, i) => { if (r && i > 0) recomputes.push(i); });
+        RLW.xyChart(el, {
+          width: cw, height: 220, xDomain: [0, Math.max(20, s.steps)], yDomain: dom, xLabel: 'gradient step', yLabel: 'value',
+          hlines: [{ y: s.qstar, className: 'stroke-gray', label: 'Q* = ' + fmt(s.qstar, 2) }],
+          vlines: isFqi && recomputes.length <= 8 ? recomputes.map((x) => ({ x, className: 'stroke-gray' })) : [],
+          lines: [
+            { points: A.yPts, className: 'stroke-green', width: 2 },
+            { points: A.run.q.map((v, i) => [i, v]), className: 'stroke-blue', dots: s.steps <= 60, dotClass: 'fill-blue' },
+          ],
+          points: [{ x: s.steps, y: A.q, className: 'fill-blue', r: 4 }],
+        });
+      }
+
+      function render(s) {
+        byId('qstar').textContent = fmt(s.qstar, 4);
+        byId('stepcount').textContent = 'gradient step ' + s.steps + ' / ' + MAXS;
+        document.querySelectorAll('[data-m]').forEach((e) => { e.textContent = s.m; });
+        const vals = [0, s.qstar, ...s.ql.run.q, ...s.fq.run.q, ...s.ql.run.y, ...s.fq.run.y];
+        const dom = RLW.niceDomain(Math.min(...vals), Math.max(...vals));
+        renderAlgo(byId('ql'), s, s.ql, false, dom);
+        renderAlgo(byId('fq'), s, s.fq, true, dom);
+        let msg;
+        if (s.steps === 0) msg = '<div class="callout callout--info">양쪽 모두 초기 <var>Q</var> = 0으로 target <var>y</var> = 1을 계산했습니다. <b>Step</b>을 누르면 두 방식이 각각 gradient step을 1회 밟습니다.</div>';
+        else if (s.fq.justRecomputed) msg = '<div class="callout callout--warn"><b class="t-orange">FQI target 재계산</b> — regression 오차가 ' + fmt(Math.abs(s.fq.run.q[s.steps - 1] - s.fq.run.y[s.steps - 2]), 4) + '까지 줄어든 뒤 <var>y</var>를 ' + fmt(s.fq.run.y[s.steps - 2], 3) + ' → ' + fmt(s.fq.y, 3) + '로 바꿨습니다. Q-learning은 이번 step에도 target이 ' + fmt(s.ql.run.y[s.steps - 2], 3) + ' → ' + fmt(s.ql.y, 3) + '로 움직였습니다.</div>';
+        else msg = '<div class="callout callout--info">FQI는 target <var>y</var> = ' + fmt(s.fq.y, 3) + '을 고정한 채 regression 중입니다 (' + s.fq.k + ' / ' + s.m + ' step). 같은 시간 동안 Q-learning의 target은 ' + (s.steps > 1 ? fmt(s.ql.run.y[s.steps - 2], 3) + ' → ' + fmt(s.ql.y, 3) + '로 또 바뀌었습니다' : '아직 초기값입니다') + ' — moving target.</div>';
+        byId('status').innerHTML = msg;
+      }
+
+      function update() { render(compute()); }
+      byId('step').addEventListener('click', () => { player.pause(); if (steps < MAXS) steps += 1; update(); });
+      byId('reset').addEventListener('click', () => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); steps = 0; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

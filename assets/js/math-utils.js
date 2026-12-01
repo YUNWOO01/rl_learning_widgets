@@ -512,6 +512,85 @@
     return idx.slice(0, k).map((i) => buf.items[i]);
   }
 
+  /* ------------------------------------------------------------------
+   * Lecture 8 — Target network, DQN
+   * ------------------------------------------------------------------ */
+
+  /**
+   * L08 W1: 단일 state self-loop(reward r)에서 Q를 파라미터 하나로 학습.
+   * targetEvery 번의 gradient step마다 Bellman target y = r + γQ를 다시 계산한다.
+   *   targetEvery = 1  → online Q-learning (매 step target이 바뀜, moving target)
+   *   targetEvery = M  → fitted Q-iteration (M step 동안 target 고정, regression)
+   * @returns {{q:number[], y:number[], recompute:boolean[]}}
+   *   q[i]: i번째 gradient step 후의 Q (q[0] = q0)
+   *   y[i]: (i+1)번째 gradient step에서 사용한 target, recompute[i]: 그 직전에 target을 새로 계산했는지
+   */
+  function fittedScalarRun(r, gamma, alpha, q0, steps, targetEvery) {
+    const M = Math.max(1, Math.floor(targetEvery));
+    const q = [q0], y = [], recompute = [];
+    let target = r + gamma * q0;
+    for (let i = 0; i < steps; i++) {
+      const fresh = i === 0 || i % M === 0;
+      if (fresh) target = r + gamma * q[i];
+      y.push(target); recompute.push(fresh);
+      q.push(q[i] - alpha * (q[i] - target));
+    }
+    return { q, y, recompute };
+  }
+
+  /**
+   * L08 W2: Online Q와 target network Q를 분리한 스칼라 시뮬레이션.
+   *   y_t = r + γ Q_target(t),  Q(t+1) = Q(t) + α(y_t − Q(t)),  (t+1)이 N의 배수면 Q_target ← Q
+   * @returns {{q:number[], qt:number[], y:number[], copies:number[]}}
+   *   index t = t번의 training step 후. y[t]는 다음(t+1번째) step에서 쓰일 Bellman target.
+   */
+  function targetNetworkRun(r, gamma, alpha, N, T, q0 = 0, qt0 = 0) {
+    const n = Math.max(1, Math.floor(N));
+    const q = [q0], qt = [qt0], y = [r + gamma * qt0], copies = [];
+    for (let t = 0; t < T; t++) {
+      const qNext = q[t] + alpha * (y[t] - q[t]);
+      const copy = (t + 1) % n === 0;
+      q.push(qNext);
+      qt.push(copy ? qNext : qt[t]);
+      if (copy) copies.push(t + 1);
+      y.push(r + gamma * qt[t + 1]);
+    }
+    return { q, qt, y, copies };
+  }
+
+  /**
+   * L08 W3: S1 → S2 → … → Goal 결정론적 chain (state마다 action 하나).
+   * rewards[i]: state i에서 다음으로 이동할 때의 reward. 마지막 state 다음은 terminal(Goal, value 0).
+   */
+  function chainTargets(rewards, gamma, targetQ) {
+    return rewards.map((r, i) => r + (i + 1 < rewards.length ? gamma * targetQ[i + 1] : 0));
+  }
+  /** 고정된 target network에 대해 regression을 끝까지 수행(tabular라 정확히 target과 같아짐) */
+  function chainRegress(state, rewards, gamma) {
+    return { online: chainTargets(rewards, gamma, state.target), target: state.target.slice() };
+  }
+  /** target network 복사 φ ← θ */
+  function chainCopy(state) {
+    return { online: state.online.slice(), target: state.online.slice() };
+  }
+
+  /**
+   * L08 W5: Generalized DQN loop의 위치 계산.
+   * 한 iteration = transition 수집 1회 + gradient update K회. N iteration마다 target 복사.
+   * @param {number} iters 지금까지 끝난 iteration 수
+   */
+  function dqnLoopPosition(iters, K, N) {
+    const k = Math.max(1, Math.floor(K)), n = Math.max(1, Math.floor(N)), it = Math.max(0, Math.floor(iters));
+    const copies = Math.floor(it / n);
+    return {
+      iters: it, grads: it * k, copies,
+      inCycle: it - copies * n,            // 현재 사이클에서 끝난 iteration 수 (0 … N−1)
+      untilCopy: n - (it - copies * n),     // 다음 복사까지 남은 iteration
+      gradsPerCopy: k * n,
+      nextCopyAtGrad: (copies + 1) * k * n, // 다음 복사 직전까지의 누적 gradient update 수
+    };
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -540,5 +619,6 @@
     bellmanTarget, tdUpdate, bellmanErrorPerformance,
     sequenceProbLog10, atLeastOneSuccess, randomSequenceTrial,
     createReplayBuffer, replayPush, replaySetCapacity, replaySample,
+    fittedScalarRun, targetNetworkRun, chainTargets, chainRegress, chainCopy, dqnLoopPosition,
   };
 });

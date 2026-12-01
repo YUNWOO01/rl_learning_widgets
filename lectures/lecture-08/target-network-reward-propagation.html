@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reward Propagation with a Target Network · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="S1 → S2 → S3 → Goal chain에서 regression과 target network 복사를 따로 눌러 보며 reward가 이전 state로 전파되는 조건을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .chain { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .node { border: var(--border-w) solid var(--border-strong); border-radius: var(--radius); padding: 6px; min-width: 0; position: relative; }
+    .node--goal { border-style: dashed; background: var(--bg-subtle); }
+    .node h3 { margin: 0 0 4px; font-size: var(--fs-sm); display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+    .node h3 small { font-weight: 400; color: var(--fg-muted); font-size: 11px; }
+    .node .v { display: flex; justify-content: space-between; gap: 2px; font-size: 11px; padding: 2px 4px; border-radius: var(--radius-sm); margin-top: 3px; flex-wrap: wrap; }
+    .node .v b { font-family: var(--font-mono); font-size: var(--fs-sm); }
+    .node .v--on { background: var(--c-blue-bg); color: var(--c-blue); }
+    .node .v--tg { background: var(--c-orange-bg); color: var(--c-orange); }
+    .node .v--y { border: var(--border-w) dashed var(--c-green); color: var(--c-green); }
+    .node.changed { border-color: var(--c-blue); }
+    .node.flash .v--on b, .node.flash-t .v--tg b { text-decoration: underline; text-underline-offset: 3px; }
+    .arrowcap { font-size: 11px; color: var(--fg-muted); text-align: center; margin-top: 4px; }
+    .log { list-style: none; margin: 0; padding: 0; font-size: var(--fs-xs); font-family: var(--font-mono); max-height: 150px; overflow-y: auto; }
+    .log li { padding: 2px 0; border-bottom: var(--border-w) solid var(--border); }
+    .log li:first-child { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html" aria-current="page">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 03</div>
+      <h1>Reward Propagation with a Target Network</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — target network가 있으면 정보는 언제 전파되나</h2>
+      <p>Lecture 7에서 reward가 Bellman backup 한 번마다 이전 state로 한 칸씩 전파되는 것을 보았습니다. Target network를 쓰면 Bellman target <var>y</var> = <var>r</var> + γ<var>Q</var><sub>target</sub>(<var>s</var>′)이 <b>target network</b>의 값으로 계산됩니다. 따라서 online network를 아무리 학습(regression)해도, target network로 <b>복사</b>하기 전에는 새로 배운 값이 다음 target에 들어가지 않습니다. “regression + 복사”가 한 번의 Bellman backup에 해당합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Reward Propagation Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">결정론적 chain — 각 state의 action은 하나, γ = 0.9, 모든 Q 초기값 0</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="t-green t-strong">Bellman target</span>: <var>y</var>(<var>s</var>) = <var>r</var>(<var>s</var>) + γ · <span class="t-orange"><var>Q</var><sub>target</sub>(<var>s</var>′)</span>, &nbsp;<span class="faint">Goal은 terminal이라 <var>Q</var>(Goal) = 0</span></div>
+          <div class="eq eq--wrap"><span class="t-blue t-strong">Regression</span>: <var>Q</var><sub>online</sub>(<var>s</var>) ← <var>y</var>(<var>s</var>) &nbsp;<span class="faint">(target을 고정하고 끝까지 학습 — tabular라 정확히 맞춤)</span></div>
+          <div class="eq eq--wrap"><span class="t-orange t-strong">Target 복사</span>: <var>Q</var><sub>target</sub> ← <var>Q</var><sub>online</sub></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">S1 → S2 → S3 → Goal</div>
+        <div class="chain" id="chain"></div>
+        <div class="legend" style="margin-top:8px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">Online Q</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">Target network Q</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch legend__swatch--dashed"></span><span class="muted">지금 regression하면 맞출 target y</span></span>
+        </div>
+        <div class="btn-row" style="margin-top:var(--sp-3)">
+          <button type="button" class="btn" id="regress">① Regression (online 학습)</button>
+          <button type="button" class="btn" id="copy">② Target 복사 (φ′ ← φ)</button>
+          <button type="button" class="btn btn--primary" id="backup">Bellman backup = ① + ②</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">기록 (최근 순)</div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 해석</h2>
+      <ul>
+        <li><b>Backup = Regression + 복사.</b> “Bellman backup”을 세 번 누르면 Online <var>Q</var>가 [0, 0, 10] → [0, 9, 10] → [8.1, 9, 10]으로 바뀌어, reward 10이 backup 한 번에 한 칸씩 S3 → S2 → S1로 전파됩니다. 세 번째 이후로는 바뀌지 않습니다 — 이 chain의 참값 <var>Q</var>* = [8.1, 9, 10]에 도달한 것입니다.</li>
+        <li><b>복사 없이 regression만 반복하면 멈춥니다.</b> Reset 후 ①만 여러 번 누르면 [0, 0, 10]에서 더 이상 바뀌지 않습니다. S2의 target은 <var>Q</var><sub>target</sub>(S3) = 0으로 계산되기 때문입니다. Online network는 S3 = 10을 이미 알지만 target network는 모릅니다.</li>
+        <li><b>복사만 반복해도 멈춥니다.</b> ②만 누르면 online 값을 그대로 옮길 뿐, 새로 계산된 값이 없습니다.</li>
+        <li><b>DQN에서의 의미.</b> 실제 DQN은 regression을 끝까지 하지 않고 gradient step을 조금씩 밟으며, <var>N</var> step마다 복사합니다. 그래도 원리는 같습니다. 멀리 있는 reward가 앞 state까지 전파되려면 target network 복사가 여러 번 일어나야 합니다. <var>N</var>이 너무 크면 전파가 느려집니다.</li>
+        <li><b>가정.</b> deterministic transition, state마다 action 하나(그래서 max 생략), S3 → Goal 이동 시 reward 10, 나머지 reward 0. Online network는 state별 값을 따로 저장하는 tabular 모델로 단순화했습니다.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath, { fmt } = M;
+      const byId = (id) => document.getElementById(id);
+      const REW = [0, 0, 10], G = 0.9, NAMES = ['S1', 'S2', 'S3'];
+      const QSTAR = [8.1, 9, 10];
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const vec = (v) => '[' + v.map((x) => fmt(x, 1)).join(', ') + ']';
+      let st, nReg, nCopy, nBackup, log, last;
+      function init() {
+        st = { online: [0, 0, 0], target: [0, 0, 0] };
+        nReg = 0; nCopy = 0; nBackup = 0; log = ['초기: Online ' + vec(st.online) + ', Target ' + vec(st.target)]; last = null;
+      }
+      const same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+
+      function regress() {
+        const before = st.online.slice();
+        st = M.chainRegress(st, REW, G); nReg += 1;
+        const changed = st.online.map((v, i) => Math.abs(v - before[i]) > 1e-9);
+        last = { kind: 'regress', changed, noop: !changed.some(Boolean) };
+        log.unshift('① Regression → Online ' + vec(st.online) + (last.noop ? '  (변화 없음)' : ''));
+      }
+      function copy() {
+        const before = st.target.slice();
+        st = M.chainCopy(st); nCopy += 1;
+        const changed = st.target.map((v, i) => Math.abs(v - before[i]) > 1e-9);
+        last = { kind: 'copy', changed, noop: !changed.some(Boolean) };
+        log.unshift('② 복사 → Target ' + vec(st.target) + (last.noop ? '  (변화 없음)' : ''));
+      }
+
+      function compute() {
+        const y = M.chainTargets(REW, G, st.target);
+        const known = st.online.filter((v) => Math.abs(v) > 1e-9).length;
+        return { online: st.online, target: st.target, y, known, done: same(st.online, QSTAR) && same(st.target, QSTAR), regressWouldChange: !same(y, st.online), last };
+      }
+
+      function render(s) {
+        const cards = NAMES.map((n, i) => {
+          const L = s.last;
+          const cls = ['node'];
+          if (L && (L.kind === 'regress' || L.kind === 'backup') && L.changed[i]) cls.push('changed', 'flash');
+          if (L && L.kind === 'copy' && L.changed[i]) cls.push('flash-t');
+          return '<div class="' + cls.join(' ') + '"><h3>' + n + ' <small>→ r = ' + REW[i] + '</small></h3>' +
+            '<div class="v v--on"><span>Online</span><b>' + fmt(s.online[i], 1) + '</b></div>' +
+            '<div class="v v--tg"><span>Target</span><b>' + fmt(s.target[i], 1) + '</b></div>' +
+            '<div class="v v--y"><span>y</span><b>' + fmt(s.y[i], 1) + '</b></div>' +
+            '<div class="arrowcap">y = ' + REW[i] + ' + 0.9×' + (i < 2 ? fmt(s.target[i + 1], 1) : '0') + '</div></div>';
+        });
+        cards.push('<div class="node node--goal"><h3>Goal <small>terminal</small></h3><div class="v"><span>Q</span><b>0</b></div><div class="arrowcap">episode 종료</div></div>');
+        byId('chain').innerHTML = cards.join('');
+
+        byId('stats').innerHTML = [
+          stat('Online Q', vec(s.online), 'blue'), stat('Target network Q', vec(s.target), 'orange'),
+          stat('Bellman backup 횟수', String(nBackup), ''), stat('regression / 복사', nReg + ' / ' + nCopy, ''),
+          stat('값이 전파된 state', s.known + ' / 3', s.known === 3 ? 'green' : ''),
+        ].join('');
+
+        let msg;
+        const L = s.last;
+        if (s.done) msg = '<div class="callout callout--ok"><b class="t-green">전파 완료</b> — Online = Target = [8.1, 9, 10] = <var>Q</var>*. backup을 더 해도 바뀌지 않습니다.</div>';
+        else if (!L) msg = '<div class="callout callout--info">모든 값이 0입니다. ①을 누르면 S3만 reward 10을 배웁니다 (S1·S2의 target은 Target network의 0으로 계산).</div>';
+        else if (L.kind === 'regress' && L.noop) msg = '<div class="callout callout--warn"><b class="t-orange">전파 멈춤</b> — Target network가 그대로라 target <var>y</var>도 그대로이고, regression을 다시 해도 같은 값입니다. Online은 ' + vec(s.online) + '을 알지만 target network는 ' + vec(s.target) + '입니다. ②로 복사해야 다음 state로 전파됩니다.</div>';
+        else if (L.kind === 'copy' && L.noop) msg = '<div class="callout callout--warn"><b class="t-orange">복사해도 변화 없음</b> — Online과 Target이 이미 같습니다. ①로 새 target에 regression해야 값이 바뀝니다.</div>';
+        else if (L.kind === 'backup') msg = '<div class="callout callout--info">Bellman backup #' + nBackup + ': regression으로 Online이 ' + vec(s.online) + '가 되고, 곧바로 target network에 복사했습니다. 다음 target <var>y</var> = ' + vec(s.y) + '.</div>';
+        else if (L.kind === 'copy') msg = '<div class="callout callout--info">Target network가 ' + vec(s.target) + '로 바뀌어 target <var>y</var>가 ' + vec(s.y) + '가 되었습니다. ' + (s.regressWouldChange ? '이제 ①을 누르면 값이 한 칸 더 전파됩니다.' : '') + '</div>';
+        else msg = '<div class="callout callout--info">Online network가 고정된 target ' + vec(s.y) + '에 맞춰졌습니다. 이 값이 다음 target에 쓰이려면 ②로 target network에 복사해야 합니다.</div>';
+        byId('status').innerHTML = msg;
+        byId('log').innerHTML = log.slice(0, 12).map((l) => '<li>' + l + '</li>').join('');
+      }
+
+      function update() { render(compute()); }
+      byId('regress').addEventListener('click', () => { regress(); update(); });
+      byId('copy').addEventListener('click', () => { copy(); update(); });
+      byId('backup').addEventListener('click', () => {
+        regress(); const rc = last.changed; copy(); nBackup += 1;
+        last = { kind: 'backup', changed: rc, noop: !rc.some(Boolean) };
+        log.splice(0, 2, 'Bellman backup #' + nBackup + ' → Online ' + vec(st.online) + ', Target ' + vec(st.target));
+        update();
+      });
+      byId('reset').addEventListener('click', () => { init(); update(); });
+      init(); update();
+    })();
+  </script>
+</body>
+</html>

@@ -485,3 +485,60 @@ test('W21: batch target / TD error / loss', () => {
   const deltas = [ys[0] - 0.5, ys[1] - 0];
   close(deltas.reduce((s, d) => s + d * d, 0) / 2, (0.16 + 1) / 2);
 });
+
+/* ---------------- Lecture 8 ---------------- */
+test('L08 W1: Q-learning(매 step target) 첫 두 step', () => {
+  const r = M.fittedScalarRun(1, 0.9, 0.5, 0, 2, 1);
+  close(r.y[0], 1); close(r.q[1], 0.5);           // Q = 0 − 0.5(0 − 1)
+  close(r.y[1], 1.45); close(r.q[2], 0.975);      // y = 1 + 0.9×0.5
+  assert.deepEqual(r.recompute, [true, true]);
+});
+test('L08 W1: FQI는 M step 동안 target 고정, regression이 target으로 수렴', () => {
+  const r = M.fittedScalarRun(1, 0.9, 0.3, 0, 30, 15);
+  for (let i = 0; i < 15; i++) close(r.y[i], 1);
+  assert.equal(r.recompute[15], true); assert.equal(r.recompute[14], false);
+  close(r.q[15], 1 - 0.7 ** 15);
+  close(r.y[15], 1 + 0.9 * r.q[15]);
+});
+test('L08 W1: 두 방식 모두 Q* = 1/(1−γ)로 수렴', () => {
+  close(M.fittedScalarRun(1, 0.9, 0.3, 0, 4000, 1).q.at(-1), 10, 1e-6);
+  close(M.fittedScalarRun(1, 0.9, 0.3, 0, 4000, 15).q.at(-1), 10, 1e-6);
+});
+test('L08 W2: target network — N step마다 계단형 복사', () => {
+  const s = M.targetNetworkRun(1, 0.9, 0.5, 3, 6);
+  assert.deepEqual(s.copies, [3, 6]);
+  close(s.q[1], 0.5); close(s.q[2], 0.75); close(s.q[3], 0.875);   // y = 1 고정
+  close(s.qt[2], 0); close(s.qt[3], 0.875);
+  close(s.y[2], 1); close(s.y[3], 1 + 0.9 * 0.875);
+});
+test('L08 W2: N = 1은 매 step target이 바뀌는 Q-learning과 같다', () => {
+  const a = M.targetNetworkRun(1, 0.9, 0.2, 1, 50).q, b = M.fittedScalarRun(1, 0.9, 0.2, 0, 50, 1).q;
+  a.forEach((v, i) => close(v, b[i]));
+});
+test('L08 W2: N이 커도 Q* = 10으로 수렴', () => {
+  close(M.targetNetworkRun(1, 0.9, 0.1, 100, 20000).q.at(-1), 10, 1e-6);
+});
+test('L08 W3: regression + 복사 반복 시 [0,0,10] → [0,9,10] → [8.1,9,10]', () => {
+  const R = [0, 0, 10];
+  let s = { online: [0, 0, 0], target: [0, 0, 0] };
+  const seq = [];
+  for (let i = 0; i < 3; i++) { s = M.chainCopy(M.chainRegress(s, R, 0.9)); seq.push(s.online); }
+  [[0, 0, 10], [0, 9, 10], [8.1, 9, 10]].forEach((exp, i) => exp.forEach((v, j) => close(seq[i][j], v)));
+  s = M.chainCopy(M.chainRegress(s, R, 0.9));
+  [8.1, 9, 10].forEach((v, j) => close(s.online[j], v));               // 고정점
+});
+test('L08 W3: target을 복사하지 않으면 전파가 멈춘다', () => {
+  const R = [0, 0, 10];
+  let s = { online: [0, 0, 0], target: [0, 0, 0] };
+  for (let i = 0; i < 5; i++) s = M.chainRegress(s, R, 0.9);
+  assert.deepEqual(s.online, [0, 0, 10]); assert.deepEqual(s.target, [0, 0, 0]);
+});
+test('L08 W5: DQN loop 위치 (K=1, N=10000 / K=4, N=3)', () => {
+  let p = M.dqnLoopPosition(25000, 1, 10000);
+  assert.equal(p.copies, 2); assert.equal(p.inCycle, 5000); assert.equal(p.untilCopy, 5000);
+  assert.equal(p.gradsPerCopy, 10000); assert.equal(p.nextCopyAtGrad, 30000);
+  p = M.dqnLoopPosition(7, 4, 3);
+  assert.equal(p.grads, 28); assert.equal(p.copies, 2); assert.equal(p.inCycle, 1); assert.equal(p.nextCopyAtGrad, 36);
+  p = M.dqnLoopPosition(0, 1, 1);
+  assert.equal(p.copies, 0); assert.equal(p.untilCopy, 1);
+});

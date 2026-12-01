@@ -7,6 +7,12 @@
       "id": "lecture-07",
       "title": "Lecture 7",
       "summary": "Bellman equation, value/fitted Q-iteration, convergence, Q-learning, exploration, replay buffer"
+    },
+    {
+      "number": 8,
+      "id": "lecture-08",
+      "title": "Lecture 8",
+      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N)"
     }
   ],
   "widgets": [
@@ -445,6 +451,111 @@
         "batch loss"
       ],
       "added": "2026-11-30"
+    },
+    {
+      "id": "l08-q-learning-vs-fqi",
+      "lecture": 8,
+      "order": 1,
+      "title": "Q-learning vs Full Fitted Q-Iteration",
+      "description": "Online Q-learning(target 계산 → gradient step 1회 → 재계산)과 full fitted Q-iteration(target 고정 → regression 수렴 → 재계산)을 Step으로 나란히 비교해 moving target을 본다.",
+      "path": "lectures/lecture-08/q-learning-vs-fitted-q-iteration.html",
+      "concepts": [
+        "moving target",
+        "fitted Q-iteration",
+        "Q-learning",
+        "regression"
+      ],
+      "tags": [
+        "target 고정",
+        "gradient step",
+        "Step",
+        "semi-gradient"
+      ],
+      "added": "2026-12-01"
+    },
+    {
+      "id": "l08-target-network-simulator",
+      "lecture": 8,
+      "order": 2,
+      "title": "Target Network Simulator",
+      "description": "Online Q, target network Q, Bellman target y가 N step마다 계단형으로 바뀌는 스칼라 시뮬레이션. N = 1과 큰 N을 비교한다.",
+      "path": "lectures/lecture-08/target-network-simulator.html",
+      "concepts": [
+        "target network",
+        "moving target",
+        "Bellman target"
+      ],
+      "tags": [
+        "N",
+        "update frequency",
+        "learning rate",
+        "계단형",
+        "scalar"
+      ],
+      "added": "2026-12-01"
+    },
+    {
+      "id": "l08-target-network-propagation",
+      "lecture": 8,
+      "order": 3,
+      "title": "Reward Propagation with a Target Network",
+      "description": "S1 → S2 → S3 → Goal chain에서 regression과 target network 복사를 따로 눌러, 복사해야만 reward가 이전 state로 전파됨을 확인한다.",
+      "path": "lectures/lecture-08/target-network-reward-propagation.html",
+      "concepts": [
+        "target network",
+        "bootstrapping",
+        "reward propagation",
+        "Bellman backup"
+      ],
+      "tags": [
+        "chain",
+        "regression",
+        "copy",
+        "terminal state"
+      ],
+      "added": "2026-12-01"
+    },
+    {
+      "id": "l08-dqn-architecture",
+      "lecture": 8,
+      "order": 4,
+      "title": "DQN Architecture",
+      "description": "Environment, ε-greedy, replay buffer, mini-batch, online/target network, Bellman target, loss, gradient, periodic copy의 데이터 흐름도. gradient가 online network에만 흐름을 강조한다.",
+      "path": "lectures/lecture-08/dqn-architecture.html",
+      "concepts": [
+        "DQN",
+        "target network",
+        "experience replay",
+        "stop-gradient"
+      ],
+      "tags": [
+        "architecture",
+        "data flow",
+        "online network",
+        "φ′ ← φ"
+      ],
+      "added": "2026-12-01"
+    },
+    {
+      "id": "l08-generalized-dqn-loop",
+      "lecture": 8,
+      "order": 5,
+      "title": "Generalized DQN Loop (K, N)",
+      "description": "K(수집 후 gradient update 횟수)와 N(복사 전 반복 횟수)을 바꾸며 gradient update 수 K×N과 target 복사 시점을 확인한다. Classic DQN(K = 1, N = 10,000) 프리셋 포함.",
+      "path": "lectures/lecture-08/generalized-dqn-loop.html",
+      "concepts": [
+        "DQN",
+        "target network",
+        "fitted Q-iteration",
+        "Q-learning"
+      ],
+      "tags": [
+        "K",
+        "N",
+        "classic DQN",
+        "schedule"
+      ],
+      "added": "2026-12-01"
     }
   ]
 }
