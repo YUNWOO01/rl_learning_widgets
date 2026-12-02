@@ -66,7 +66,9 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'dqn-architecture', 'generalized-dqn-loop', 'hard-update-timeline', 'hard-vs-soft-update', 'polyak-ema-weights',
   'target-parameter-decay', 'replay-buffer-target-independence', 'ring-buffer-target-update', 'three-processes',
   'algorithm-timeline-comparison', 'utd-ratio-simulator', 'value-propagation-simulator', 'neural-network-generalization',
-  'n-step-return', 'dqn-hyperparameters-knn'].map((s) => `lectures/lecture-08/${s}.html`));
+  'n-step-return', 'dqn-hyperparameters-knn',
+  'predicted-q-vs-return', 'pong-action-values', 'maximization-bias', 'expectation-of-max', 'noisy-q-function', 'overestimation-propagation', 'double-dqn'].map((s) => `lectures/lecture-08/${s}.html`));
+const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -695,6 +697,145 @@ for (const w of WIDGETS) {
   await ctx.close();
 }
 
+/* ---------- L08 Widget 19: predicted-q-vs-return ---------- */
+{
+  const { page, ctx, errors } = await open(W8('predicted-q-vs-return'));
+  const st = () => text(page, '#stats');
+  check('L08-19 초기 G = 1 + 0.81 + 5×0.6561 = 5.091, 예측 6.5 → 과대평가', (await st()).includes('5.091') && (await st()).includes('Overestimation'));
+  await setRange(page, 'qpred', 3);
+  check('L08-19 예측 3 → 과소평가', (await st()).includes('Underestimation'));
+  await page.check('#direct'); await setRange(page, 'gdirect', 3);
+  check('L08-19 G 직접 입력 3 → 정확히 일치', (await st()).includes('정확히 일치'));
+  await setRange(page, 'gdirect', 0);
+  check('L08-19 G = 0 → 상대 오차 — 표시, NaN 없음', (await st()).includes('— (G = 0)') && !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('L08-19 Reset', (await st()).includes('5.091') && !(await page.isChecked('#direct')));
+  check('L08-19 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 20: pong-action-values ---------- */
+{
+  const { page, ctx, errors } = await open(W8('pong-action-values'));
+  check('L08-20 초기: 공이 아래로 → DOWN 최대', (await text(page, '#best')).includes('DOWN'));
+  await setRange(page, 'ang', -35); await setRange(page, 'py', 90);
+  check('L08-20 공이 위로, paddle 아래 → UP 최대', (await text(page, '#best')).includes('UP'));
+  await setRange(page, 'bx', 20); await setRange(page, 'ang', 0); await setRange(page, 'py', 60); await setRange(page, 'by', 60);
+  check('L08-20 공이 멀고 정면 → 세 action 동률', (await text(page, '#best')).includes('같음'));
+  await page.check('#away');
+  check('L08-20 공이 상대 쪽 → 도착 지점 없음', (await text(page, '#field-note')).includes('도착 지점이 없습니다'));
+  await page.click('#reset');
+  check('L08-20 Reset', (await text(page, '#best')).includes('DOWN') && !(await page.isChecked('#away')));
+  check('L08-20 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 21: maximization-bias ---------- */
+{
+  const { page, ctx, errors } = await open(W8('maximization-bias'));
+  const st = () => text(page, '#stats');
+  check('L08-21 초기: 평균 오차 0, 실제 max 5, 예측 max 7, argmax B, error 2', /평균 예측 오차\s*0\.000/.test(await st()) && /실제 최대 Q\s*5\.00/.test(await st()) && /예측 최대 Q\s*7\.00/.test(await st()) && /argmax 선택\s*B/.test(await st()) && /maximization error\s*2\.00/.test(await st()));
+  await page.click('[data-preset="neg"]');
+  check('L08-21 모두 음수 → 과소평가 (−1)', (await text(page, '#status')).includes('과소평가') && /maximization error\s*−1\.00/.test(await st()));
+  await page.click('[data-preset="wrong"]');
+  check('L08-21 틀린 선택 → B (최적 아님), 선택 action 실제 5', (await st()).includes('B (최적 아님)') && /선택한 action의 실제 Q\s*5\.00/.test(await st()));
+  await setRange(page, 'eA', 4); await setRange(page, 'tA', 10);
+  check('L08-21 극값 → NaN 없음', !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('L08-21 Reset', /maximization error\s*2\.00/.test(await st()));
+  check('L08-21 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 22: expectation-of-max ---------- */
+{
+  const { page, ctx, errors } = await open(W8('expectation-of-max'));
+  const st = () => text(page, '#stats');
+  check('L08-22 m=2, d=1 → E[max] 5.5, 4가지 경우 (4,4)→4', (await st()).includes('5.5000') && (await text(page, '#cases')).includes('4.0') && (await page.locator('#cases tbody tr').count()) === 5);
+  await setRange(page, 'm', 8);
+  check('L08-22 m=8 → bias = 1 − 2^-7 = 0.9922, 요약 표', (await st()).includes('0.9922') && (await text(page, '#cases-title')).includes('256'));
+  await setRange(page, 'm', 1);
+  check('L08-22 m=1 → bias 0', /overestimation bias\s*0\.0000/.test(await st()));
+  await setRange(page, 'm', 3); await setRange(page, 'd', 2); await page.click('#mc');
+  const note = await text(page, '#mc-note');
+  const mcv = parseFloat(note.match(/=\s*([\d.]+)/)[1]);
+  check('L08-22 무작위 표본 평균 ≈ 이론값 6.5 (±0.15)', Math.abs(mcv - 6.5) < 0.15, note);
+  await setRange(page, 'd', 0);
+  check('L08-22 d=0 → bias 0, 표본 기록 초기화', /overestimation bias\s*0\.0000/.test(await st()) && !(await text(page, '#mc-note')).includes('표본 1000'));
+  await page.click('#reset');
+  check('L08-22 Reset', (await st()).includes('5.5000'));
+  check('L08-22 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 23: noisy-q-function ---------- */
+{
+  const { page, ctx, errors } = await open(W8('noisy-q-function'));
+  const st = () => text(page, '#stats');
+  await setRange(page, 'eps', 0);
+  check('L08-23 ε=0 → 최적 선택, error 0', /overestimation error\s*0\.000/.test(await st()) && (await text(page, '#status')).includes('생기지 않았습니다'));
+  await page.selectOption('#pattern', 'spike'); await setRange(page, 'eps', 3);
+  check('L08-23 spike ε=3 → action 4 선택, 틀린 action', /network가 고른 action â\s*4/.test(await st()) && (await text(page, '#status')).includes('틀린 action'));
+  await page.selectOption('#pattern', 'negative');
+  check('L08-23 모두 음수 → 과대평가 없음', !(await text(page, '#status')).includes('과대평가되었습니다'));
+  await page.selectOption('#pattern', 'random'); await setRange(page, 'eps', 1.5);
+  const a = await st(); await page.click('#resample'); const b = await st();
+  check('L08-23 새 오차 뽑기 → seed 변경, 값 변화', a !== b && (await page.inputValue('#seed')) === '3');
+  await page.click('#reset');
+  check('L08-23 Reset (seed 2) 재현', (await page.inputValue('#seed')) === '2' && (await st()) === a);
+  check('L08-23 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 24: overestimation-propagation ---------- */
+{
+  const { page, ctx, errors } = await open(W8('overestimation-propagation'));
+  const ch = () => text(page, '#chain');
+  check('L08-24 k=0: S3 실제 5, 예측 9, 오차 +4, S0~S2 0', (await ch()).includes('9.000') && (await ch()).includes('+4.000') && await page.isDisabled('#back'));
+  await page.click('#backup');
+  check('L08-24 1회 → S2 예측 8.1, 오차 +3.6', (await ch()).includes('8.100') && (await ch()).includes('+3.600'));
+  await page.click('#backup'); await page.click('#backup');
+  check('L08-24 3회 → S0 예측 6.561, 오차 +2.916, 버튼 비활성', (await ch()).includes('6.561') && (await ch()).includes('+2.916') && await page.isDisabled('#backup'));
+  await setRange(page, 'gamma', 0.99);
+  check('L08-24 γ=0.99 → S0 오차 ≈ 3.881', (await ch()).includes('3.881'));
+  await setRange(page, 'e', 0);
+  check('L08-24 오차 0 → 예측 = 실제', !(await ch()).includes('+'));
+  await page.click('#reset');
+  check('L08-24 Reset', (await page.inputValue('#k')) === '0' && (await ch()).includes('+4.000'));
+  check('L08-24 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 Widget 25: double-dqn ---------- */
+{
+  const { page, ctx, errors } = await open(W8('double-dqn'));
+  const st = () => text(page, '#stats');
+  const al = () => text(page, '#algos');
+  check('L08-25 초기: 참 6.4, DQN 8.2(a2, +1.8), DDQN 5.5(a1, −0.9)', (await st()).includes('6.400') && (await st()).includes('8.200') && (await st()).includes('5.500') && (await al()).includes('+1.800') && (await al()).includes('−0.900'));
+  check('L08-25 DQN은 target network로 선택, DDQN은 online으로 선택', (await al()).includes('target network φ′ → a2') && (await al()).includes('online network φ → a1'));
+  await page.click('#same');
+  check('L08-25 online = target → 두 target 같음', (await st()).match(/DQN target\s*([\d.]+)/)[1] === (await st()).match(/Double DQN target\s*([\d.]+)/)[1]);
+  await page.check('#done');
+  check('L08-25 terminal → 모든 target = r = 1', ((await st()).match(/1\.000/g) || []).length >= 3);
+  await page.uncheck('#done'); await page.click('#reset');
+  await setRange(page, 'o1', 10); await setRange(page, 'g1', 10); await setRange(page, 't1', 5);
+  check('L08-25 두 network가 같은 action을 과대평가 → DDQN도 과대평가', (await al()).split('과대평가').length - 1 >= 2);
+  check('L08-25 NaN 없음', !(await bodyHasBadValues(page)));
+  await page.click('#reset');
+  check('L08-25 Reset', (await st()).includes('8.200'));
+  check('L08-25 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L08 flow nav: 모든 Lecture 8 페이지에 새 그룹 ---------- */
+{
+  const { page, ctx } = await open(W8('target-network-simulator'));
+  check('L08 flow nav에 Overestimation & Double DQN 그룹 (기존 페이지)', (await text(page, '.flow')).includes('Overestimation & Double DQN') && (await page.locator('.flow a').count()) === 25);
+  await page.goto(BASE + W8('double-dqn'));
+  check('L08 flow nav 현재 페이지 표시 (aria-current)', (await page.getAttribute('.flow a[aria-current="page"]', 'href')) === 'double-dqn.html');
+  await ctx.close();
+}
+
 /* ---------- W04 mobile with N=10 (history table width) ---------- */
 {
   const { page, ctx } = await open(WIDGETS[3], { width: 375 });
@@ -710,7 +851,8 @@ for (const w of WIDGETS) {
 for (const width of [1000, 375]) {
   const { page, ctx, errors } = await open('', { width });
   await page.waitForSelector('.card');
-  check(`Dashboard ${width}px: 위젯 21개 표시`, (await page.locator('.card').count()) === 21);
+  const nReg = JSON.parse(await readFile(join(ROOT, 'data/widgets.json'), 'utf8')).widgets.length;
+  check(`Dashboard ${width}px: 위젯 ${nReg}개 표시 (registry 전체)`, (await page.locator('.card').count()) === nReg);
   check(`Dashboard ${width}px: 에러 없음`, errors.length === 0, errors.join(' | '));
   check(`Dashboard ${width}px: 가로 스크롤 없음`, await noHScroll(page));
   if (width === 1000) {

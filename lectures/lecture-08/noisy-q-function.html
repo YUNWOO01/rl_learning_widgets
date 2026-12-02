@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>True Q-function vs Noisy Q-function · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="실제 Q-function과 근사 오차가 섞인 Q-function을 action 축에 그려, max가 가치와 양의 오차를 함께 고르는 모습을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .seed input { width: 7em; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html" aria-current="page">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li><li><a href="double-dqn.html">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 23</div>
+      <h1>True Q-function vs Noisy Q-function</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — max는 가치와 오차를 함께 고른다</h2>
+      <p>강의 슬라이드처럼 action 축 위에 실제 Q-function(초록)과, 근사 오차가 더해진 추정 Q-function(주황)을 그립니다. network는 추정값의 argmax를 고르고 그 추정값을 target에 씁니다. 추정값이 높은 지점은 실제로 좋은 action이거나, <b>오차가 우연히 크게 양수인</b> action이므로 max는 둘을 구분하지 못한 채 함께 고릅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="True Q-function vs Noisy Q-function widget">
+      <div class="panel">
+        <div class="panel__title">Action 축 위의 Q-function (action 0–20)</div>
+        <svg class="viz" id="chart" role="img" aria-label="실제 Q-function과 근사 오차가 섞인 Q-function"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">실제 Q-function (true)</span></span>
+          <span class="legend__item t-orange"><span class="legend__swatch"></span><span class="muted">추정 Q-function (근사 오차 포함)</span></span>
+          <span class="legend__item t-green">● <span class="muted">실제 최적 action</span></span>
+          <span class="legend__item t-orange">● <span class="muted">network가 고른 action (argmax)</span></span>
+          <span class="legend__item t-red">● <span class="muted">고른 action의 실제 값</span></span>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-orange">
+              <label class="control__label" for="eps"><span class="name">근사 오차 크기 ε</span><span class="hint">0 – 4</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="4" step="0.1" value="1.5"><input type="number" data-for="eps" step="0.1" aria-label="eps 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control">
+                <label class="control__label" for="pattern"><span class="name">오차 패턴</span></label>
+                <select id="pattern">
+                  <option value="random" selected>무작위 (−ε … +ε 균등)</option>
+                  <option value="sine">구조적 (ε·sin)</option>
+                  <option value="spike">한 action만 +ε (action 4)</option>
+                  <option value="negative">모두 음수 (−ε … 0)</option>
+                </select>
+              </div>
+              <div class="control seed"><label class="control__label" for="seed"><span class="name">random seed</span></label><input type="number" id="seed" value="2" min="0" step="1"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="resample">새 오차 뽑기 (seed + 1)</button>
+              <button type="button" class="btn" id="reset">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel panel--subtle">
+          <div class="panel__title">계산</div>
+          <div class="eq-block">
+            <div class="eq eq--wrap"><var>Q</var><sub>est</sub>(<var>a</var>) = <var>Q</var><sub>true</sub>(<var>a</var>) + ε(<var>a</var>)</div>
+            <div class="eq eq--wrap" id="eq-max"></div>
+            <div class="eq eq--wrap" id="eq-regret"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>예측 max − 실제 max.</b> 선택된 지점의 추정값은 그 action의 실제 값에 양의 오차가 붙은 경우가 많아, max로 얻은 값이 실제 최대보다 커지기 쉽습니다(overestimation error).</li>
+        <li><b>잘못된 action 선택.</b> “한 action만 +ε” 패턴에서 ε가 충분히 크면, 실제로는 지역 최대일 뿐인 action 4가 가장 좋아 보입니다. 이때 target에는 그 action의 부풀려진 값이 들어가고, policy도 더 나쁜 action을 고릅니다.</li>
+        <li><b>항상 과대평가는 아님.</b> 오차가 모두 음수이면 이번 추정에서는 max가 실제보다 작을 수 있습니다. 과대평가는 오차가 양쪽으로 무작위일 때 기댓값으로 생기는 경향입니다.</li>
+        <li><b>설명용 함수.</b> 실제 Q는 두 개의 봉우리를 가진 가상 함수 <var>Q</var>(<var>a</var>) = 5 + 3e<sup>−((a−12)/4)²</sup> + 1.2e<sup>−((a−4)/2)²</sup>이며, 오차는 seed가 있는 난수로 실제로 뽑습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NA = 21;
+      const ctl = { eps: RLW.control('eps', update) };
+      const pat = document.getElementById('pattern'), seedIn = document.getElementById('seed');
+      pat.addEventListener('change', update); seedIn.addEventListener('change', update);
+      function compute() { const eps = ctl.eps.get(), pattern = pat.value, seed = parseInt(seedIn.value, 10) || 0; return { eps, pattern, seed, ...M.noisyQ(NA, eps, pattern, seed) }; }
+      function render(s) {
+        const el = document.getElementById('chart'), cw = Math.max(300, Math.min(860, el.clientWidth || 640));
+        const xs = Array.from({ length: NA }, (_, a) => a);
+        const all = [...s.trueQ, ...s.noisy];
+        RLW.xyChart(el, { width: cw, height: 290, xDomain: [0, NA - 1], yDomain: [Math.floor(Math.min(...all, 2)), Math.ceil(Math.max(...all, 9))], xTicks: [0, 4, 8, 12, 16, 20], xLabel: 'action a', yLabel: 'Q-value',
+          lines: [{ points: xs.map((a) => [a, s.trueQ[a]]), className: 'stroke-green', width: 2.5 }, { points: xs.map((a) => [a, s.noisy[a]]), className: 'stroke-orange', dots: true, dotClass: 'fill-orange' }],
+          hlines: [{ y: s.trueMax, className: 'stroke-green', label: 'true max ' + fmt(s.trueMax, 2), textClass: 'fill-green' }],
+          guides: [{ x: s.chosen, y: s.predMax, className: 'stroke-orange' }],
+          points: [{ x: s.trueBest, y: s.trueMax, className: 'fill-green', r: 6 },
+            { x: s.chosen, y: s.predMax, className: 'fill-orange', r: 6, label: 'â = ' + s.chosen + (s.chosen !== s.trueBest ? ', a* = ' + s.trueBest : ' = a*'), labelClass: 'fill-orange' },
+            ...(s.chosen !== s.trueBest ? [{ x: s.chosen, y: s.chosenTrue, className: 'fill-red', r: 4 }] : [])] });
+        document.getElementById('stats').innerHTML = [stat('실제 최적 action a*', String(s.trueBest), 'green'), stat('network가 고른 action â', String(s.chosen), s.chosen === s.trueBest ? 'green' : 'red'),
+          stat('실제 최대 가치', fmt(s.trueMax, 3), 'green'), stat('예측 최대 가치', fmt(s.predMax, 3), 'orange'), stat('선택한 action의 실제 가치', fmt(s.chosenTrue, 3), ''),
+          stat('overestimation error', fmt(s.maxError, 3), s.maxError > 1e-9 ? 'red' : '')].join('');
+        document.getElementById('eq-max').innerHTML = 'max<sub><var>a</var></sub> <var>Q</var><sub>est</sub> − max<sub><var>a</var></sub> <var>Q</var><sub>true</sub> = ' + fmt(s.predMax, 3) + ' − ' + fmt(s.trueMax, 3) + ' = <b class="' + (s.maxError > 1e-9 ? 't-red' : 't-blue') + '">' + fmt(s.maxError, 3) + '</b>';
+        document.getElementById('eq-regret').innerHTML = '선택 손실 = <var>Q</var><sub>true</sub>(<var>a</var>*) − <var>Q</var><sub>true</sub>(<var>â</var>) = ' + fmt(s.trueMax, 3) + ' − ' + fmt(s.chosenTrue, 3) + ' = <b>' + fmt(s.regret, 3) + '</b>';
+        document.getElementById('status').innerHTML = s.chosen !== s.trueBest ? '<div class="callout callout--error"><b class="t-red">틀린 action 선택</b> — 오차 때문에 action ' + s.chosen + '이 최선으로 보입니다. target에는 부풀려진 ' + fmt(s.predMax, 2) + '가 들어갑니다.</div>'
+          : s.maxError > 1e-9 ? '<div class="callout callout--warn">최적 action을 골랐지만, 그 추정값에 양의 오차가 붙어 ' + fmt(s.maxError, 2) + '만큼 과대평가되었습니다.</div>'
+          : '<div class="callout callout--info">이번 오차 조합에서는 과대평가가 생기지 않았습니다' + (s.maxError < -1e-9 ? ' (오히려 과소평가).' : '.') + '</div>';
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { seedIn.value = String((parseInt(seedIn.value, 10) || 0) + 1); update(); });
+      document.getElementById('reset').addEventListener('click', () => { pat.value = 'random'; seedIn.value = '2'; ctl.eps.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

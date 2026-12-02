@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DQN vs Double DQN · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="DQN target의 max를 action 선택과 평가로 나누고, Double DQN이 online network로 고르고 target network로 평가해 과대평가를 완화하는 모습을 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .algos { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 640px) { .algos { grid-template-columns: minmax(0,1fr); } }
+    .step { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; align-items: start; margin: 6px 0; font-size: var(--fs-sm); }
+    .step b.n { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center; background: var(--bg-muted); font-size: 11px; }
+    .net-online { color: var(--c-blue); font-weight: 650; }
+    .net-target { color: var(--c-orange); font-weight: 650; }
+    .qcols { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--sp-3); }
+    @media (max-width: 640px) { .qcols { grid-template-columns: minmax(0,1fr); } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li><li><a href="double-dqn.html" aria-current="page">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 25</div>
+      <h1>DQN vs Double DQN</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 noisy network로 고르고 평가하면 오차가 증폭된다</h2>
+      <p>DQN의 target에서 max<sub><var>a′</var></sub> <var>Q</var><sub>φ′</sub>(<var>s′</var>,<var>a′</var>)는 사실 두 가지 일을 한 번에 합니다. ① 어떤 action이 가장 좋은지 <b>고르고</b>(argmax), ② 그 action의 값을 <b>평가</b>합니다. 둘 다 같은 target network로 하면, 어떤 action의 값이 우연히 크게 추정됐을 때 그 action이 선택되고 <b>그 부풀려진 값</b>이 그대로 target이 됩니다(앞의 maximization bias). <b>Double DQN</b>은 선택은 online network로, 평가는 target network로 나눠서, 두 network의 오차가 같은 방향으로 겹치지 않는 한 이 증폭을 줄입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="DQN vs Double DQN widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">max를 “선택”과 “평가”로 나누기</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><b>DQN</b>: <var>y</var> = <var>r</var> + γ <var>Q</var><sub class="net-target">φ′</sub>(<var>s′</var>, argmax<sub><var>a′</var></sub> <var>Q</var><sub class="net-target">φ′</sub>(<var>s′</var>,<var>a′</var>)) = <var>r</var> + γ max<sub><var>a′</var></sub> <var>Q</var><sub class="net-target">φ′</sub>(<var>s′</var>,<var>a′</var>)</div>
+          <div class="eq eq--wrap"><b>Double DQN</b>: <var>y</var> = <var>r</var> + γ <var>Q</var><sub class="net-target">φ′</sub>(<var>s′</var>, argmax<sub><var>a′</var></sub> <var>Q</var><sub class="net-online">φ</sub>(<var>s′</var>,<var>a′</var>))</div>
+        </div>
+      </div>
+
+      <div class="algos" id="algos" aria-live="polite"></div>
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">다음 state <var>s′</var>에서 각 network의 Q-value</div>
+        <svg class="viz" id="bars" role="img" aria-label="action별 true, online, target network의 Q-value"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green">■ <span class="muted">true Q (참값, 실제로는 모름)</span></span>
+          <span class="legend__item t-blue">■ <span class="muted">online network Q<sub>φ</sub></span></span>
+          <span class="legend__item t-orange">■ <span class="muted">target network Q<sub>φ′</sub></span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="qcols">
+          <div class="controls"><div class="panel__title" style="margin:0">True Q (green)</div><div class="control accent-green">
+              <label class="control__label" for="t0"><span class="name">a<sub>1</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="t0" min="0" max="10" step="0.5" value="6"><input type="number" data-for="t0" step="0.5" aria-label="t0 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="t1"><span class="name">a<sub>2</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="t1" min="0" max="10" step="0.5" value="5"><input type="number" data-for="t1" step="0.5" aria-label="t1 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="t2"><span class="name">a<sub>3</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="t2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="t2" step="0.5" aria-label="t2 값"></div>
+            </div></div>
+          <div class="controls"><div class="panel__title" style="margin:0">Online network φ (blue)</div><div class="control accent-blue">
+              <label class="control__label" for="o0"><span class="name">a<sub>1</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="o0" min="0" max="10" step="0.5" value="6"><input type="number" data-for="o0" step="0.5" aria-label="o0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="o1"><span class="name">a<sub>2</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="o1" min="0" max="10" step="0.5" value="4"><input type="number" data-for="o1" step="0.5" aria-label="o1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="o2"><span class="name">a<sub>3</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="o2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="o2" step="0.5" aria-label="o2 값"></div>
+            </div></div>
+          <div class="controls"><div class="panel__title" style="margin:0">Target network φ′ (orange)</div><div class="control accent-orange">
+              <label class="control__label" for="g0"><span class="name">a<sub>1</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="g0" min="0" max="10" step="0.5" value="5"><input type="number" data-for="g0" step="0.5" aria-label="g0 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="g1"><span class="name">a<sub>2</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="g1" min="0" max="10" step="0.5" value="8"><input type="number" data-for="g1" step="0.5" aria-label="g1 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="g2"><span class="name">a<sub>3</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="g2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="g2" step="0.5" aria-label="g2 값"></div>
+            </div></div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <label class="toggle"><input type="checkbox" id="done"> <var>s′</var>가 terminal</label>
+          <button type="button" class="btn" id="same">online = target으로 맞추기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>새 network를 추가하지 않습니다.</b> DQN에 이미 있는 두 network(online φ, target φ′)의 역할만 나눕니다. argmax에 쓰는 network만 target → online으로 바뀝니다.</li>
+        <li><b>기본 예시.</b> target network가 a<sub>2</sub>를 8로 과대평가(참값 5)했습니다. DQN은 a<sub>2</sub>를 골라 <var>y</var> = 1 + 0.9 × 8 = 8.2(참 target 6.4보다 +1.8). Double DQN은 online이 고른 a<sub>1</sub>을 target network로 평가해 <var>y</var> = 1 + 0.9 × 5 = 5.5(−0.9)입니다.</li>
+        <li><b>항상 정확한 것은 아닙니다.</b> 위 예시처럼 Double DQN은 과소평가할 수도 있고, 두 network가 같은 action을 함께 과대평가하면 과대평가가 남습니다(online과 target이 비슷할수록 효과가 작음 — “online = target” 버튼). Double DQN은 과대평가를 <b>완화</b>하는 방법이지 정확한 가치나 성능 향상을 보장하지 않습니다.</li>
+        <li><b>항상 성립하는 관계.</b> 같은 target network로 평가하므로 Double DQN의 target은 DQN의 target보다 클 수 없습니다(max보다 큰 값은 없음).</li>
+        <li><b>True Q는 설명용.</b> 실제 학습에서는 참값을 알 수 없습니다. 오차를 보여주려고 가정한 값입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NA = 3, AN = (i) => 'a' + (i + 1);
+      const tc = [0, 1, 2].map((i) => RLW.control('t' + i, update)), oc = [0, 1, 2].map((i) => RLW.control('o' + i, update)), gc = [0, 1, 2].map((i) => RLW.control('g' + i, update));
+      const ctl = { r: RLW.control('r', update), gamma: RLW.control('gamma', update) };
+      const done = document.getElementById('done'); done.addEventListener('change', update);
+      function compute() {
+        const t = tc.map((c) => c.get()), o = oc.map((c) => c.get()), g = gc.map((c) => c.get()), r = ctl.r.get(), gamma = ctl.gamma.get();
+        return { t, o, g, r, gamma, done: done.checked, ...M.doubleDqnTargets(r, gamma, o, g, t, done.checked) };
+      }
+      function card(name, selNet, a, val, y, err, s) {
+        const gm = s.done ? 0 : s.gamma;
+        return '<div class="panel"><div class="panel__title">' + name + '</div>' +
+          '<div class="step"><b class="n">1</b><div><b>선택</b> (argmax): <span class="' + (selNet === 'online' ? 'net-online' : 'net-target') + '">' + (selNet === 'online' ? 'online network φ' : 'target network φ′') + '</span> → <b>' + AN(a) + '</b></div></div>' +
+          '<div class="step"><b class="n">2</b><div><b>평가</b>: <span class="net-target">target network φ′</span>(' + AN(a) + ') = <b class="t-orange">' + fmt(val, 2) + '</b> <span class="faint">(참값 ' + fmt(s.t[a], 2) + ')</span></div></div>' +
+          '<div class="step"><b class="n">3</b><div><b>Bellman target</b>: <var>y</var> = ' + fmt(s.r, 1) + ' + ' + fmt(gm, 2) + ' × ' + fmt(val, 2) + ' = <b>' + fmt(y, 3) + '</b></div></div>' +
+          '<div class="step"><b class="n">=</b><div>참 target과의 오차: <b class="' + (err > 1e-9 ? 't-red' : err < -1e-9 ? 't-blue' : 't-green') + '">' + (err > 0 ? '+' : '') + fmt(err, 3) + '</b> ' +
+          (err > 1e-9 ? '<span class="badge badge--red">과대평가</span>' : err < -1e-9 ? '<span class="badge badge--blue">과소평가</span>' : '<span class="badge badge--green">정확</span>') + '</div></div></div>';
+      }
+      function render(s) {
+        document.getElementById('algos').innerHTML = card('DQN', 'target', s.aDqn, s.g[s.aDqn], s.yDqn, s.errDqn, s) + card('Double DQN', 'online', s.aDdqn, s.g[s.aDdqn], s.yDdqn, s.errDdqn, s);
+        document.getElementById('stats').innerHTML = [stat('참 Bellman target', fmt(s.trueY, 3) + ' (' + AN(s.aTrue) + ')', 'green'), stat('DQN target', fmt(s.yDqn, 3), Math.abs(s.errDqn) < 1e-9 ? '' : 'red'),
+          stat('Double DQN target', fmt(s.yDdqn, 3), Math.abs(s.errDdqn) < 1e-9 ? '' : s.errDdqn > 0 ? 'red' : 'blue'), stat('|오차| DQN / DDQN', fmt(Math.abs(s.errDqn), 3) + ' / ' + fmt(Math.abs(s.errDdqn), 3), '')].join('');
+        const el = document.getElementById('bars'); clear(el);
+        const W = 640, H = 220, m = { t: 16, b: 30, l: 30, r: 6 }; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const y = RLW.linearScale(0, 10, H - m.b, m.t);
+        [0, 2, 4, 6, 8, 10].forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'stroke-border', opacity: 0.5 }, el); svg('text', { x: m.l - 5, y: y(t) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: t }, el); });
+        for (let i = 0; i < NA; i++) {
+          const cx = m.l + ((W - m.l - m.r) / NA) * (i + 0.5), bw = 34;
+          [[s.t[i], 'fill-green'], [s.o[i], 'fill-blue'], [s.g[i], 'fill-orange']].forEach(([v, cls], j) => {
+            const x = cx - 1.5 * bw - 3 + j * (bw + 3);
+            svg('rect', { x, y: y(v), width: bw, height: Math.max(1, y(0) - y(v)), class: cls }, el);
+            svg('text', { x: x + bw / 2, y: y(v) - 4, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: fmt(v, 1) }, el);
+          });
+          const tags = [];
+          if (i === s.aDqn) tags.push('DQN 선택'); if (i === s.aDdqn) tags.push('DDQN 선택'); if (i === s.aTrue) tags.push('참 최적');
+          svg('text', { x: cx, y: H - m.b + 15, 'text-anchor': 'middle', 'font-weight': 650, text: AN(i) }, el);
+          svg('text', { x: cx, y: H - m.b + 27, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: tags.join(' · ') }, el);
+        }
+      }
+      function update() { render(compute()); }
+      document.getElementById('same').addEventListener('click', () => { gc.forEach((c, i) => c.set(oc[i].get(), true)); update(); });
+      document.getElementById('reset').addEventListener('click', () => { done.checked = false; [...tc, ...oc, ...gc].forEach((c) => c.reset(true)); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

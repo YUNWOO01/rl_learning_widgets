@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expectation of Max · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="독립적인 ±d 오차 모델에서 E[max] ≥ max E를 모든 경우 열거로 보여주고, action 수에 따른 overestimation bias를 그리는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .seed input { width: 7em; }
+    .cases td.is-max { color: var(--c-green); font-weight: 700; }
+    .cases td.is-low { color: var(--c-red); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html" aria-current="page">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li><li><a href="double-dqn.html">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 22</div>
+      <h1>Expectation of Max</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 기댓값의 max와 max의 기댓값은 다르다</h2>
+      <p>앞 위젯은 한 번의 오차 조합이었습니다. 이번에는 오차가 <b>무작위</b>일 때 평균적으로 무슨 일이 생기는지 봅니다. 각 action의 추정값 <var>X<sub>i</sub></var>가 참값 주위에서 위아래로 같은 확률로 흔들리면 각각은 unbiased(<span class="fn">E</span>[<var>X<sub>i</sub></var>] = μ)이지만, 그 max의 기댓값은 μ보다 큽니다. 그래서 Bellman target의 max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>)는 평균적으로 위로 치우칩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Expectation of Max widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">독립적인 ±d 오차 모델 (참값 μ = 5)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>X<sub>i</sub></var> = μ + ε<sub><var>i</var></sub>, &nbsp; ε<sub><var>i</var></sub> ∈ {−<var>d</var>, +<var>d</var>} 각 확률 ½ (독립), &nbsp; <var>i</var> = 1…<var>m</var></div>
+          <div class="eq eq--wrap"><span class="fn">E</span>[max<sub><var>i</var></sub> <var>X<sub>i</sub></var>] ≥ max<sub><var>i</var></sub> <span class="fn">E</span>[<var>X<sub>i</sub></var>] = μ</div>
+          <div class="eq eq--wrap" id="eq-closed"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="m"><span class="name">action 개수 <var>m</var></span><span class="hint">1 – 8</span></label>
+              <div class="control__row"><input type="range" id="m" min="1" max="8" step="1" value="2"><input type="number" data-for="m" step="1" aria-label="m 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="d"><span class="name">오차 크기 <var>d</var></span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="d" min="0" max="3" step="0.1" value="1"><input type="number" data-for="d" step="0.1" aria-label="d 값"></div>
+            </div>
+            <div class="row2">
+              <div class="control seed"><label class="control__label" for="seed"><span class="name">random seed</span></label><input type="number" id="seed" value="1" min="0" step="1"></div>
+              <div class="btn-row"><button type="button" class="btn" id="mc">무작위 표본 × 1000</button><button type="button" class="btn" id="reset">↺ Reset</button></div>
+            </div>
+            <div class="notes" id="mc-note"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title" id="cases-title">가능한 모든 경우</div>
+          <div class="table-wrap"><table class="data cases" id="cases"></table></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">action 개수 <var>m</var>에 따른 overestimation bias = E[max] − μ (<var>d</var> = <span id="chart-d"></span>)</div>
+        <svg class="viz" id="chart" role="img" aria-label="action 개수에 따른 bias"></svg>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>m = 2, d = 1.</b> 네 경우 (4,4), (4,6), (6,4), (6,6)의 max는 4, 6, 6, 6이므로 E[max] = 5.5 &gt; max(E[X₁], E[X₂]) = 5. 개별 추정은 편향이 없는데 max를 거치면 +0.5 편향이 생깁니다.</li>
+        <li><b>action이 많을수록 커진다.</b> 모든 오차가 −<var>d</var>인 경우(확률 2<sup>−<var>m</var></sup>)만 max가 μ − <var>d</var>이고 나머지는 모두 μ + <var>d</var>이므로 E[max] = μ + <var>d</var>(1 − 2<sup>1−<var>m</var></sup>). <var>m</var>이 커지면 bias가 <var>d</var>에 가까워집니다.</li>
+        <li><b>이 모델에 한정된 공식.</b> 독립적인 ±<var>d</var> 오차라는 특정 가정에서의 결과입니다. 실제 neural network의 오차는 연속적이고 action끼리 상관될 수 있어 수치는 다르지만, E[max] ≥ max E라는 부등식(Jensen, max는 볼록함수)은 일반적으로 성립합니다.</li>
+        <li><b>m = 1이면 bias 0.</b> 고를 것이 하나뿐이면 max가 아무것도 고르지 않으므로 치우침이 없습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const MU = 5;
+      const ctl = { m: RLW.control('m', newSample), d: RLW.control('d', newSample) };
+      const seedIn = document.getElementById('seed'); seedIn.addEventListener('change', newSample);
+      let mc = null;
+      function newSample() { mc = null; update(); }
+      function compute() {
+        const m = Math.round(ctl.m.get()), d = ctl.d.get();
+        return { m, d, ...M.expectationOfMaxPM(MU, d, m) };
+      }
+      function render(s) {
+        document.getElementById('eq-closed').innerHTML = '<span class="fn">E</span>[max] = μ + <var>d</var>(1 − 2<sup>1−<var>m</var></sup>) = 5 + ' + fmt(s.d, 1) + ' × (1 − 2<sup>' + (1 - s.m) + '</sup>) = <b class="t-red">' + fmt(s.closedForm, 4) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('E[max] (모든 경우 열거)', fmt(s.mean, 4), 'red'), stat('max(E[X<sub>i</sub>]) = μ', fmt(MU, 4), 'green'),
+          stat('overestimation bias', fmt(s.mean - MU, 4), s.mean - MU > 1e-9 ? 'red' : 'green'), stat('경우의 수 2<sup>m</sup>', s.cases.toLocaleString('en-US'), ''), stat('max = μ − d 인 경우', '1 / ' + s.cases, '')].join('');
+        // cases table
+        const tb = document.getElementById('cases');
+        document.getElementById('cases-title').textContent = s.m <= 3 ? '가능한 모든 경우 (각 확률 1/' + s.cases + ')' : '경우 요약 (2^' + s.m + ' = ' + s.cases + '가지)';
+        if (s.m <= 3) {
+          let rows = '';
+          for (let mask = 0; mask < s.cases; mask++) {
+            const xs = Array.from({ length: s.m }, (_, i) => MU + ((mask >> (s.m - 1 - i)) & 1 ? s.d : -s.d));
+            const mx = Math.max(...xs);
+            rows += '<tr>' + xs.map((x) => '<td class="mono">' + fmt(x, 1) + '</td>').join('') + '<td class="mono ' + (mx > MU ? 'is-max' : mx < MU ? 'is-low' : '') + '">' + fmt(mx, 1) + '</td></tr>';
+          }
+          tb.innerHTML = '<thead><tr>' + Array.from({ length: s.m }, (_, i) => '<th>X<sub>' + (i + 1) + '</sub></th>').join('') + '<th>max</th></tr></thead><tbody>' + rows +
+            '<tr class="is-total"><td colspan="' + s.m + '">평균 (E[max])</td><td class="mono t-red">' + fmt(s.mean, 4) + '</td></tr></tbody>';
+        } else {
+          tb.innerHTML = '<thead><tr><th>경우</th><th>개수</th><th>max</th></tr></thead><tbody><tr><td>모든 오차가 −d</td><td class="mono">1</td><td class="mono is-low">' + fmt(MU - s.d, 1) + '</td></tr>' +
+            '<tr><td>하나 이상 +d</td><td class="mono">' + (s.cases - 1) + '</td><td class="mono is-max">' + fmt(MU + s.d, 1) + '</td></tr><tr class="is-total"><td>평균 (E[max])</td><td></td><td class="mono t-red">' + fmt(s.mean, 4) + '</td></tr></tbody>';
+        }
+        document.getElementById('mc-note').innerHTML = mc ? '무작위 표본 ' + mc.n + '번(seed ' + seedIn.value + ')의 max 평균 = <b>' + fmt(mc.mean, 4) + '</b> (이론값 ' + fmt(s.mean, 4) + ')' : '“무작위 표본”은 ±d 오차를 실제로 뽑아 max의 평균을 계산합니다.';
+        document.getElementById('chart-d').textContent = fmt(s.d, 1);
+        const ms = Array.from({ length: 10 }, (_, i) => i + 1);
+        RLW.barChart(document.getElementById('chart'), ms.map((m) => { const b = M.expectationOfMaxPM(MU, s.d, m).mean - MU; return { label: 'm=' + m, value: b, className: m === s.m ? 'fill-red' : 'fill-orange', valueLabel: fmt(b, 2) }; }), { width: 640, height: 220, domain: [0, Math.max(0.5, s.d)] });
+      }
+      document.getElementById('mc').addEventListener('click', () => {
+        const s = compute(), rng = M.makeRng(parseInt(seedIn.value, 10) || 0); let sum = 0; const n = 1000;
+        for (let k = 0; k < n; k++) { let mx = -Infinity; for (let i = 0; i < s.m; i++) mx = Math.max(mx, MU + (rng() < 0.5 ? -s.d : s.d)); sum += mx; }
+        mc = { n, mean: sum / n }; update();
+      });
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { seedIn.value = '1'; Object.values(ctl).forEach((c) => c.reset(true)); mc = null; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

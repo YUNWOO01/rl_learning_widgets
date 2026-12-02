@@ -12,7 +12,7 @@
       "number": 8,
       "id": "lecture-08",
       "title": "Lecture 8",
-      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization"
+      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization, overestimation bias(maximization bias, E[max] ≥ max E, 오차 전파), Double DQN"
     }
   ],
   "widgets": [
@@ -809,6 +809,139 @@
         "classic DQN"
       ],
       "added": "2026-12-02"
+    },
+    {
+      "id": "l08-predicted-q-vs-return",
+      "lecture": 8,
+      "order": 19,
+      "title": "Predicted Q-value vs Actual Return",
+      "description": "예측 Q와 같은 조건에서 측정한 discounted return을 비교해 과대·과소평가를 판정하고, 함께 증가하는 학습 곡선이 정확성을 뜻하지 않음을 가상 곡선으로 본다.",
+      "path": "lectures/lecture-08/predicted-q-vs-return.html",
+      "concepts": [
+        "overestimation",
+        "discounted return",
+        "Q-value"
+      ],
+      "tags": [
+        "prediction error",
+        "Atari",
+        "evaluation"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-pong-action-values",
+      "lecture": 8,
+      "order": 20,
+      "title": "Pong Action-value Visualization",
+      "description": "Pong에서 공의 위치·방향에 따라 NO-OP, UP, DOWN의 (가상) Q-value와 greedy action이 어떻게 바뀌는지 본다.",
+      "path": "lectures/lecture-08/pong-action-values.html",
+      "concepts": [
+        "Q-function",
+        "action-value",
+        "greedy action"
+      ],
+      "tags": [
+        "Pong",
+        "DQN",
+        "NO-OP"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-maximization-bias",
+      "lecture": 8,
+      "order": 21,
+      "title": "Maximization Bias Simulator",
+      "description": "평균 오차가 0이어도 max가 양의 오차를 가진 action을 골라 Q를 과대평가할 수 있음을 세 action으로 확인한다.",
+      "path": "lectures/lecture-08/maximization-bias.html",
+      "concepts": [
+        "maximization bias",
+        "overestimation",
+        "max operator"
+      ],
+      "tags": [
+        "argmax",
+        "prediction error",
+        "underestimation"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-expectation-of-max",
+      "lecture": 8,
+      "order": 22,
+      "title": "Expectation of Max",
+      "description": "독립 ±d 오차 모델에서 E[max] ≥ max E를 모든 경우 열거로 보이고, action 수 m에 따른 bias d(1 − 2^(1−m))를 그린다.",
+      "path": "lectures/lecture-08/expectation-of-max.html",
+      "concepts": [
+        "maximization bias",
+        "Jensen inequality",
+        "overestimation"
+      ],
+      "tags": [
+        "E[max]",
+        "action 수",
+        "Monte Carlo"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-noisy-q-function",
+      "lecture": 8,
+      "order": 23,
+      "title": "True Q-function vs Noisy Q-function",
+      "description": "action 축 위의 실제 Q와 근사 오차가 섞인 Q를 비교해, max가 가치와 양의 오차를 함께 고르는 모습을 본다.",
+      "path": "lectures/lecture-08/noisy-q-function.html",
+      "concepts": [
+        "approximation error",
+        "overestimation",
+        "argmax"
+      ],
+      "tags": [
+        "noise",
+        "wrong action",
+        "random seed"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-overestimation-propagation",
+      "lecture": 8,
+      "order": 24,
+      "title": "Overestimation Error Propagation",
+      "description": "S0→S3 chain에서 마지막 state의 과대평가가 Bellman backup을 따라 γ^k배로 앞 state에 전파되는 과정을 본다.",
+      "path": "lectures/lecture-08/overestimation-propagation.html",
+      "concepts": [
+        "bootstrapping",
+        "overestimation",
+        "error propagation"
+      ],
+      "tags": [
+        "chain",
+        "Bellman backup",
+        "γ"
+      ],
+      "added": "2026-12-03"
+    },
+    {
+      "id": "l08-double-dqn",
+      "lecture": 8,
+      "order": 25,
+      "title": "DQN vs Double DQN",
+      "description": "DQN target의 max를 선택(argmax)과 평가로 나누고, online으로 고르고 target network로 평가하는 Double DQN의 target과 오차를 비교한다.",
+      "path": "lectures/lecture-08/double-dqn.html",
+      "concepts": [
+        "Double DQN",
+        "target network",
+        "overestimation"
+      ],
+      "tags": [
+        "online network",
+        "action selection",
+        "action evaluation"
+      ],
+      "added": "2026-12-03"
     }
   ]
 }

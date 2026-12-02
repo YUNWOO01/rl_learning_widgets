@@ -612,3 +612,77 @@ test('L08 Ch7: 공유 파라미터 — A만 학습해도 feature가 겹치는 �
   for (let i = 0; i < 200; i++) w = M.linearSgdStep(w, A, 1, 0.25);
   close(M.dot(w, A), 1, 1e-9);
 });
+
+/* ================= Lecture 8 — Overestimation & Double DQN (Widget 19–25) ================= */
+
+test('L08-19: discounted return', () => {
+  close(M.discountedReturn([1, 1, 1], 0.9), 2.71);
+  close(M.discountedReturn([0, 0, 10], 0.5), 2.5);
+  assert.equal(M.discountedReturn([], 0.9), 0);
+});
+
+test('L08-21: maximization bias — 평균 오차 0이어도 max는 +2', () => {
+  const r = M.maximizationBias([5, 5, 5], [-2, 2, 0]);
+  close(r.meanError, 0); assert.equal(r.trueMax, 5); assert.equal(r.predMax, 7);
+  assert.equal(r.chosen, 1); close(r.maxError, 2); assert.equal(r.chosenTrue, 5);
+  const neg = M.maximizationBias([5, 5, 5], [-1, -2, -3]); // 모두 음수 → 과소평가
+  close(neg.maxError, -1);
+  const diff = M.maximizationBias([6, 5, 4], [0, 2, 0]); // 틀린 action 선택
+  assert.equal(diff.chosen, 1); close(diff.regret, 1); close(diff.maxError, 1);
+});
+
+test('L08-22: E[max] ±d 모델 — 열거 = closed form, (m=2, d=1) → 5.5', () => {
+  const r = M.expectationOfMaxPM(5, 1, 2);
+  close(r.mean, 5.5); close(r.closedForm, 5.5); assert.equal(r.cases, 4);
+  for (let m = 1; m <= 12; m++) for (const d of [0, 0.5, 1, 3]) {
+    const e = M.expectationOfMaxPM(5, d, m); close(e.mean, e.closedForm, 1e-9);
+  }
+  close(M.expectationOfMaxPM(5, 1, 1).mean, 5); // action 1개면 bias 0
+  assert.ok(M.expectationOfMaxPM(5, 2, 8).mean <= 7);
+});
+
+test('L08-20: Pong intercept (벽 반사)와 가상 Q', () => {
+  const W = 200, H = 120, px = 194;
+  const a = M.pongIntercept(100, 60, 2, 0, W, H, px); close(a.y, 60); close(a.t, 47);
+  const b = M.pongIntercept(100, 100, 2, 1, W, H, px); // 아래 벽에서 반사
+  assert.ok(b.y >= 0 && b.y <= H); close(b.y, 120 - (47 - 20));
+  assert.equal(M.pongIntercept(100, 60, -2, 0, W, H, px).y, null);
+  const opt = { step: 8, speed: 2, half: 10, sigma: 12, gamma: 0.99 };
+  const q = M.pongQ(30, 90, 5, opt).q; // 공이 아래로 오고 시간이 짧음 → DOWN이 최선
+  assert.equal(M.maxArgmax(q).argmax[0], 2);
+  const far = M.pongQ(60, 60, 100, opt).q; // 충분히 멀면 세 action 비슷
+  assert.ok(Math.max(...far) - Math.min(...far) < 1e-9);
+});
+
+test('L08-23: noisy Q — spike 오차가 크면 틀린 action 선택', () => {
+  const clean = M.noisyQ(21, 0, 'random', 1);
+  assert.equal(clean.chosen, clean.trueBest); close(clean.maxError, 0);
+  const spike = M.noisyQ(21, 3, 'spike', 1);
+  assert.equal(spike.chosen, 4); assert.ok(spike.maxError > 0); assert.ok(spike.regret > 0);
+  const neg = M.noisyQ(21, 2, 'negative', 3); assert.ok(neg.maxError <= 0);
+  assert.deepEqual(M.noisyQ(21, 1.5, 'random', 7), M.noisyQ(21, 1.5, 'random', 7));
+});
+
+test('L08-24: 과대평가 전파 — S3 오차 4가 γ^k배로 앞 state에 전달', () => {
+  const t = M.chainBackupValues(4, 0.9, 5, 3), p = M.chainBackupValues(4, 0.9, 9, 3);
+  [0, 1, 2, 3].forEach((i) => close(p[i] - t[i], 4 * 0.9 ** (3 - i)));
+  close(p[0], 9 * 0.729);
+  assert.deepEqual(M.chainBackupValues(4, 0.9, 9, 1).map((v) => +v.toFixed(6)), [0, 0, 8.1, 9]);
+});
+
+test('L08-25: DQN vs Double DQN target', () => {
+  // target net이 a2를 과대평가, online은 a1을 고름
+  const r = M.doubleDqnTargets(1, 0.9, [6, 4, 3], [5, 8, 3], [6, 5, 3], false);
+  assert.equal(r.aDqn, 1); assert.equal(r.aDdqn, 0);
+  close(r.yDqn, 1 + 0.9 * 8); close(r.yDdqn, 1 + 0.9 * 5); close(r.trueY, 1 + 0.9 * 6);
+  close(r.errDqn, 1.8); close(r.errDdqn, -0.9);
+  const same = M.doubleDqnTargets(1, 0.9, [1, 9, 2], [1, 9, 2], [1, 9, 2], false);
+  close(same.yDqn, same.yDdqn); close(same.errDqn, 0);
+  const term = M.doubleDqnTargets(2, 0.9, [6, 4], [5, 8], [6, 5], true);
+  close(term.yDqn, 2); close(term.yDdqn, 2);
+  // DDQN target ≤ DQN target (같은 target net으로 평가하므로 항상 성립)
+  for (let i = 0; i < 200; i++) {
+    const rng = M.makeRng(i), q = () => Array.from({ length: 4 }, () => rng() * 10);
+    const x = M.doubleDqnTargets(0, 0.9, q(), q(), q(), false); assert.ok(x.yDdqn <= x.yDqn + 1e-12);
+  }
+});

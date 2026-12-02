@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Predicted Q-value vs Actual Return · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Q-network가 예측한 Q-value와 실제로 policy를 실행해 얻은 discounted return을 같은 조건에서 비교하고 과대·과소평가를 판정하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .rw { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px; }
+    .rw label { display: grid; gap: 2px; font-size: 12px; color: var(--fg-muted); }
+    .rw input { width: 100%; }
+    .illus { border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html" aria-current="page">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li><li><a href="double-dqn.html">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 19</div>
+      <h1>Predicted Q-value vs Actual Return</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Q-value는 정말 미래 가치를 맞히고 있을까</h2>
+      <p>Q-learning과 DQN은 Bellman target을 향해 <var>Q</var>를 학습합니다(target network로 target을 안정시킴). 그렇다면 학습된 <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>)는 실제로 그 policy를 실행했을 때 받을 discounted return과 같을까요? 실제로 policy를 실행해 return을 측정하고 예측값과 비교하면, 예측이 체계적으로 더 큰 경우(<b>overestimation</b>)가 자주 관찰됩니다. 이 위젯은 그 비교 자체를 정확히 정의하는 데서 시작합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Predicted Q-value vs Actual Return widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">비교식 (같은 state·action·policy·reward·γ)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-g"></div>
+          <div class="eq eq--wrap" id="eq-e"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-blue">
+              <label class="control__label" for="qpred"><span class="name">예측 <var>Q</var><sub>θ</sub>(<var>s</var>,<var>a</var>)</span><span class="hint">-5 – 15</span></label>
+              <div class="control__row"><input type="range" id="qpred" min="-5" max="15" step="0.1" value="6.5"><input type="number" data-for="qpred" step="0.1" aria-label="qpred 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+            <div>
+              <div class="control__label" style="margin-bottom:4px"><span class="name">한 episode에서 실제로 받은 reward <var>r</var><sub>0</sub> … <var>r</var><sub>4</sub></span><span class="hint">−5 – 5</span></div>
+              <div class="rw" id="rw"></div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="direct"> 실제 return을 reward 대신 직접 입력</label>
+            <div id="direct-wrap" hidden><div class="control accent-green">
+              <label class="control__label" for="gdirect"><span class="name">실제 discounted return <var>G</var></span><span class="hint">-5 – 15</span></label>
+              <div class="control__row"><input type="range" id="gdirect" min="-5" max="15" step="0.1" value="4"><input type="number" data-for="gdirect" step="0.1" aria-label="gdirect 값"></div>
+            </div></div>
+            <div class="btn-row"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">예측 vs 실제</div>
+          <svg class="viz" id="bars" role="img" aria-label="예측 Q와 실제 return 막대"></svg>
+        </div>
+      </div>
+
+      <div class="panel illus">
+        <div class="panel__title">개념 설명용 가상 학습 곡선 — 실제 Atari 실험 데이터가 아님</div>
+        <svg class="viz" id="curve" role="img" aria-label="학습이 진행되며 예측 Q와 실제 return이 함께 증가하지만 차이가 있는 가상 곡선"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue"><span class="legend__swatch"></span><span class="muted">예측 Q (가상)</span></span>
+          <span class="legend__item t-green"><span class="legend__swatch"></span><span class="muted">실제 평균 return (가상)</span></span>
+        </div>
+        <p class="notes" style="margin:6px 0 0">두 곡선이 함께 올라간다고 해서 예측 Q가 수치적으로 정확하다는 뜻은 아닙니다. 이 그림은 그 차이를 설명하려고 만든 가상의 곡선입니다(<var>Q</var> = 1.35·<var>G</var> + 0.5로 설정).</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>같은 조건에서 비교해야 합니다.</b> 예측 Q와 실제 return은 같은 state·action에서 시작하고, 이후 같은 policy, 같은 reward 정의, 같은 γ로 계산해야 비교할 수 있습니다. 예를 들어 학습용 clipped reward로 학습한 Q를 원래 점수와 비교하면 의미가 없습니다.</li>
+        <li><b>한 episode는 표본입니다.</b> <var>Q</var>는 return의 <b>기댓값</b>이고, 위의 reward 입력은 한 episode의 표본입니다. 확률적인 환경이나 policy에서는 여러 episode의 평균 return과 비교해야 공정합니다.</li>
+        <li><b>오차의 부호.</b> 예측 − 실제 &gt; 0이면 과대평가(overestimation), &lt; 0이면 과소평가(underestimation)입니다. 한 번의 비교에서는 어느 쪽도 나올 수 있으며, 문제는 여러 state에서 <b>체계적으로</b> 과대평가되는 경향입니다(다음 위젯들에서 원인을 봅니다).</li>
+        <li><b>같이 증가 ≠ 정확.</b> 학습 곡선에서 예측 Q와 실제 return이 함께 커지더라도, 두 값의 크기는 크게 다를 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const INIT = [1, 0, 1, 0, 5];
+      const ctl = { qpred: RLW.control('qpred', update), gamma: RLW.control('gamma', update), gdirect: RLW.control('gdirect', update) };
+      const direct = document.getElementById('direct'); direct.addEventListener('change', update);
+      document.getElementById('rw').innerHTML = INIT.map((v, i) => '<label>r<sub>' + i + '</sub><input type="number" min="-5" max="5" step="0.5" value="' + v + '" data-r="' + i + '" aria-label="r' + i + '"></label>').join('');
+      const rIn = Array.from(document.querySelectorAll('[data-r]'));
+      rIn.forEach((x) => x.addEventListener('input', () => { const v = parseFloat(x.value); x.toggleAttribute('aria-invalid', !(Number.isFinite(v) && v >= -5 && v <= 5)); update(); }));
+      function rewards() { return rIn.map((x) => { const v = parseFloat(x.value); return Number.isFinite(v) && v >= -5 && v <= 5 ? v : 0; }); }
+      function compute() {
+        const q = ctl.qpred.get(), gamma = ctl.gamma.get(), rs = rewards(), isDirect = direct.checked;
+        const G = isDirect ? ctl.gdirect.get() : M.discountedReturn(rs, gamma);
+        const err = q - G;
+        return { q, gamma, rs, isDirect, G, err, rel: Math.abs(G) > 1e-9 ? err / Math.abs(G) : null };
+      }
+      function render(s) {
+        document.getElementById('direct-wrap').hidden = !s.isDirect;
+        document.querySelector('.rw').style.opacity = s.isDirect ? 0.45 : 1;
+        document.getElementById('eq-g').innerHTML = s.isDirect ? '실제 discounted return <var>G</var> = <b class="t-green">' + fmt(s.G, 3) + '</b> <span class="faint">(직접 입력)</span>'
+          : '<var>G</var> = Σ<sub><var>t</var></sub> γ<sup><var>t</var></sup><var>r<sub>t</sub></var> = ' + s.rs.map((r, t) => (t ? fmt(s.gamma, 2) + '<sup>' + t + '</sup>×' : '') + paren(r, 1)).join(' + ') + ' = <b class="t-green">' + fmt(s.G, 3) + '</b>';
+        document.getElementById('eq-e').innerHTML = 'prediction error = <var>Q</var><sub>θ</sub> − <var>G</var> = ' + fmt(s.q, 2) + ' − ' + paren(s.G, 3) + ' = <b class="' + (s.err > 1e-9 ? 't-red' : s.err < -1e-9 ? 't-blue' : 't-green') + '">' + fmt(s.err, 3) + '</b>';
+        const kind = s.err > 1e-9 ? ['Overestimation (과대평가)', 'red'] : s.err < -1e-9 ? ['Underestimation (과소평가)', 'blue'] : ['정확히 일치', 'green'];
+        document.getElementById('stats').innerHTML = [stat('예측 Q<sub>θ</sub>(s,a)', fmt(s.q, 3), 'blue'), stat('실제 discounted return G', fmt(s.G, 3), 'green'),
+          stat('prediction error', fmt(s.err, 3), s.err > 1e-9 ? 'red' : ''), stat('상대 오차', s.rel === null ? '— (G = 0)' : fmt(s.rel * 100, 1) + '%', ''), stat('판정', kind[0], kind[1])].join('');
+        document.getElementById('status').innerHTML = '<div class="callout callout--' + (kind[1] === 'red' ? 'error' : kind[1] === 'blue' ? 'info' : 'ok') + '">' +
+          (kind[1] === 'red' ? '예측이 실제보다 큽니다. 한 episode 표본일 수 있으니, 여러 episode 평균과도 비교해야 합니다.' : kind[1] === 'blue' ? '예측이 실제보다 작습니다. 과소평가도 개별 비교에서는 충분히 나올 수 있습니다.' : '예측과 실제 return이 같습니다.') + '</div>';
+        const lo = Math.min(0, s.q, s.G) - 1, hi = Math.max(s.q, s.G) + 2;
+        RLW.barChart(document.getElementById('bars'), [{ label: '예측 Q', value: s.q, className: 'fill-blue' }, { label: '실제 return G', value: s.G, className: 'fill-green' }], { height: 220, domain: [lo, hi] });
+        // illustrative curve
+        const el = document.getElementById('curve'), cw = Math.max(300, Math.min(860, el.clientWidth || 640));
+        const xs = Array.from({ length: 41 }, (_, i) => i * 2.5), G = (x) => 10 * (1 - Math.exp(-x / 30)), Q = (x) => 1.35 * G(x) + 0.5;
+        RLW.xyChart(el, { width: cw, height: 200, xDomain: [0, 100], yDomain: [0, 15], xLabel: '학습 진행 (가상 단위)', yLabel: 'value',
+          lines: [{ points: xs.map((x) => [x, Q(x)]), className: 'stroke-blue' }, { points: xs.map((x) => [x, G(x)]), className: 'stroke-green' }],
+          points: [{ x: 90, y: Q(90), className: 'fill-blue', r: 4, label: '예측 ' + fmt(Q(90), 1), labelClass: 'fill-blue' }, { x: 90, y: G(90), className: 'fill-green', r: 4, label: '실제 ' + fmt(G(90), 1), labelClass: 'fill-green' }] });
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { direct.checked = false; rIn.forEach((x, i) => { x.value = INIT[i]; x.removeAttribute('aria-invalid'); }); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

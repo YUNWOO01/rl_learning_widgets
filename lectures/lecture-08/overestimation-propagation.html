@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overestimation Error Propagation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="S0→S1→S2→S3 chain에서 마지막 state의 과대평가된 Q가 Bellman backup을 따라 앞쪽 state로 전파되는 과정을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+    .node { border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 8px; text-align: center; min-width: 0; position: relative; }
+    .node.is-new { border-color: var(--c-orange); box-shadow: inset 0 0 0 1px var(--c-orange); }
+    .node .nm { font-weight: 700; }
+    .node .row { font-family: var(--font-mono); font-size: 13px; display: flex; justify-content: space-between; gap: 4px; }
+    .node .err { color: var(--c-red); font-weight: 700; }
+    .node .arrow { position: absolute; right: -9px; top: 40%; color: var(--fg-muted); }
+    @media (max-width: 520px) { .chain { grid-template-columns: repeat(2, minmax(0,1fr)); } .node .arrow { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html" aria-current="page">㉔ 오차 전파</a></li><li><a href="double-dqn.html">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 24</div>
+      <h1>Overestimation Error Propagation</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — bootstrapping은 틀린 값도 전달한다</h2>
+      <p>Q-learning은 다음 state의 추정값으로 현재 state의 target을 만듭니다(bootstrapping). 덕분에 reward 정보가 앞쪽 state로 빠르게 전파되지만, 다음 state의 추정이 <b>과대평가</b>되어 있으면 그 오차도 함께 앞으로 전달됩니다. 여기서는 마지막 state S3의 Q만 과대평가(실제 5, 예측 9)되어 있을 때, backup을 반복하며 그 오차가 S2, S1, S0로 퍼지는 과정을 봅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Overestimation Error Propagation widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Chain S0 → S1 → S2 → S3 (중간 reward 0)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>Q</var>(<var>S<sub>i</sub></var>) ← <var>r</var> + γ<var>Q</var>(<var>S</var><sub><var>i</var>+1</sub>) = 0 + γ<var>Q</var>(<var>S</var><sub><var>i</var>+1</sub>) &nbsp;<span class="faint">(synchronous backup, 초기값 0)</span></div>
+          <div class="eq eq--wrap" id="eq-err"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="chain-title">Bellman backup</div>
+        <div class="chain" id="chain" aria-live="polite"></div>
+        <div class="btn-row" style="margin-top:10px">
+          <button type="button" class="btn btn--primary" id="backup">Bellman backup ▶</button>
+          <button type="button" class="btn" id="back">◀ 되돌리기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="controls">
+            <div class="control accent-red">
+              <label class="control__label" for="e"><span class="name">S3의 초기 과대평가 오차</span><span class="hint">0 – 8</span></label>
+              <div class="control__row"><input type="range" id="e" min="0" max="8" step="0.5" value="4"><input type="number" data-for="e" step="0.5" aria-label="e 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+            <div class="control accent-blue">
+              <label class="control__label" for="k"><span class="name">backup 횟수 <var>k</var></span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="k" min="0" max="3" step="1" value="0"><input type="number" data-for="k" step="1" aria-label="k 값"></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">state별 실제 Q vs 예측 Q</div>
+          <svg class="viz" id="bars" role="img" aria-label="state별 실제 Q와 과대평가된 Q"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>오차도 전파된다.</b> backup 한 번마다 값이 한 칸씩 앞으로 이동하며, S3의 오차 4는 S2에 γ×4, S1에 γ²×4, S0에 γ³×4로 남습니다. bootstrapping은 올바른 가치와 잘못된 가치를 구분하지 않고 전달합니다.</li>
+        <li><b>γ는 오차를 줄여 주지만 없애지는 못한다.</b> γ가 1에 가까울수록 오차가 거의 줄지 않고 멀리까지 퍼집니다.</li>
+        <li><b>이 위젯은 한 곳의 오차만 다룹니다.</b> 실제 DQN에서는 모든 state의 target에 max가 들어가므로, backup할 때마다 새로운 maximization bias가 더해지고 그것이 계속 전파·누적될 수 있습니다. 여기서는 전파 효과만 분리해서 보여주기 위해 S3의 오차 하나만 두었습니다.</li>
+        <li><b>설정.</b> 결정적인 chain, 중간 reward 0, 초기 Q 0, synchronous update. 실제 Q는 S3의 참값 5에서 같은 방식으로 계산합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const N = 4, TRUE3 = 5;
+      const ctl = { e: RLW.control('e', update), gamma: RLW.control('gamma', update), k: RLW.control('k', update) };
+      function compute() {
+        const e = ctl.e.get(), gamma = ctl.gamma.get(), k = Math.round(ctl.k.get());
+        const tv = M.chainBackupValues(N, gamma, TRUE3, k), pv = M.chainBackupValues(N, gamma, TRUE3 + e, k);
+        const prev = k > 0 ? M.chainBackupValues(N, gamma, TRUE3 + e, k - 1) : null;
+        return { e, gamma, k, tv, pv, err: pv.map((v, i) => v - tv[i]), changed: pv.map((v, i) => prev !== null && Math.abs(v - prev[i]) > 1e-12), full: M.chainBackupValues(N, gamma, TRUE3, 3) };
+      }
+      function render(s) {
+        document.getElementById('chain-title').textContent = 'Bellman backup — k = ' + s.k + ' / 3 (← 값이 전파되는 방향)';
+        document.getElementById('chain').innerHTML = s.pv.map((v, i) => '<div class="node' + (s.changed[i] ? ' is-new' : '') + '"><div class="nm">S' + i + (i === 3 ? ' (마지막)' : '') + '</div>' +
+          '<div class="row"><span class="t-green">실제</span><span class="t-green">' + fmt(s.tv[i], 3) + '</span></div>' +
+          '<div class="row"><span class="t-blue">예측</span><span class="t-blue">' + fmt(v, 3) + '</span></div>' +
+          '<div class="row"><span>오차</span><span class="' + (s.err[i] > 1e-9 ? 'err' : 'faint') + '">' + (s.err[i] > 1e-9 ? '+' : '') + fmt(s.err[i], 3) + '</span></div>' +
+          (i < 3 ? '<span class="arrow" aria-hidden="true">←</span>' : '') + '</div>').join('');
+        document.getElementById('eq-err').innerHTML = '오차 전파: S<sub><var>i</var></sub>의 오차 = γ<sup>3−<var>i</var></sup> × ' + fmt(s.e, 1) + ' (backup이 도달한 뒤) → ' + [0, 1, 2, 3].map((i) => 'S' + i + ': ' + fmt(s.err[i], 3)).join(', ');
+        const el = document.getElementById('bars'); clear(el);
+        const W = 360, H = 220, m = { t: 18, b: 28, l: 30, r: 6 }; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const hi = Math.max(10, TRUE3 + s.e), y = RLW.linearScale(0, hi, H - m.b, m.t);
+        RLW.niceTicks(0, hi, 5).forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'stroke-border', opacity: 0.5 }, el); svg('text', { x: m.l - 5, y: y(t) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: t }, el); });
+        s.pv.forEach((v, i) => {
+          const cx = m.l + ((W - m.l - m.r) / N) * (i + 0.5), bw = 24;
+          svg('rect', { x: cx - bw - 1, y: y(s.tv[i]), width: bw, height: y(0) - y(s.tv[i]), class: 'fill-green' }, el);
+          svg('rect', { x: cx + 1, y: y(v), width: bw, height: y(0) - y(v), class: 'fill-blue' }, el);
+          if (s.err[i] > 1e-9) svg('rect', { x: cx + 1, y: y(v), width: bw, height: y(s.tv[i]) - y(v), class: 'fill-red', opacity: 0.55 }, el);
+          svg('text', { x: cx, y: H - m.b + 16, 'text-anchor': 'middle', 'font-size': 12, text: 'S' + i }, el);
+        });
+        svg('text', { x: W - m.r, y: m.t - 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: '초록 = 실제, 파랑 = 예측, 빨강 = 과대평가분' }, el);
+        document.getElementById('backup').disabled = s.k >= 3;
+        document.getElementById('back').disabled = s.k <= 0;
+      }
+      function update() { render(compute()); }
+      document.getElementById('backup').addEventListener('click', () => { ctl.k.set(ctl.k.get() + 1, true); update(); });
+      document.getElementById('back').addEventListener('click', () => { ctl.k.set(ctl.k.get() - 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maximization Bias Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="평균 오차가 0이어도 max 연산이 양의 오차를 가진 action을 골라 Q를 과대평가할 수 있음을 세 action 예시로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation &amp; Double DQN</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html" aria-current="page">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li><li><a href="double-dqn.html">㉕ Double DQN</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 21</div>
+      <h1>Maximization Bias Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — max는 “가장 크게 틀린 값”을 고르기 쉽다</h2>
+      <p>Bellman target <var>y</var> = <var>r</var> + γ max<sub><var>a′</var></sub> <var>Q</var>(<var>s′</var>,<var>a′</var>)에는 max가 들어 있습니다. network의 Q 추정에는 action마다 오차가 섞여 있는데, max는 값이 가장 큰 action을 고르므로 <b>우연히 크게 추정된(양의 오차를 가진) action</b>을 고르기 쉽습니다. 오차의 평균이 0이어도 max를 거친 값은 위로 치우칠 수 있습니다. 이것이 overestimation의 핵심 원인인 <b>maximization bias</b>입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Maximization Bias Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">예측 = 실제 + 오차, 그리고 max</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap" id="eq-pred"></div>
+          <div class="eq eq--wrap" id="eq-max"></div>
+          <div class="eq eq--wrap" id="eq-mean"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Preset</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <div id="status"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">실제 vs 예측 Q-value</div>
+          <svg class="viz" id="bars" role="img" aria-label="action별 실제 Q와 예측 Q"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-green">■ <span class="muted">실제 Q (true)</span></span>
+            <span class="legend__item t-blue">■ <span class="muted">예측 Q (network)</span></span>
+            <span class="legend__item">✓ <span class="muted">argmax로 선택된 action</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Controls</div>
+          <div class="grid-3"><div class="controls">
+            <div class="panel__title" style="margin:0">Action A</div>
+            <div class="control accent-green">
+              <label class="control__label" for="tA"><span class="name">실제 <var>Q</var>(A)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tA" min="0" max="10" step="0.5" value="5"><input type="number" data-for="tA" step="0.5" aria-label="tA 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="eA"><span class="name">예측 오차 ε<sub>A</sub></span><span class="hint">-4 – 4</span></label>
+              <div class="control__row"><input type="range" id="eA" min="-4" max="4" step="0.5" value="-2"><input type="number" data-for="eA" step="0.5" aria-label="eA 값"></div>
+            </div>
+          </div><div class="controls">
+            <div class="panel__title" style="margin:0">Action B</div>
+            <div class="control accent-green">
+              <label class="control__label" for="tB"><span class="name">실제 <var>Q</var>(B)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tB" min="0" max="10" step="0.5" value="5"><input type="number" data-for="tB" step="0.5" aria-label="tB 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="eB"><span class="name">예측 오차 ε<sub>B</sub></span><span class="hint">-4 – 4</span></label>
+              <div class="control__row"><input type="range" id="eB" min="-4" max="4" step="0.5" value="2"><input type="number" data-for="eB" step="0.5" aria-label="eB 값"></div>
+            </div>
+          </div><div class="controls">
+            <div class="panel__title" style="margin:0">Action C</div>
+            <div class="control accent-green">
+              <label class="control__label" for="tC"><span class="name">실제 <var>Q</var>(C)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tC" min="0" max="10" step="0.5" value="5"><input type="number" data-for="tC" step="0.5" aria-label="tC 값"></div>
+            </div>
+            <div class="control accent-orange">
+              <label class="control__label" for="eC"><span class="name">예측 오차 ε<sub>C</sub></span><span class="hint">-4 – 4</span></label>
+              <div class="control__row"><input type="range" id="eC" min="-4" max="4" step="0.5" value="0"><input type="number" data-for="eC" step="0.5" aria-label="eC 값"></div>
+            </div>
+          </div></div>
+          <div class="btn-row" style="margin-top:10px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>평균 0이어도 max는 위로.</b> 기본값에서 오차는 −2, +2, 0으로 평균이 0이지만, max는 +2 오차가 붙은 B를 골라 예측 max = 7, 실제 max = 5가 됩니다. maximization error = +2.</li>
+        <li><b>개별 사례 vs 기댓값.</b> 이 위젯은 <b>한 번의</b> 오차 조합입니다. 모든 오차가 음수이면 이 시점에서는 오히려 과소평가가 됩니다(preset “모두 음수”). “max가 위로 치우친다”는 것은 오차가 무작위일 때 <b>기댓값</b>으로 그렇다는 뜻이며, 다음 위젯에서 E[max] ≥ max E로 확인합니다.</li>
+        <li><b>값만이 아니라 선택도 틀린다.</b> 실제 값이 서로 다를 때 오차가 순서를 뒤집으면 더 나쁜 action을 고르고, target에는 그 action의 <b>부풀려진</b> 값이 들어갑니다(preset “틀린 선택”).</li>
+        <li><b>Tie-breaking.</b> 예측 Q가 같으면 앞 action(A → B → C 순)을 선택합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ACT = ['A', 'B', 'C'];
+      const tc = ACT.map((a) => RLW.control('t' + a, manual)), ec = ACT.map((a) => RLW.control('e' + a, manual));
+      let activePreset = 'base';
+      function manual() { activePreset = null; update(); }
+      const PRESETS = [
+        { id: 'base', label: '기본: 평균 오차 0', t: [5, 5, 5], e: [-2, 2, 0] },
+        { id: 'neg', label: '모두 음수 오차', t: [5, 5, 5], e: [-1, -2, -3] },
+        { id: 'wrong', label: '틀린 선택', t: [6, 5, 4], e: [0, 2, 0] },
+        { id: 'none', label: '오차 없음', t: [5, 5, 5], e: [0, 0, 0] },
+      ];
+      document.getElementById('presets').innerHTML = PRESETS.map((p) => '<button type="button" class="btn preset" data-preset="' + p.id + '"><b>' + p.label + '</b><small>Q = [' + p.t + '], ε = [' + p.e + ']</small></button>').join('');
+      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const p = PRESETS.find((x) => x.id === b.dataset.preset); p.t.forEach((v, i) => tc[i].set(v, true)); p.e.forEach((v, i) => ec[i].set(v, true)); activePreset = p.id; update(); }));
+      function compute() { const t = tc.map((c) => c.get()), e = ec.map((c) => c.get()); return { t, e, ...M.maximizationBias(t, e) }; }
+      function render(s) {
+        document.getElementById('eq-pred').innerHTML = 'predicted <var>Q</var> = 실제 + ε = ' + ACT.map((a, i) => a + ': ' + fmt(s.t[i], 1) + ' + ' + paren(s.e[i], 1) + ' = <span class="t-blue">' + fmt(s.pred[i], 1) + '</span>').join(', &nbsp;');
+        document.getElementById('eq-max').innerHTML = 'max<sub><var>a</var></sub> <var>Q</var><sub>pred</sub> = <b class="t-blue">' + fmt(s.predMax, 2) + '</b> (argmax = <b>' + ACT[s.chosen] + '</b>), &nbsp;max<sub><var>a</var></sub> <var>Q</var><sub>true</sub> = <b class="t-green">' + fmt(s.trueMax, 2) +
+          '</b> → maximization error = <b class="' + (s.maxError > 1e-9 ? 't-red' : s.maxError < -1e-9 ? 't-blue' : 't-green') + '">' + fmt(s.maxError, 2) + '</b>';
+        document.getElementById('eq-mean').innerHTML = '평균 예측 오차 = (' + s.e.map((x) => paren(x, 1)).join(' + ') + ')/3 = <b>' + fmt(s.meanError, 3) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('평균 예측 오차', fmt(s.meanError, 3), ''), stat('실제 최대 Q', fmt(s.trueMax, 2), 'green'), stat('예측 최대 Q', fmt(s.predMax, 2), 'blue'),
+          stat('argmax 선택', ACT[s.chosen] + (s.chosen === s.trueBest || s.regret < 1e-9 ? '' : ' (최적 아님)'), s.regret > 1e-9 ? 'red' : ''), stat('maximization error', fmt(s.maxError, 2), s.maxError > 1e-9 ? 'red' : ''),
+          stat('선택한 action의 실제 Q', fmt(s.chosenTrue, 2), 'green')].join('');
+        document.getElementById('status').innerHTML = s.maxError > 1e-9 ? '<div class="callout callout--error"><b class="t-red">과대평가</b> — 예측 max가 실제 max보다 ' + fmt(s.maxError, 2) + ' 큽니다' + (Math.abs(s.meanError) < 1e-9 ? ' (오차 평균은 0인데도).' : '.') + '</div>'
+          : s.maxError < -1e-9 ? '<div class="callout callout--info"><b class="t-blue">과소평가</b> — 이번 오차 조합에서는 예측 max가 실제보다 작습니다. 개별 시점에서는 이런 경우도 생깁니다.</div>'
+          : '<div class="callout callout--ok">예측 max와 실제 max가 같습니다.</div>';
+        const el = document.getElementById('bars'); clear(el);
+        const W = 360, H = 230, m = { t: 22, b: 30, l: 30, r: 8 }; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const lo = Math.min(0, ...s.pred), hi = Math.max(10, ...s.pred, ...s.t);
+        const y = RLW.linearScale(lo, hi, H - m.b, m.t);
+        RLW.niceTicks(lo, hi, 5).forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'stroke-border', opacity: 0.5 }, el); svg('text', { x: m.l - 5, y: y(t) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: t }, el); });
+        svg('line', { x1: m.l, x2: W - m.r, y1: y(s.trueMax), y2: y(s.trueMax), class: 'stroke-green', 'stroke-dasharray': '5 4', 'stroke-width': 1.2 }, el);
+        svg('line', { x1: m.l, x2: W - m.r, y1: y(s.predMax), y2: y(s.predMax), class: 'stroke-blue', 'stroke-dasharray': '2 3', 'stroke-width': 1.2 }, el);
+        ACT.forEach((a, i) => {
+          const cx = m.l + ((W - m.l - m.r) / 3) * (i + 0.5), bw = 30, ch = s.chosen === i;
+          const bar = (x, v, cls, lab) => { svg('rect', { x, y: Math.min(y(0), y(v)), width: bw, height: Math.max(1, Math.abs(y(0) - y(v))), class: cls }, el); svg('text', { x: x + bw / 2, y: y(v) - 5, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: lab }, el); };
+          bar(cx - bw - 2, s.t[i], 'fill-green', fmt(s.t[i], 1));
+          bar(cx + 2, s.pred[i], 'fill-blue', fmt(s.pred[i], 1));
+          svg('text', { x: cx, y: H - m.b + 16, 'text-anchor': 'middle', 'font-weight': ch ? 700 : 400, text: 'Action ' + a + (ch ? ' ✓' : '') }, el);
+        });
+        svg('text', { x: W - m.r, y: y(s.predMax) - 4, 'text-anchor': 'end', 'font-size': 10, class: 'fill-blue halo', text: 'predicted max' }, el);
+        svg('text', { x: W - m.r, y: y(s.trueMax) + 12, 'text-anchor': 'end', 'font-size': 10, class: 'fill-green halo', text: 'true max' }, el);
+        document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === activePreset)));
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { tc.forEach((c) => c.reset(true)); ec.forEach((c) => c.reset(true)); activePreset = 'base'; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

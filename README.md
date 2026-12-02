@@ -51,6 +51,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Neural Network Generalization | `lectures/lecture-08/neural-network-generalization.html` |
 | 8 | n-step Return | `lectures/lecture-08/n-step-return.html` |
 | 8 | K, N, n Hyperparameter Simulator | `lectures/lecture-08/dqn-hyperparameters-knn.html` |
+| 8 | Predicted Q-value vs Actual Return | `lectures/lecture-08/predicted-q-vs-return.html` |
+| 8 | Pong Action-value Visualization | `lectures/lecture-08/pong-action-values.html` |
+| 8 | Maximization Bias Simulator | `lectures/lecture-08/maximization-bias.html` |
+| 8 | Expectation of Max | `lectures/lecture-08/expectation-of-max.html` |
+| 8 | True Q-function vs Noisy Q-function | `lectures/lecture-08/noisy-q-function.html` |
+| 8 | Overestimation Error Propagation | `lectures/lecture-08/overestimation-propagation.html` |
+| 8 | DQN vs Double DQN | `lectures/lecture-08/double-dqn.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -171,3 +178,11 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L08 Widget 15·18** 은 tabular·exact regression 가정입니다. n-step target은 Goal에 닿으면 bootstrap을 제거합니다(`RLMath.nStepTarget`). Widget 15의 Step 버튼은 regression N번마다 복사하며, 시작 상태가 양수가 되기까지 필요한 regression 수를 (⌈L/n⌉ − 1)·N + 1로 표시합니다.
 - **L08 Widget 16** 은 neural network 대신 선형 Q = w·φ로 파라미터 공유를 흉내 낸 개념 모델입니다. feature와 참값(용암 상태 −1 등)은 설명용입니다.
 - **L08 Widget 17** 의 reward와 max Q_target 값은 설명용 숫자입니다. n > 1의 off-policy bias를 별도 callout으로 설명했습니다.
+- **Lecture 8 Overestimation & Double DQN (2026-12-03 추가, Widget 19–25)**: 색은 명세에 따라 true Q = 초록, online network = 파랑, target network = 주황입니다(Widget 23은 명세대로 추정 Q = 주황). 모든 Lecture 8 페이지의 흐름 nav에 새 그룹을 추가했습니다(standalone 전용, 기능 변경 없음). 수식은 기존과 같이 HTML/CSS로 표기했습니다.
+- **L08 Widget 19** 의 학습 곡선은 실제 Atari 데이터가 아닌 가상 곡선(Q = 1.35·G + 0.5)이며 화면에 그렇게 표시합니다. 한 episode의 return은 표본이고 Q는 기댓값이라는 점을 명시했습니다.
+- **L08 Widget 20** 의 Q-value는 학습된 DQN 출력이 아니라 “남은 시간에 도달할 수 없는 거리”로 만든 가상 함수입니다(`RLMath.pongQ`). 공의 벽 반사 궤적은 정확히 계산합니다.
+- **L08 Widget 22** 의 E[max] = μ + d(1 − 2^(1−m))은 독립 ±d 오차 모델에서만 성립하며, 2^m 경우 열거로 계산하고 closed form과 테스트로 대조합니다. 일반적으로 성립하는 것은 부등식 E[max] ≥ max E(Jensen)입니다.
+- **L08 Widget 24** 는 마지막 state 한 곳의 오차만 전파시킵니다. 실제 DQN에서 매 backup마다 새 maximization bias가 더해지는 효과는 해설로만 설명합니다.
+- **L08 Widget 25**: 같은 target network로 평가하므로 Double DQN target ≤ DQN target이 항상 성립함을 무작위 200개 사례로 테스트합니다. 기본 예시에서 Double DQN은 과소평가(−0.9)하며, Double DQN이 정확성을 보장하지 않는다는 점을 그대로 보여줍니다.
+- `tests/e2e.mjs` 의 대시보드 위젯 수 검사는 이제 `widgets.json`에서 개수를 읽습니다(이전에는 21로 고정되어 Lecture 8 추가 후 맞지 않았음).
+

@@ -692,6 +692,121 @@
   }
   const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
 
+  /* ------------------------------------------------------------------
+   * Lecture 8 — Overestimation bias & Double DQN
+   * ------------------------------------------------------------------ */
+
+  /** G = Σ_t γ^t r_t */
+  function discountedReturn(rewards, gamma) {
+    return rewards.reduce((s, r, t) => s + gamma ** t * r, 0);
+  }
+
+  /**
+   * m개 action의 참값이 모두 mu이고, 각 추정이 독립적으로 +d 또는 −d (확률 ½씩)일 때
+   * 2^m 경우를 모두 열거해 E[max]를 정확히 계산한다. (m ≤ 16)
+   * closed form: E[max] = mu + d(1 − 2^(1−m))
+   */
+  function expectationOfMaxPM(mu, d, m) {
+    const n = 2 ** m;
+    let sum = 0, allMinus = 0;
+    for (let mask = 0; mask < n; mask++) {
+      // bit = 1 → +d, 0 → −d
+      const mx = mask === 0 ? mu - d : mu + d;
+      if (mask === 0) allMinus += 1;
+      sum += mx;
+    }
+    return { mean: sum / n, cases: n, allMinus, closedForm: mu + d * (1 - 2 ** (1 - m)) };
+  }
+
+  /** 예측 Q = 참값 + 오차. maximization error = max(예측) − max(참값) */
+  function maximizationBias(trueQ, errors) {
+    const pred = trueQ.map((q, i) => q + errors[i]);
+    const tm = maxArgmax(trueQ), pm = maxArgmax(pred);
+    const chosen = pm.argmax[0];
+    return {
+      pred, trueMax: tm.max, predMax: pm.max, chosen, trueBest: tm.argmax[0],
+      meanError: errors.reduce((a, b) => a + b, 0) / errors.length,
+      maxError: pm.max - tm.max, chosenTrue: trueQ[chosen], regret: tm.max - trueQ[chosen],
+    };
+  }
+
+  /* --- Pong (개념 설명용 heuristic) ---
+   * 경기장 [0, W] × [0, H], agent paddle은 오른쪽 x = W − 6.
+   * 공은 위·아래 벽에서 반사. 공이 agent 쪽으로 오지 않으면 intercept 없음. */
+  function pongIntercept(bx, by, vx, vy, W, H, paddleX) {
+    const pts = [[bx, by]];
+    if (vx <= 0) return { y: null, t: Infinity, pts };
+    let x = bx, y = by, dy = vy, t = 0;
+    for (let guard = 0; guard < 50; guard++) {
+      const tWall = dy > 0 ? (H - y) / dy : dy < 0 ? -y / dy : Infinity;
+      const tPad = (paddleX - x) / vx;
+      if (tPad <= tWall) { y += dy * tPad; x = paddleX; t += tPad; pts.push([x, y]); return { y, t, pts }; }
+      x += vx * tWall; y = dy > 0 ? H : 0; t += tWall; dy = -dy; pts.push([x, y]);
+    }
+    return { y, t, pts };
+  }
+
+  /**
+   * 각 action(NO-OP, UP, DOWN)을 한 번 한 뒤의 "놓칠 거리"로 만든 가상의 Q:
+   *   paddle 위치 p' = p + Δ_a (Δ: 0, −step, +step, 화면 좌표에서 위가 −),
+   *   남은 시간 동안 움직일 수 있는 거리 R = speed·max(0, T − 1),
+   *   d_a = max(0, |y_int − p'| − R − half)    (도달하지 못하는 거리)
+   *   Q(a) = γ^T · (2·exp(−(d_a/σ)²) − 1)   (+1 hit, −1 miss의 기댓값처럼)
+   */
+  function pongQ(p, yInt, T, opt) {
+    const { step, speed, half, sigma, gamma } = opt;
+    const deltas = [0, -step, step];
+    if (yInt === null) return { q: [0, 0, 0], d: [0, 0, 0] };
+    const R = speed * Math.max(0, T - 1);
+    const d = deltas.map((dl) => Math.max(0, Math.abs(yInt - (p + dl)) - R - half));
+    const disc = gamma ** T;
+    return { q: d.map((x) => disc * (2 * Math.exp(-((x / sigma) ** 2)) - 1)), d };
+  }
+
+  /* --- Noisy Q-function over a 1-D action axis --- */
+  function trueQCurve(a) {
+    return 5 + 3 * Math.exp(-(((a - 12) / 4) ** 2)) + 1.2 * Math.exp(-(((a - 4) / 2) ** 2));
+  }
+
+  /** pattern: 'random' | 'sine' | 'spike' | 'negative'.  actions: 0..nA−1 */
+  function noisyQ(nA, eps, pattern, seed) {
+    const rng = makeRng(seed);
+    const tq = [], nq = [], err = [];
+    for (let a = 0; a < nA; a++) {
+      const q = trueQCurve(a);
+      let e;
+      if (pattern === 'random') e = (rng() * 2 - 1) * eps;
+      else if (pattern === 'sine') e = eps * Math.sin(1.7 * a + 0.5);
+      else if (pattern === 'spike') e = a === 4 ? eps : 0;
+      else e = -rng() * eps; // negative
+      tq.push(q); err.push(e); nq.push(q + e);
+    }
+    return { trueQ: tq, noisy: nq, err, ...maximizationBias(tq, err) };
+  }
+
+  /* --- Overestimation propagation on a chain S0 → … → S_{n−1} ---
+   * 중간 reward 0, 마지막 state의 값만 주어진다. k번 synchronous backup 후 S_i의 값. */
+  function chainBackupValues(n, gamma, finalValue, k) {
+    return Array.from({ length: n }, (_, i) => {
+      const dist = n - 1 - i;
+      return dist === 0 ? finalValue : dist <= k ? gamma ** dist * finalValue : 0;
+    });
+  }
+
+  /* --- DQN vs Double DQN target ---
+   * DQN:  a* = argmax_a Q_target(s′,a),  y = r + γ Q_target(s′, a*)
+   * DDQN: a* = argmax_a Q_online(s′,a),  y = r + γ Q_target(s′, a*)
+   * 참 target: r + γ max_a Q_true(s′,a) */
+  function doubleDqnTargets(r, gamma, qOnline, qTarget, qTrue, done) {
+    const g = done ? 0 : gamma;
+    const aDqn = maxArgmax(qTarget).argmax[0];
+    const aDdqn = maxArgmax(qOnline).argmax[0];
+    const trueY = r + g * Math.max(...qTrue);
+    const yDqn = r + g * qTarget[aDqn];
+    const yDdqn = r + g * qTarget[aDdqn];
+    return { aDqn, aDdqn, aTrue: maxArgmax(qTrue).argmax[0], yDqn, yDdqn, trueY, errDqn: yDqn - trueY, errDdqn: yDdqn - trueY };
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -723,5 +838,7 @@
     fittedScalarRun, targetNetworkRun, chainTargets, chainRegress, chainCopy, dqnLoopPosition,
     synthTheta, hardTargetRun, softTargetRun, polyakWeights, polyakResidual,
     utdStats, nStepTarget, chainNStepTargets, dqnKnnStats, linearSgdStep, dot,
+    discountedReturn, expectationOfMaxPM, maximizationBias, pongIntercept, pongQ,
+    trueQCurve, noisyQ, chainBackupValues, doubleDqnTargets,
   };
 });
