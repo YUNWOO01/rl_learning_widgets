@@ -686,3 +686,72 @@ test('L08-25: DQN vs Double DQN target', () => {
     const x = M.doubleDqnTargets(0, 0.9, q(), q(), q(), false); assert.ok(x.yDdqn <= x.yDqn + 1e-12);
   }
 });
+
+test('L08-25b: 상관된 오차 εA, εB — ρ=1이면 동일, 같은 seed면 재현', () => {
+  const a = M.correlatedErrors(6, 1.5, 1, M.makeRng(3));
+  a.eA.forEach((x, i) => close(a.eB[i], x));
+  assert.deepEqual(M.correlatedErrors(6, 1.5, 0.4, M.makeRng(9)), M.correlatedErrors(6, 1.5, 0.4, M.makeRng(9)));
+  const z = M.correlatedErrors(4, 0, 0.3, M.makeRng(1)); z.eA.concat(z.eB).forEach((x) => close(x, 0));
+  // 표본 상관 ≈ ρ
+  const big = M.correlatedErrors(20000, 1, 0.6, M.makeRng(5));
+  const n = big.eA.length, mA = big.eA.reduce((s, x) => s + x, 0) / n, mB = big.eB.reduce((s, x) => s + x, 0) / n;
+  let c = 0, vA = 0, vB = 0; for (let i = 0; i < n; i++) { c += (big.eA[i] - mA) * (big.eB[i] - mB); vA += (big.eA[i] - mA) ** 2; vB += (big.eB[i] - mB) ** 2; }
+  assert.ok(Math.abs(c / Math.sqrt(vA * vB) - 0.6) < 0.03); assert.ok(Math.abs(vB / n - 1) < 0.05);
+});
+
+test('L08-25b: double estimator — A로 고르고 B로 평가', () => {
+  const d = M.doubleEstimate([5, 6, 4], [0, 0, 3], [0, 0, -1]);
+  assert.equal(d.aStar, 1); assert.equal(d.aSel, 2); close(d.evalA, 7); close(d.evalB, 3); close(d.errA, 1); close(d.errB, -3);
+  const q = [5, 6, 5.5, 4, 6.2, 3];
+  const ind = M.doubleEstimatorBias(q, 1, 0, 4000, 11), same = M.doubleEstimatorBias(q, 1, 1, 4000, 11);
+  assert.ok(ind.meanErrA > 0.3); assert.ok(ind.meanErrB < 0.02); // ρ=0: E[QB(â)] ≤ max Q
+  close(same.meanErrA, same.meanErrB); // ρ=1: 효과 사라짐
+  const mid = M.doubleEstimatorBias(q, 1, 0.7, 4000, 11);
+  assert.ok(mid.meanErrB > ind.meanErrB && mid.meanErrB < same.meanErrB);
+  const none = M.doubleEstimatorBias(q, 0, 0.5, 10, 1); close(none.meanErrA, 0); close(none.meanErrB, 0);
+});
+
+test('L08-26: Original Double Q-learning 한 쪽 업데이트', () => {
+  const A = [6, 8, 3], B = [7.5, 5, 3];
+  const a = M.doubleQStep(0, A, B, 1, 0.9, 0.5, false);
+  assert.equal(a.aSel, 1); close(a.y, 5.5); close(a.ySingle, 8.2); close(a.newQ, 2.75);
+  const b = M.doubleQStep(0, B, A, 1, 0.9, 0.5, false);
+  assert.equal(b.aSel, 0); close(b.y, 6.4); close(b.ySingle, 7.75);
+  close(M.doubleQStep(3, A, B, 2, 0.9, 1, true).newQ, 2);
+});
+
+test('L08-28: target 동기화 — 복사 step에서 DQN = DDQN, κ=1이면 항상 같음', () => {
+  const q = [5, 6, 5.5, 4, 6.2];
+  const s = M.syncTimeline(q, 200, 25, 0.95, 1, 4);
+  s.steps.filter((x) => x.lag === 0).forEach((x) => close(x.errDqn, x.errDdqn));
+  s.steps.forEach((x) => { assert.ok(x.errDdqn <= x.errDqn + 1e-12); close(x.corr, 0.95 ** x.lag); assert.ok(x.lag < 25); });
+  const frozen = M.syncTimeline(q, 100, 10, 1, 1, 2); frozen.steps.forEach((x) => close(x.errDqn, x.errDdqn));
+  assert.deepEqual(M.syncTimeline(q, 50, 7, 0.9, 1, 8), M.syncTimeline(q, 50, 7, 0.9, 1, 8));
+  const long = M.syncTimeline(q, 3000, 100, 0.95, 1, 1); assert.ok(long.meanErrDdqn < long.meanErrDqn);
+});
+
+test('L08-29: generalized double Q — 선택만 다르고 평가는 target critic', () => {
+  const g = M.generalizedDoubleQ(0.5, 0, 0, 1, 0.9);
+  close(g.trueMax, 5); close(g.yTrue, 5.5); close(g.ac.err, 0); close(g.dqn.err, 0, 1e-3);
+  const h = M.generalizedDoubleQ(0.3, 1, 2, 1, 0.9);
+  assert.ok(Math.abs(h.dqn.a - 1.5) < 0.1); assert.ok(h.dqn.err > 1); // target bump 선택
+  assert.ok(Math.abs(h.ddqn.a - 0.5) < 0.1); assert.ok(h.ddqn.y <= h.dqn.y + 1e-12);
+  close(h.ac.q, M.genQCurves(0.3, 1, 2).tg);
+});
+
+test('L08-30: Clipped Double Q — critic 사이의 min', () => {
+  const c = M.clippedDoubleQTarget(1, 0.9, 8, 6, 6.5, false);
+  close(c.qMin, 6); assert.equal(c.which, 2); close(c.yClip, 6.4); close(c.y1, 8.2); close(c.yTrue, 6.85); close(c.errClip, -0.45);
+  close(M.clippedDoubleQTarget(2, 0.9, 8, 6, 1, true).yClip, 2);
+  close(M.expectedMinError(0, 1, 1), 0); close(M.expectedMinError(0.5, 1, 0), 0.5 - Math.sqrt(1 / Math.PI));
+  const mc = M.clippedMonteCarlo(0.3, 1, 0.2, 40000, 6);
+  assert.ok(Math.abs(mc.meanErrMin - M.expectedMinError(0.3, 1, 0.2)) < 0.02); assert.ok(Math.abs(mc.meanErr1 - 0.3) < 0.02);
+});
+
+test('L08-31: ε schedule', () => {
+  close(M.epsilonSchedule(0, 1, 0.1, 100, 'linear'), 1); close(M.epsilonSchedule(50, 1, 0.1, 100, 'linear'), 0.55);
+  close(M.epsilonSchedule(100, 1, 0.1, 100, 'linear'), 0.1); close(M.epsilonSchedule(500, 1, 0.1, 100, 'exp'), 0.1);
+  close(M.epsilonSchedule(50, 1, 0.01, 100, 'exp'), 0.1); close(M.epsilonSchedule(99.999999, 1, 0.01, 100, 'exp'), 0.01, 1e-6);
+  close(M.epsilonAverage(100, 1, 0.1, 100, 'linear'), 0.55, 1e-9); close(M.epsilonAverage(200, 1, 0.1, 100, 'linear'), 0.325, 1e-3);
+  close(M.epsilonSchedule(10, 0.5, 0.5, 0, 'linear'), 0.5);
+});

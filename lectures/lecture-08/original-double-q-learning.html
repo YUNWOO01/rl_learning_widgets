@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Original Double Q-learning Architecture · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Q_A와 Q_B가 서로의 argmax action을 평가해 주며 번갈아 업데이트되는 Original Double Q-learning의 교차 학습 구조를 Step 버튼으로 따라가고 Double DQN과 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .net-a { color: var(--c-blue); font-weight: 650; }
+    .net-b { color: var(--c-orange); font-weight: 650; }
+    .nets { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 640px) { .nets { grid-template-columns: minmax(0,1fr); } }
+    .net { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
+    .net.is-upd { border-color: var(--c-green); box-shadow: inset 0 0 0 1px var(--c-green); }
+    .net h3 { margin: 0 0 6px; font-size: var(--fs-sm); }
+    .step { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; align-items: start; margin: 6px 0; font-size: var(--fs-sm); }
+    .step b.n { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center; background: var(--bg-muted); font-size: 11px; }
+    .qcols { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
+    @media (max-width: 640px) { .qcols { grid-template-columns: minmax(0,1fr); } }
+    .log-wrap { max-height: 220px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html" aria-current="page">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="clipped-double-q.html">㉚ Clipped Double Q</a></li></ol><div class="flow__label">Exploration schedule</div><ol><li><a href="epsilon-decay.html">㉛ ε decay</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 26</div>
+      <h1>Original Double Q-learning Architecture</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 두 추정치를 대칭으로 함께 학습한다</h2>
+      <p>앞 위젯에서 “A로 고르고 오차가 다른 B로 평가하면” 과대평가가 줄어드는 것을 확인했습니다. 그런데 B는 어디서 오나요? <b>Original Double Q-learning</b>(van Hasselt, 2010)은 Q-function 두 개(Q<sub>A</sub>, Q<sub>B</sub>)를 <b>둘 다</b> 학습합니다. 매 step 둘 중 하나를 골라 업데이트하는데, 업데이트할 쪽이 자신의 argmax로 action을 고르고, 그 값은 <b>상대방</b>이 평가합니다. 두 추정치가 서로 다른 경험으로 업데이트되므로 오차가 어느 정도 독립적으로 유지된다는 것이 핵심입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Original Double Q-learning Architecture widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">두 network가 서로의 평가자가 되는 교차 업데이트</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><b class="net-a">A 업데이트</b>: <var>a</var>* = argmax<sub><var>a′</var></sub> <var>Q</var><sub class="net-a">A</sub>(<var>s′</var>,<var>a′</var>), &nbsp; <var>y</var><sub>A</sub> = <var>r</var> + γ <var>Q</var><sub class="net-b">B</sub>(<var>s′</var>, <var>a</var>*), &nbsp; <var>Q</var><sub class="net-a">A</sub>(<var>s</var>,<var>a</var>) ← <var>Q</var><sub class="net-a">A</sub>(<var>s</var>,<var>a</var>) + α(<var>y</var><sub>A</sub> − <var>Q</var><sub class="net-a">A</sub>(<var>s</var>,<var>a</var>))</div>
+          <div class="eq eq--wrap"><b class="net-b">B 업데이트</b>: <var>b</var>* = argmax<sub><var>a′</var></sub> <var>Q</var><sub class="net-b">B</sub>(<var>s′</var>,<var>a′</var>), &nbsp; <var>y</var><sub>B</sub> = <var>r</var> + γ <var>Q</var><sub class="net-a">A</sub>(<var>s′</var>, <var>b</var>*), &nbsp; <var>Q</var><sub class="net-b">B</sub>(<var>s</var>,<var>a</var>) ← <var>Q</var><sub class="net-b">B</sub>(<var>s</var>,<var>a</var>) + α(<var>y</var><sub>B</sub> − <var>Q</var><sub class="net-b">B</sub>(<var>s</var>,<var>a</var>))</div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">network라면 마지막 줄은 (<var>y</var> − Q)² 에 대한 gradient step이 됩니다. 여기서는 표(tabular) 값 하나로 보여줍니다.</p>
+      </div>
+
+      <div class="nets" id="nets" aria-live="polite"></div>
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">업데이트 기록 — 고정된 transition (<var>s</var>, <var>a</var>, <var>r</var>, <var>s′</var>)을 반복 사용</div>
+        <svg class="viz" id="chart" role="img" aria-label="업데이트 횟수에 따른 Q_A(s,a), Q_B(s,a)"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">● <span class="muted">Q<sub>A</sub>(s,a)</span></span>
+          <span class="legend__item t-orange">● <span class="muted">Q<sub>B</sub>(s,a)</span></span>
+          <span class="legend__item t-green">- - <span class="muted">참 target r + γ max Q<sub>true</sub>(s′,·)</span></span>
+          <span class="legend__item t-red">- - <span class="muted">A 혼자 Q-learning이었다면의 target</span></span>
+        </div>
+        <div class="table-wrap log-wrap"><table class="data" id="log"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn--primary" id="stepA">Step A (A 업데이트)</button>
+          <button type="button" class="btn btn--primary" id="stepB">Step B (B 업데이트)</button>
+          <button type="button" class="btn" id="stepR">🎲 Random step (A/B 확률 ½)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+        <div class="qcols" style="margin-top:10px">
+          <div class="controls"><div class="panel__title" style="margin:0">Network A의 Q(s′,·) (blue)</div><div class="control accent-blue">
+              <label class="control__label" for="a0"><span class="name">Q(<var>s′</var>, a<sub>1</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="a0" min="0" max="10" step="0.5" value="6"><input type="number" data-for="a0" step="0.5" aria-label="a0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="a1"><span class="name">Q(<var>s′</var>, a<sub>2</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="a1" min="0" max="10" step="0.5" value="8"><input type="number" data-for="a1" step="0.5" aria-label="a1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="a2"><span class="name">Q(<var>s′</var>, a<sub>3</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="a2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="a2" step="0.5" aria-label="a2 값"></div>
+            </div></div>
+          <div class="controls"><div class="panel__title" style="margin:0">Network B의 Q(s′,·) (orange)</div><div class="control accent-orange">
+              <label class="control__label" for="b0"><span class="name">Q(<var>s′</var>, a<sub>1</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="b0" min="0" max="10" step="0.5" value="7.5"><input type="number" data-for="b0" step="0.5" aria-label="b0 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="b1"><span class="name">Q(<var>s′</var>, a<sub>2</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="b1" min="0" max="10" step="0.5" value="5"><input type="number" data-for="b1" step="0.5" aria-label="b1 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="b2"><span class="name">Q(<var>s′</var>, a<sub>3</sub>)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="b2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="b2" step="0.5" aria-label="b2 값"></div>
+            </div></div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="alpha"><span class="name">learning rate α</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.05" max="1" step="0.05" value="0.5"><input type="number" data-for="alpha" step="0.05" aria-label="alpha 값"></div>
+            </div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">참 Q(s′,·) = [6, 5, 3]로 가정(설명용 수치). A는 a<sub>2</sub>를, B는 a<sub>1</sub>을 과대평가하고 있습니다.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Original Double Q-learning vs Double DQN</div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th></th><th>Original Double Q-learning</th><th>Double DQN</th></tr></thead>
+          <tbody>
+            <tr><th>Q 추정치</th><td>Q<sub>A</sub>, Q<sub>B</sub> (대등한 두 개)</td><td>online Q<sub>φ</sub>, target Q<sub>φ′</sub> (DQN에 원래 있던 두 개)</td></tr>
+            <tr><th>gradient update 대상</th><td><b>둘 다</b> (번갈아/무작위로)</td><td><b>online φ만</b></td></tr>
+            <tr><th>나머지 하나는</th><td>상대의 target을 만들 때 평가자 역할</td><td>φ′ ← φ 복사로만 바뀜 (N step마다)</td></tr>
+            <tr><th>action 선택 / 평가</th><td>업데이트하는 쪽이 선택, 상대가 평가</td><td>online이 선택, target이 평가</td></tr>
+            <tr><th>오차 독립성의 근거</th><td>서로 다른 sample로 따로 학습</td><td>시간 차이(lag)뿐 — 복사 직후엔 같음</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>두 network 모두 학습 대상입니다.</b> Step A는 Q<sub>A</sub>만, Step B는 Q<sub>B</sub>만 바꿉니다(초록 테두리). 원래 알고리즘은 매 step 동전을 던져 둘 중 하나를 업데이트합니다(Random step).</li>
+        <li><b>기본 예시.</b> A는 a<sub>2</sub>를 8로 과대평가합니다. A가 혼자 Q-learning이었다면 target은 1 + 0.9 × 8 = 8.2입니다. Double Q-learning의 A 업데이트는 a<sub>2</sub>를 고르지만 B가 평가해 1 + 0.9 × 5 = 5.5가 되고, B 업데이트는 a<sub>1</sub>을 골라 A가 평가하므로 1 + 0.9 × 6 = 6.4(= 참 target)가 됩니다.</li>
+        <li><b>정확해지는 것은 아닙니다.</b> A의 target 5.5는 참값 6.4보다 낮습니다 — 상대가 평가하면 과대평가는 피하지만 잘못 고른 action의 값을 받아 과소평가할 수 있습니다.</li>
+        <li><b>Double DQN과의 차이.</b> Double DQN은 이 대칭 구조를 쓰지 않고, 이미 있는 target network를 평가자로 재사용합니다. 세 번째 network를 추가하지 않으며, gradient update는 online network에만 합니다(다음 위젯).</li>
+        <li><b>가정.</b> 한 transition을 반복 사용하고 Q(s′,·) 값은 고정한 단순화입니다. 실제로는 s′의 값도 다른 transition으로 계속 업데이트됩니다. 수치는 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const AN = (i) => 'a' + (i + 1), TRUE = [6, 5, 3];
+      const ac = [0, 1, 2].map((i) => RLW.control('a' + i, update)), bc = [0, 1, 2].map((i) => RLW.control('b' + i, update));
+      const ctl = { r: RLW.control('r', update), gamma: RLW.control('gamma', update), alpha: RLW.control('alpha', update) };
+      let hist = [], qa = 0, qb = 0, rng = M.makeRng(1), last = null;
+      function nextA() { return ac.map((c) => c.get()); }
+      function nextB() { return bc.map((c) => c.get()); }
+      function step(which) {
+        const r = ctl.r.get(), g = ctl.gamma.get(), al = ctl.alpha.get(), A = nextA(), B = nextB();
+        const res = which === 'A' ? M.doubleQStep(qa, A, B, r, g, al, false) : M.doubleQStep(qb, B, A, r, g, al, false);
+        const before = which === 'A' ? qa : qb;
+        if (which === 'A') qa = res.newQ; else qb = res.newQ;
+        last = { which, before, ...res };
+        hist.push({ k: hist.length + 1, which, aSel: res.aSel, y: res.y, before, after: res.newQ, qa, qb });
+        update();
+      }
+      function compute() {
+        const r = ctl.r.get(), g = ctl.gamma.get(), A = nextA(), B = nextB();
+        const pa = M.doubleQStep(qa, A, B, r, g, ctl.alpha.get(), false), pb = M.doubleQStep(qb, B, A, r, g, ctl.alpha.get(), false);
+        return { r, g, A, B, pa, pb, trueY: r + g * Math.max(...TRUE), qa, qb, hist, last };
+      }
+      function netCard(name, cls, q, p, other, upd) {
+        const sel = '<span class="' + cls + '">' + name + '</span>';
+        return '<div class="net' + (upd ? ' is-upd' : '') + '"><h3><span class="' + cls + '">Network ' + name + '</span> — Q<sub>' + name + '</sub>(s,a) = <b class="mono">' + fmt(q, 3) + '</b>' +
+          (upd ? ' <span class="badge badge--green">방금 gradient update</span>' : '') + '</h3>' +
+          '<div class="step"><b class="n">1</b><div><b>선택</b>: argmax ' + sel + '(s′,·) → <b>' + AN(p.aSel) + '</b></div></div>' +
+          '<div class="step"><b class="n">2</b><div><b>평가</b>: <span class="' + (cls === 'net-a' ? 'net-b' : 'net-a') + '">' + other + '</span>(s′, ' + AN(p.aSel) + ') = <b>' + fmt(p.evalOther, 2) + '</b></div></div>' +
+          '<div class="step"><b class="n">3</b><div><b>Bellman target</b> <var>y</var><sub>' + name + '</sub> = <b class="t-orange">' + fmt(p.y, 3) + '</b> <span class="faint">(혼자였다면 ' + fmt(p.ySingle, 3) + ')</span></div></div>' +
+          '<div class="step"><b class="n">4</b><div><b>update</b>: ' + sel + '(s,a) ← ' + fmt(q, 3) + ' + α(' + fmt(p.y, 3) + ' − ' + fmt(q, 3) + ') = ' + fmt(p.newQ, 3) + '</div></div></div>';
+      }
+      function render(s) {
+        const lw = s.last ? s.last.which : null;
+        document.getElementById('nets').innerHTML = netCard('A', 'net-a', s.qa, s.pa, 'B', lw === 'A') + netCard('B', 'net-b', s.qb, s.pb, 'A', lw === 'B');
+        const nA = s.hist.filter((h) => h.which === 'A').length;
+        document.getElementById('stats').innerHTML = [stat('참 target (설명용)', fmt(s.trueY, 3), 'green'), stat('A의 target y<sub>A</sub>', fmt(s.pa.y, 3), 'blue'), stat('B의 target y<sub>B</sub>', fmt(s.pb.y, 3), 'orange'),
+          stat('A 혼자 Q-learning의 target', fmt(s.pa.ySingle, 3), s.pa.ySingle > s.trueY + 1e-9 ? 'red' : ''), stat('업데이트 횟수 A / B', nA + ' / ' + (s.hist.length - nA), '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(640, el.clientWidth || 640)), n = Math.max(6, s.hist.length);
+        const ptsA = [[0, 0]].concat(s.hist.map((h) => [h.k, h.qa])), ptsB = [[0, 0]].concat(s.hist.map((h) => [h.k, h.qb]));
+        RLW.xyChart(el, { width: cw, height: 220, xDomain: [0, n], xLabel: '업데이트 횟수 (A + B)', yLabel: 'Q(s,a)',
+          yDomain: [Math.min(0, Math.floor(Math.min(s.trueY, s.pa.y, s.pb.y, ...ptsA.map((p) => p[1]), ...ptsB.map((p) => p[1])))), Math.ceil(Math.max(s.pa.ySingle, s.trueY, s.pa.y, s.pb.y, 1)) + 1],
+          lines: [{ points: ptsA, className: 'stroke-blue', dots: s.hist.length <= 40, dotClass: 'fill-blue' }, { points: ptsB, className: 'stroke-orange', dots: s.hist.length <= 40, dotClass: 'fill-orange' }],
+          hlines: [{ y: s.trueY, className: 'stroke-green', label: '참 target ' + fmt(s.trueY, 2), textClass: 'fill-green' }, { y: s.pa.ySingle, className: 'stroke-red', label: 'A 혼자: ' + fmt(s.pa.ySingle, 2), textClass: 'fill-red' }] });
+        const rows = s.hist.slice(-12).reverse().map((h) => '<tr><td class="mono">' + h.k + '</td><td><span class="' + (h.which === 'A' ? 'net-a' : 'net-b') + '">' + h.which + '</span></td><td>' + h.which + ' → ' + AN(h.aSel) + '</td><td>' + (h.which === 'A' ? 'B' : 'A') + '</td><td class="mono">' + fmt(h.y, 3) + '</td><td class="mono">' + fmt(h.before, 3) + ' → ' + fmt(h.after, 3) + '</td></tr>').join('');
+        document.getElementById('log').innerHTML = '<thead><tr><th>#</th><th>업데이트</th><th>선택</th><th>평가</th><th>target y</th><th>Q(s,a)</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="muted">아직 업데이트가 없습니다. Step 버튼을 눌러 보세요.</td></tr>') + '</tbody>';
+      }
+      function update() { render(compute()); }
+      document.getElementById('stepA').addEventListener('click', () => step('A'));
+      document.getElementById('stepB').addEventListener('click', () => step('B'));
+      document.getElementById('stepR').addEventListener('click', () => step(rng() < 0.5 ? 'A' : 'B'));
+      document.getElementById('reset').addEventListener('click', () => { hist = []; qa = 0; qb = 0; last = null; rng = M.makeRng(1); [...ac, ...bc].forEach((c) => c.reset(true)); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

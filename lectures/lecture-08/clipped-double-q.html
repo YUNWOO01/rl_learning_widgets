@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clipped Double Q-learning Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="actor가 고른 같은 action에 대해 두 critic의 Q 중 작은 값으로 Bellman target을 만드는 Clipped Double Q-learning을 계산하고, 과대평가 완화와 과소평가 가능성을 반복 실험으로 확인하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .c1 { color: var(--c-blue); font-weight: 650; }
+    .c2 { color: var(--c-gray); font-weight: 650; }
+    .qcols { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
+    @media (max-width: 640px) { .qcols { grid-template-columns: minmax(0,1fr); } }
+    tr.is-min td { background: var(--c-green-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="clipped-double-q.html" aria-current="page">㉚ Clipped Double Q</a></li></ol><div class="flow__label">Exploration schedule</div><ol><li><a href="epsilon-decay.html">㉛ ε decay</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 30</div>
+      <h1>Clipped Double Q-learning Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Actor-Critic에서는 critic 둘 중 비관적인 쪽을 믿는다</h2>
+      <p>앞 위젯처럼 actor가 action을 고르면, Double DQN처럼 “online critic으로 고르기”를 그대로 쓸 수 없습니다. 게다가 actor는 critic을 최대화하도록 학습되므로 critic이 과대평가한 action 쪽으로 끌려가기 쉽습니다. <b>Clipped Double Q-learning</b>(TD3, Fujimoto et al., 2018에서 제안)은 critic을 <b>두 개</b> 따로 학습하고, actor가 고른 <b>같은 action</b>을 두 critic이 각각 평가한 값 중 <b>작은 쪽</b>으로 target을 만듭니다. 한쪽만 우연히 높게 본 값은 target에 들어가지 않습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Clipped Double Q-learning Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">같은 action a′에 대한 두 critic의 값 중 작은 것</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>a′</var> = μ(<var>s′</var>) (actor가 고른 action 하나)</div>
+          <div class="eq eq--wrap"><var>y</var> = <var>r</var> + γ min( <var>Q</var><sub class="c1">1</sub>(<var>s′</var>,<var>a′</var>), <var>Q</var><sub class="c2">2</sub>(<var>s′</var>,<var>a′</var>) )</div>
+        </div>
+        <svg class="viz" id="dir" role="img" aria-label="min은 같은 action을 평가한 critic들 사이에서 취한다는 도식" style="margin-top:8px"></svg>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">한 번의 target 계산</div>
+        <svg class="viz" id="bars" role="img" aria-label="Critic 1, Critic 2, clipped target과 참 target 비교"></svg>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">반복하면 — 두 critic의 오차가 무작위일 때 평균 편향</div>
+        <div class="eq-block"><div class="eq eq--wrap"><var>Q</var><sub><var>i</var></sub> = <var>Q</var><sub>true</sub> + <var>b</var> + σ<var>ε</var><sub><var>i</var></sub>, &nbsp; corr(ε<sub>1</sub>, ε<sub>2</sub>) = ρ &nbsp;⇒&nbsp; E[min(<var>Q</var><sub>1</sub>,<var>Q</var><sub>2</sub>)] − <var>Q</var><sub>true</sub> = <var>b</var> − σ√((1 − ρ)/π)</div></div>
+        <svg class="viz" id="bias" role="img" aria-label="σ에 따른 single critic과 clipped double Q의 평균 오차"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">critic 하나만 사용: 평균 오차 = b</span></span>
+          <span class="legend__item t-red">— <span class="muted">min(Q<sub>1</sub>, Q<sub>2</sub>): 평균 오차 = b − σ√((1−ρ)/π)</span></span>
+        </div>
+        <div class="stats" id="mc" style="margin-top:8px"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="qcols">
+          <div class="controls"><div class="panel__title" style="margin:0">한 번의 계산</div>
+            <div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name">Critic 1: Q<sub>1</sub>(s′,a′)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="q1" min="0" max="10" step="0.1" value="8"><input type="number" data-for="q1" step="0.1" aria-label="q1 값"></div>
+            </div>
+            <div class="control accent-gray">
+              <label class="control__label" for="q2"><span class="name">Critic 2: Q<sub>2</sub>(s′,a′)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="q2" min="0" max="10" step="0.1" value="6"><input type="number" data-for="q2" step="0.1" aria-label="q2 값"></div>
+            </div>
+            <div class="control accent-green">
+              <label class="control__label" for="qt"><span class="name">True Q(s′,a′)</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="qt" min="0" max="10" step="0.1" value="6.5"><input type="number" data-for="qt" step="0.1" aria-label="qt 값"></div>
+            </div>
+            <div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+            <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          </div>
+          <div class="controls"><div class="panel__title" style="margin:0">반복 실험</div>
+            <div class="control accent-red">
+              <label class="control__label" for="b"><span class="name">두 critic의 공통 편향 b</span><span class="hint">-1 – 2</span></label>
+              <div class="control__row"><input type="range" id="b" min="-1" max="2" step="0.05" value="0.5"><input type="number" data-for="b" step="0.05" aria-label="b 값"></div>
+            </div>
+            <div class="control accent-gray">
+              <label class="control__label" for="sigma"><span class="name">critic 오차 크기 σ</span><span class="hint">0 – 2</span></label>
+              <div class="control__row"><input type="range" id="sigma" min="0" max="2" step="0.05" value="1"><input type="number" data-for="sigma" step="0.05" aria-label="sigma 값"></div>
+            </div>
+            <div class="control accent-gray">
+              <label class="control__label" for="rho"><span class="name">두 critic 오차 상관 ρ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="rho" min="0" max="1" step="0.05" value="0.3"><input type="number" data-for="rho" step="0.05" aria-label="rho 값"></div>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <label class="toggle"><input type="checkbox" id="done"> <var>s′</var>가 terminal</label>
+          <button type="button" class="btn" id="swap">Q<sub>1</sub> ↔ Q<sub>2</sub></button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>min은 critic 사이의 최솟값입니다.</b> action들 중 가장 작은 Q를 고르는 것이 아닙니다. action a′는 actor가 이미 정했고, 그 한 action에 대한 Q<sub>1</sub>(s′,a′)와 Q<sub>2</sub>(s′,a′) 중 작은 값을 씁니다(위 도식의 세로 방향).</li>
+        <li><b>기본 예시.</b> Critic 1이 8로 과대평가, Critic 2는 6(참값 6.5)입니다. Critic 1만 쓰면 y = 1 + 0.9 × 8 = 8.2(+1.35), clipped target은 1 + 0.9 × 6 = 6.4(−0.45)입니다. 과대평가는 막았지만 약간 과소평가합니다.</li>
+        <li><b>과소평가가 생길 수 있습니다.</b> 두 critic 오차가 공통 편향 없이 무작위이면(b = 0) min은 평균적으로 σ√((1−ρ)/π)만큼 낮습니다. 반대로 두 critic이 함께 크게 과대평가하면(b가 크거나 ρ가 1에 가까우면) min을 써도 과대평가가 남습니다. 아래 그래프에서 빨간 선이 0을 가로지르는 지점을 확인해 보세요.</li>
+        <li><b>Double DQN과의 차이.</b> Double DQN은 network 하나와 그 target copy로 “online이 고르고 target이 평가”합니다. Clipped Double Q-learning은 학습되는 critic이 두 개이고, 선택은 actor가 하며, 두 critic의 평가 중 min을 취하는 <b>비관적(pessimistic)</b> 추정입니다.</li>
+        <li><b>가정.</b> 수치는 설명용이며 실제 TD3 학습 결과가 아닙니다. 반복 실험은 두 critic 오차를 정규분포로 둔 개념 모델이고, 기댓값 공식은 같은 분산의 이변량 정규분포에서 성립합니다(Monte Carlo 값과 비교).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { q1: RLW.control('q1', update), q2: RLW.control('q2', update), qt: RLW.control('qt', update), r: RLW.control('r', update), gamma: RLW.control('gamma', update),
+        b: RLW.control('b', update), sigma: RLW.control('sigma', update), rho: RLW.control('rho', update) };
+      const done = document.getElementById('done'); done.addEventListener('change', update);
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const t = M.clippedDoubleQTarget(v.r, v.gamma, v.q1, v.q2, v.qt, done.checked);
+        const mc = M.clippedMonteCarlo(v.b, v.sigma, v.rho, 20000, 7);
+        return { ...v, done: done.checked, t, mc, exp: M.expectedMinError(v.b, v.sigma, v.rho) };
+      }
+      const sg = (v) => (Math.abs(v) < 5e-4 ? '' : v > 0 ? '+' : '') + fmt(v, 3);
+      const cls = (e) => (e > 5e-4 ? 't-red' : e < -5e-4 ? 't-blue' : 't-green');
+      const badge = (e) => (e > 5e-4 ? '<span class="badge badge--red">과대평가</span>' : e < -5e-4 ? '<span class="badge badge--blue">과소평가</span>' : '<span class="badge badge--green">정확</span>');
+      function cw(el, mx) { return Math.max(320, Math.min(mx, el.clientWidth || mx)); }
+      function render(s) {
+        const t = s.t;
+        // 도식: 세로(critic 사이) min vs 가로(action 사이)
+        const d = document.getElementById('dir'); clear(d);
+        const W = 520, H = 150; d.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const cols = ['a₁', 'a′ = μ(s′)', 'a₃'], x0 = 110, cwid = 120;
+        cols.forEach((c, j) => svg('text', { x: x0 + j * cwid + cwid / 2, y: 16, 'text-anchor': 'middle', 'font-size': 12, class: j === 1 ? 't-strong' : 'label-muted', text: c }, d));
+        [['Critic 1', 'fill-blue', s.q1], ['Critic 2', 'fill-gray', s.q2]].forEach(([nm, fc, v], i) => {
+          const y = 28 + i * 44;
+          svg('text', { x: 8, y: y + 25, 'font-size': 12, class: i === 0 ? 'fill-blue' : 'fill-gray', text: nm }, d);
+          cols.forEach((_, j) => {
+            const on = j === 1, isMin = on && ((i === 0 && t.which === 1) || (i === 1 && t.which === 2));
+            svg('rect', { x: x0 + j * cwid + 6, y, width: cwid - 12, height: 36, rx: 4, class: on ? (isMin ? 'fill-green-bg' : 'fill-bg') : 'fill-gray-bg', stroke: 'currentColor', 'stroke-opacity': on ? 0.6 : 0.15 }, d);
+            svg('text', { x: x0 + j * cwid + cwid / 2, y: y + 23, 'text-anchor': 'middle', 'font-size': 12, class: on ? 'mono' : 'label-muted', text: on ? fmt(v, 2) + (isMin ? ' ← min' : '') : '평가 안 함' }, d);
+          });
+        });
+        svg('text', { x: x0 + 1.5 * cwid, y: 128, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-green', text: '↕ min은 같은 a′를 평가한 critic 사이에서 (O)' }, d);
+        svg('text', { x: x0 + 1.5 * cwid, y: 144, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-red', text: '↔ action들 사이의 최솟값이 아님 (X)' }, d);
+        document.getElementById('stats').innerHTML = [stat('참 target', fmt(t.yTrue, 3), 'green'), stat('min으로 선택', 'Critic ' + t.which + ' (' + fmt(t.qMin, 2) + ')', ''),
+          stat('Clipped target', fmt(t.yClip, 3) + ' (' + sg(t.errClip) + ')', t.errClip > 5e-4 ? 'red' : t.errClip < -5e-4 ? 'blue' : 'green'),
+          stat('Critic 1만 쓴 target', fmt(t.y1, 3) + ' (' + sg(t.err1) + ')', t.err1 > 5e-4 ? 'red' : '')].join('');
+        const rows = [['Critic 1', 'c1', s.q1, t.y1, t.err1, t.which === 1], ['Critic 2', 'c2', s.q2, t.y2, t.err2, t.which === 2], ['Clipped (min)', 't-strong', t.qMin, t.yClip, t.errClip, false]];
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>Q(s′,a′)</th><th>Bellman target</th><th>참 target 대비</th></tr></thead><tbody>' +
+          rows.map(([n, c, q, y, e, m]) => '<tr' + (m ? ' class="is-min"' : '') + '><th><span class="' + c + '">' + n + '</span>' + (m ? ' <span class="badge badge--green">min</span>' : '') + '</th><td class="mono">' + fmt(q, 2) + '</td><td class="mono">' + fmt(y, 3) + '</td><td><b class="' + cls(e) + '">' + sg(e) + '</b> ' + badge(e) + '</td></tr>').join('') +
+          '<tr><th class="t-green">참값</th><td class="mono">' + fmt(s.qt, 2) + '</td><td class="mono">' + fmt(t.yTrue, 3) + '</td><td>—</td></tr></tbody>';
+        const be = document.getElementById('bars'); clear(be);
+        const BW = cw(be, 640), BH = 170; be.setAttribute('viewBox', '0 0 ' + BW + ' ' + BH);
+        const items = [['Critic 1 y₁', t.y1, 'fill-blue'], ['Critic 2 y₂', t.y2, 'fill-gray'], ['Clipped y', t.yClip, 'fill-red'], ['참 target', t.yTrue, 'fill-green']];
+        const lo = Math.min(0, ...items.map((i) => i[1])), hi = Math.max(1, ...items.map((i) => i[1])) * 1.12;
+        const L = 96, xs = RLW.linearScale(lo, hi, L, BW - 50);
+        items.forEach(([n, v, c], i) => { const y = 10 + i * 38; svg('text', { x: 4, y: y + 18, 'font-size': 12, class: 'label-muted', text: n }, be);
+          svg('rect', { x: Math.min(xs(0), xs(v)), y, width: Math.max(1, Math.abs(xs(v) - xs(0))), height: 26, class: c, opacity: 0.85 }, be);
+          svg('text', { x: Math.max(xs(0), xs(v)) + 6, y: y + 18, 'font-size': 12, class: 'mono', text: fmt(v, 3) }, be); });
+        svg('line', { x1: xs(t.yTrue), x2: xs(t.yTrue), y1: 4, y2: BH - 4, class: 'stroke-green', 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }, be);
+        const bi = document.getElementById('bias');
+        const sigs = []; for (let k = 0; k <= 40; k++) sigs.push(k * 0.05);
+        RLW.xyChart(bi, { width: cw(bi, 640), height: 220, xDomain: [0, 2], xLabel: '오차 크기 σ', yLabel: '평균 오차 (Q 단위)', yFormat: (v) => fmt(v, 1),
+          lines: [{ points: sigs.map((x) => [x, s.b]), className: 'stroke-blue' }, { points: sigs.map((x) => [x, M.expectedMinError(s.b, x, s.rho)]), className: 'stroke-red' }],
+          hlines: [{ y: 0, className: 'stroke-green', label: '편향 0', textClass: 'fill-green' }], vlines: [{ x: s.sigma, className: 'stroke-gray', label: 'σ = ' + fmt(s.sigma, 2) }],
+          points: [{ x: s.sigma, y: s.mc.meanErrMin, className: 'fill-red', r: 5 }, { x: s.sigma, y: s.mc.meanErr1, className: 'fill-blue', r: 5 }] });
+        document.getElementById('mc').innerHTML = [stat('critic 하나: 평균 오차 (MC 20000회)', sg(s.mc.meanErr1), ''), stat('min(Q₁,Q₂): 공식', sg(s.exp), s.exp > 5e-4 ? 'red' : s.exp < -5e-4 ? 'blue' : 'green'),
+          stat('min(Q₁,Q₂): Monte Carlo', sg(s.mc.meanErrMin), '')].join('');
+      }
+      function update() { render(compute()); }
+      document.getElementById('swap').addEventListener('click', () => { const a = ctl.q1.get(), b = ctl.q2.get(); ctl.q1.set(b, true); ctl.q2.set(a, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { done.checked = false; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

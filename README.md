@@ -57,7 +57,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Expectation of Max | `lectures/lecture-08/expectation-of-max.html` |
 | 8 | True Q-function vs Noisy Q-function | `lectures/lecture-08/noisy-q-function.html` |
 | 8 | Overestimation Error Propagation | `lectures/lecture-08/overestimation-propagation.html` |
+| 8 | Double Q-learning Noise Decorrelation | `lectures/lecture-08/double-q-noise-decorrelation.html` |
+| 8 | Original Double Q-learning Architecture | `lectures/lecture-08/original-double-q-learning.html` |
 | 8 | DQN vs Double DQN | `lectures/lecture-08/double-dqn.html` |
+| 8 | Target Network Synchronization and Double DQN | `lectures/lecture-08/target-sync-double-dqn.html` |
+| 8 | Generalized Double Q-learning: from argmax to an Actor | `lectures/lecture-08/generalized-double-q.html` |
+| 8 | Clipped Double Q-learning Simulator | `lectures/lecture-08/clipped-double-q.html` |
+| 8 | Epsilon Decay Simulator | `lectures/lecture-08/epsilon-decay.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -184,5 +190,12 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L08 Widget 22** 의 E[max] = μ + d(1 − 2^(1−m))은 독립 ±d 오차 모델에서만 성립하며, 2^m 경우 열거로 계산하고 closed form과 테스트로 대조합니다. 일반적으로 성립하는 것은 부등식 E[max] ≥ max E(Jensen)입니다.
 - **L08 Widget 24** 는 마지막 state 한 곳의 오차만 전파시킵니다. 실제 DQN에서 매 backup마다 새 maximization bias가 더해지는 효과는 해설로만 설명합니다.
 - **L08 Widget 25**: 같은 target network로 평가하므로 Double DQN target ≤ DQN target이 항상 성립함을 무작위 200개 사례로 테스트합니다. 기본 예시에서 Double DQN은 과소평가(−0.9)하며, Double DQN이 정확성을 보장하지 않는다는 점을 그대로 보여줍니다.
+- **Lecture 8 Double Q-learning (2026-12-04 추가, Widget 25–31)**: 학습 흐름(Overestimation → Noise Decorrelation → Double Q-learning → Double DQN → Generalized → Clipped)에 맞추려고 기존 “DQN vs Double DQN”의 표시 번호를 25 → 27로 바꿨습니다. 파일 경로·id·기본값은 그대로라 이미 삽입된 Notion URL은 영향이 없습니다. 명세의 Widget 3(Target Calculator)은 이 위젯을 확장(“Target network 복사” 버튼 이름·설명, online만 gradient update 대상이라는 해설)하는 것으로 대신했고, 명세의 action 이름 A/B/C는 Network A/B와 헷갈리지 않도록 a<sub>1</sub>–a<sub>3</sub>로 유지했습니다. 흐름 nav는 “Overestimation bias / Double Q-learning / Exploration schedule” 세 그룹으로 나눴습니다. 수식은 LaTeX 대신 기존과 같은 HTML/CSS 표기입니다(외부 CDN 금지 규칙).
+- **L08 Widget 25 (오차 상관)**: 명세대로 εA = σZ1, εB = σ(ρZ1 + √(1−ρ²)Z2)로 만듭니다. ρ = 0이면 E[Q_B(â)] = E[Q_true(â)] ≤ max Q_true(평균적으로 과소평가), ρ = 1이면 A의 평가와 같아짐을 테스트합니다. 같은 seed는 ρ와 무관하게 같은 Z1, Z2를 쓰므로 ρ만의 효과가 보입니다.
+- **L08 Widget 26 (Original Double Q-learning)**: 한 transition 반복, Q(s′,·) 고정의 단순화 모델입니다. 실제 알고리즘은 매 step 동전을 던져 Q_A 또는 Q_B 하나만 업데이트합니다(van Hasselt, 2010).
+- **L08 Widget 28 (Target 동기화)**: online 오차를 AR(1)(지속성 κ)로 둔 개념 모델이며 실제 학습 결과가 아닙니다. lag k에서 오차 상관이 κ^k라는 것은 이 모델의 성질입니다. 복사 시점과 N = 1, κ = 1에서 DQN = Double DQN임을 테스트합니다.
+- **L08 Widget 29 (일반화)**: “선택과 평가의 분리” 관점의 연결만 보여주며, DDPG처럼 target actor를 쓰는 등 실제 알고리즘의 세부는 다르다고 명시했습니다.
+- **L08 Widget 30 (Clipped Double Q)**: 같은 분산·상관 ρ의 정규 오차에서 E[min(Q1,Q2)] − Q = b − σ√((1−ρ)/π)를 Monte Carlo와 비교 테스트합니다. TD3(Fujimoto et al., 2018)에서 제안된 방법으로 소개했습니다.
+- **L08 Widget 31 (ε decay)**: exponential decay는 T에서 정확히 ε_final이 되도록 기하 보간으로 정의했습니다(라이브러리마다 정의가 다름). Nature DQN의 1.0 → 0.1(100만 frame) 선형 감소는 논문 설정을 예시로 든 것입니다.
 - `tests/e2e.mjs` 의 대시보드 위젯 수 검사는 이제 `widgets.json`에서 개수를 읽습니다(이전에는 21로 고정되어 Lecture 8 추가 후 맞지 않았음).
 

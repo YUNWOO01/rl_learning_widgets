@@ -807,6 +807,118 @@
     return { aDqn, aDdqn, aTrue: maxArgmax(qTrue).argmax[0], yDqn, yDdqn, trueY, errDqn: yDqn - trueY, errDdqn: yDdqn - trueY };
   }
 
+  /* ---------- Lecture 8: Double Q-learning, Clipped Double Q, ε decay ---------- */
+  const argmax0 = (v) => maxArgmax(v).argmax[0];
+  /** 표준정규 난수 (Box–Muller) */
+  function randn(rng) {
+    let u = 0;
+    while (u <= 1e-12) u = rng();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
+  }
+  /** εA = σZ1, εB = σ(ρZ1 + √(1−ρ²)Z2). ρ가 달라도 같은 seed면 같은 Z1, Z2를 쓴다. */
+  function correlatedErrors(n, sigma, rho, rng) {
+    const r = clamp(rho, -1, 1), s = Math.sqrt(Math.max(0, 1 - r * r));
+    const eA = [], eB = [];
+    for (let i = 0; i < n; i++) {
+      const z1 = randn(rng), z2 = randn(rng);
+      eA.push(sigma * z1); eB.push(sigma * (r * z1 + s * z2));
+    }
+    return { eA, eB };
+  }
+  /** A로 argmax를 고르고 A와 B로 각각 평가. 오차는 참 최댓값 max Q 기준 */
+  function doubleEstimate(trueQ, eA, eB) {
+    const qA = trueQ.map((q, i) => q + eA[i]), qB = trueQ.map((q, i) => q + eB[i]);
+    const aStar = argmax0(trueQ), aSel = argmax0(qA), trueMax = trueQ[aStar];
+    const evalA = qA[aSel], evalB = qB[aSel];
+    return { qA, qB, aStar, aSel, trueMax, trueSel: trueQ[aSel], evalA, evalB, errA: evalA - trueMax, errB: evalB - trueMax };
+  }
+  function doubleEstimatorBias(trueQ, sigma, rho, trials, seed) {
+    const rng = makeRng(seed);
+    let sA = 0, sB = 0, sSel = 0, wrong = 0;
+    for (let k = 0; k < trials; k++) {
+      const { eA, eB } = correlatedErrors(trueQ.length, sigma, rho, rng);
+      const d = doubleEstimate(trueQ, eA, eB);
+      sA += d.errA; sB += d.errB; sSel += d.trueSel - d.trueMax; if (d.aSel !== d.aStar) wrong++;
+    }
+    return { meanErrA: sA / trials, meanErrB: sB / trials, meanSelLoss: sSel / trials, wrongRate: wrong / trials };
+  }
+  /** Original Double Q-learning의 한 쪽 업데이트: 자기 자신으로 고르고 상대로 평가 */
+  function doubleQStep(qSA, selfNext, otherNext, r, gamma, alpha, done) {
+    const g = done ? 0 : gamma;
+    const aSel = argmax0(selfNext);
+    const y = r + g * otherNext[aSel];
+    return { aSel, evalOther: otherNext[aSel], y, ySingle: r + g * selfNext[aSel], td: y - qSA, newQ: qSA + alpha * (y - qSA) };
+  }
+  /**
+   * Target network 동기화 개념 모델: online 오차 e_t는 AR(1)(지속성 κ, 정상분산 σ²)로 천천히 변하고,
+   * target은 N step마다 그 순간의 online을 복사한다. lag k에서 두 오차의 상관 = κ^k.
+   * 오차는 s′에서 평가값 − max Q_true (γ를 곱하기 전).
+   */
+  function syncTimeline(trueQ, T, N, kappa, sigma, seed) {
+    const rng = makeRng(seed), trueMax = Math.max(...trueQ);
+    const k = clamp(kappa, 0, 1), s = Math.sqrt(Math.max(0, 1 - k * k));
+    let e = trueQ.map(() => sigma * randn(rng)), eT = e.slice(), last = 0;
+    const steps = [];
+    let sD = 0, sDD = 0;
+    for (let t = 0; t <= T; t++) {
+      if (t > 0) e = e.map((x) => k * x + s * sigma * randn(rng));
+      if (t % N === 0) { eT = e.slice(); last = t; }
+      const on = trueQ.map((q, i) => q + e[i]), tg = trueQ.map((q, i) => q + eT[i]);
+      const aDqn = argmax0(tg), aDdqn = argmax0(on);
+      const st = { t, lag: t - last, online: on, target: tg, aDqn, aDdqn, errDqn: tg[aDqn] - trueMax, errDdqn: tg[aDdqn] - trueMax, corr: Math.pow(k, t - last) };
+      sD += st.errDqn; sDD += st.errDdqn; steps.push(st);
+    }
+    return { steps, meanErrDqn: sD / (T + 1), meanErrDdqn: sDD / (T + 1) };
+  }
+  /** 연속 action a∈[−2,2]의 개념용 Q 곡선: 참 Q는 a=0.5에서 최대 5, online/target은 서로 다른 곳에 오차 봉우리 */
+  function genQCurves(a, hOn, hTg) {
+    const t = 5 - 0.8 * (a - 0.5) ** 2;
+    return { t, on: t + hOn * Math.exp(-(((a + 1.2) / 0.35) ** 2)), tg: t + hTg * Math.exp(-(((a - 1.5) / 0.35) ** 2)) };
+  }
+  function generalizedDoubleQ(mu, hOn, hTg, r, gamma, grid = 401) {
+    let aOn = -2, aTg = -2, bOn = -Infinity, bTg = -Infinity, bT = -Infinity;
+    for (let i = 0; i < grid; i++) {
+      const a = -2 + (4 * i) / (grid - 1), c = genQCurves(a, hOn, hTg);
+      if (c.on > bOn) { bOn = c.on; aOn = a; }
+      if (c.tg > bTg) { bTg = c.tg; aTg = a; }
+      if (c.t > bT) bT = c.t;
+    }
+    const tg = (a) => genQCurves(a, hOn, hTg).tg, yTrue = r + gamma * bT;
+    const mk = (a) => ({ a, q: tg(a), y: r + gamma * tg(a), err: r + gamma * tg(a) - yTrue });
+    return { yTrue, trueMax: bT, dqn: mk(aTg), ddqn: mk(aOn), ac: mk(clamp(mu, -2, 2)) };
+  }
+  /** Clipped Double Q: 같은 action a′에 대한 두 critic 값 중 작은 쪽으로 target */
+  function clippedDoubleQTarget(r, gamma, q1, q2, qTrue, done) {
+    const g = done ? 0 : gamma, qMin = Math.min(q1, q2), yTrue = r + g * qTrue;
+    const y1 = r + g * q1, y2 = r + g * q2, yClip = r + g * qMin;
+    return { qMin, which: q1 <= q2 ? 1 : 2, y1, y2, yClip, yTrue, err1: y1 - yTrue, err2: y2 - yTrue, errClip: yClip - yTrue };
+  }
+  /** Q_i = Q + b + σ·(상관 ρ인 정규오차) 일 때 E[min(Q1,Q2)] − Q = b − σ√((1−ρ)/π) */
+  function expectedMinError(bias, sigma, rho) { return bias - sigma * Math.sqrt(Math.max(0, 1 - clamp(rho, -1, 1)) / Math.PI); }
+  function clippedMonteCarlo(bias, sigma, rho, trials, seed) {
+    const rng = makeRng(seed);
+    let s1 = 0, sMin = 0;
+    for (let k = 0; k < trials; k++) {
+      const { eA, eB } = correlatedErrors(1, sigma, rho, rng);
+      s1 += bias + eA[0]; sMin += bias + Math.min(eA[0], eB[0]);
+    }
+    return { meanErr1: s1 / trials, meanErrMin: sMin / trials };
+  }
+  /** ε schedule: linear 또는 exponential(기하 보간, T에서 정확히 εf). t ≥ T이면 εf */
+  function epsilonSchedule(t, eps0, epsF, T, kind) {
+    if (T <= 0 || t >= T) return epsF;
+    const f = Math.max(0, t) / T;
+    if (kind === 'exp' && eps0 > 0 && epsF > 0) return eps0 * Math.pow(epsF / eps0, f);
+    return eps0 + (epsF - eps0) * f;
+  }
+  /** 0..t 구간의 평균 ε (사다리꼴 적분) */
+  function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
+    if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
+    let s = 0;
+    for (let i = 0; i <= n; i++) s += (i === 0 || i === n ? 0.5 : 1) * epsilonSchedule((t * i) / n, eps0, epsF, T, kind);
+    return s / n;
+  }
+
   /** 문자열 포매팅: NaN/Infinity를 안전하게 표시 */
   function fmt(x, digits = 2) {
     if (x === null || x === undefined) return '—';
@@ -840,5 +952,8 @@
     utdStats, nStepTarget, chainNStepTargets, dqnKnnStats, linearSgdStep, dot,
     discountedReturn, expectationOfMaxPM, maximizationBias, pongIntercept, pongQ,
     trueQCurve, noisyQ, chainBackupValues, doubleDqnTargets,
+    randn, correlatedErrors, doubleEstimate, doubleEstimatorBias, doubleQStep, syncTimeline,
+    genQCurves, generalizedDoubleQ, clippedDoubleQTarget, expectedMinError, clippedMonteCarlo,
+    epsilonSchedule, epsilonAverage,
   };
 });

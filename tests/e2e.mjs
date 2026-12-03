@@ -67,7 +67,8 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'target-parameter-decay', 'replay-buffer-target-independence', 'ring-buffer-target-update', 'three-processes',
   'algorithm-timeline-comparison', 'utd-ratio-simulator', 'value-propagation-simulator', 'neural-network-generalization',
   'n-step-return', 'dqn-hyperparameters-knn',
-  'predicted-q-vs-return', 'pong-action-values', 'maximization-bias', 'expectation-of-max', 'noisy-q-function', 'overestimation-propagation', 'double-dqn'].map((s) => `lectures/lecture-08/${s}.html`));
+  'predicted-q-vs-return', 'pong-action-values', 'maximization-bias', 'expectation-of-max', 'noisy-q-function', 'overestimation-propagation', 'double-dqn',
+  'double-q-noise-decorrelation', 'original-double-q-learning', 'target-sync-double-dqn', 'generalized-double-q', 'clipped-double-q', 'epsilon-decay'].map((s) => `lectures/lecture-08/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
@@ -813,8 +814,10 @@ for (const w of WIDGETS) {
   const al = () => text(page, '#algos');
   check('L08-25 초기: 참 6.4, DQN 8.2(a2, +1.8), DDQN 5.5(a1, −0.9)', (await st()).includes('6.400') && (await st()).includes('8.200') && (await st()).includes('5.500') && (await al()).includes('+1.800') && (await al()).includes('−0.900'));
   check('L08-25 DQN은 target network로 선택, DDQN은 online으로 선택', (await al()).includes('target network φ′ → a2') && (await al()).includes('online network φ → a1'));
+  check('L08-27 버튼 이름: Target network 복사', (await text(page, '#same')).includes('Target network 복사'));
+  check('L08-27 eyebrow 번호 27', (await text(page, '.eyebrow')).includes('Widget 27'));
   await page.click('#same');
-  check('L08-25 online = target → 두 target 같음', (await st()).match(/DQN target\s*([\d.]+)/)[1] === (await st()).match(/Double DQN target\s*([\d.]+)/)[1]);
+  check('L08-25 Target network 복사 → 두 target 같음', (await st()).match(/DQN target\s*([\d.]+)/)[1] === (await st()).match(/Double DQN target\s*([\d.]+)/)[1]);
   await page.check('#done');
   check('L08-25 terminal → 모든 target = r = 1', ((await st()).match(/1\.000/g) || []).length >= 3);
   await page.uncheck('#done'); await page.click('#reset');
@@ -827,10 +830,128 @@ for (const w of WIDGETS) {
   await ctx.close();
 }
 
+
+/* ---------- L08 Double Q-learning chapter (25–31) ---------- */
+const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = els.find((x) => x.querySelector('.stat__label').textContent.includes(l)); return e ? e.querySelector('.stat__value').textContent : null; }, label);
+{
+  const { page, ctx, errors } = await open(W8('double-q-noise-decorrelation'));
+  const st = () => text(page, '#stats');
+  let s = await st();
+  check('L08-25n 초기(seed 2, ρ=0): a*=a6, A가 a7 선택, A +2.73, B −1.04', s.includes('a6') && s.includes('a7') && s.includes('+2.73') && s.includes('−1.04'), s);
+  check('L08-25n 반복 실험(ρ=0): B로 평가한 평균 오차 < 0', /B로 평가\s*−/.test(await text(page, '#mc')), await text(page, '#mc'));
+  await page.click('[data-rho="1"]');
+  check('L08-25n ρ=1 → A 평가 = B 평가, 효과 사라짐 문구', (await text(page, '#verdict')).includes('효과가 사라집니다') && (await statVal(page, 'A의 평가')) === (await statVal(page, 'B의 평가')));
+  const mc = await text(page, '#mc');
+  const nums = mc.match(/[+−]?\d+\.\d+/g);
+  check('L08-25n ρ=1 반복 평균 A = B', nums && nums[0] === nums[1], mc);
+  await setRange(page, 'sigma', 0);
+  check('L08-25n σ=0 → 오차 없음 문구', (await text(page, '#verdict')).includes('σ = 0') || (await text(page, '#verdict')).includes('효과가 사라집니다'));
+  await page.click('#reset'); await page.click('#resample');
+  check('L08-25n 다시 뽑기 → seed 3', (await page.inputValue('#seed')) === '3');
+  await page.click('#reset');
+  check('L08-25n Reset', (await st()).includes('+2.73'));
+  check('L08-25n 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('original-double-q-learning'));
+  check('L08-26 초기: 기록 없음, y_A 5.5 / y_B 6.4 / A 혼자 8.2', (await text(page, '#log')).includes('아직 업데이트') && (await statVal(page, 'A의 target')) === '5.500' && (await statVal(page, 'B의 target')) === '6.400' && (await statVal(page, 'A 혼자')) === '8.200');
+  await page.click('#stepA');
+  let n = await text(page, '#nets');
+  check('L08-26 Step A → Q_A = 2.750, A만 gradient update 표시', n.includes('Q A(s,a) = 2.750') || n.includes('2.750'));
+  check('L08-26 Step A: 갱신 배지 1개, A 카드', (await page.locator('.net.is-upd').count()) === 1 && (await text(page, '.net.is-upd h3')).includes('Network A'));
+  await page.click('#stepB');
+  check('L08-26 Step B → Q_B = 3.200, B 카드 갱신', (await text(page, '.net.is-upd h3')).includes('Network B') && (await text(page, '.net.is-upd h3')).includes('3.200'));
+  check('L08-26 기록 2줄 + 업데이트 횟수 1 / 1', (await page.locator('#log tbody tr').count()) === 2 && (await statVal(page, '업데이트 횟수')) === '1 / 1');
+  await page.click('#stepR');
+  check('L08-26 Random step → 기록 3줄', (await page.locator('#log tbody tr').count()) === 3);
+  check('L08-26 Double DQN 비교표: online φ만', (await text(page, 'main')).includes('online φ만'));
+  await page.click('#reset');
+  check('L08-26 Reset', (await text(page, '#log')).includes('아직 업데이트'));
+  check('L08-26 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('target-sync-double-dqn'));
+  check('L08-28 초기 t=120, N=50 → lag 20', (await statVal(page, 'lag')).startsWith('20 step'));
+  await setRange(page, 't', 100);
+  const dq = (await statVal(page, 'DQN 오차')).split(' ')[0], dd = (await statVal(page, 'Double DQN 오차')).split(' ')[0];
+  check('L08-28 t=100 (복사 직후) → lag 0, DQN 오차 = DDQN 오차', (await statVal(page, 'lag')).includes('방금 복사') && dq === dd, dq + ' vs ' + dd);
+  await setRange(page, 'N', 1);
+  const avg = await statVal(page, '400 step 평균');
+  check('L08-28 N=1 → 평균 DQN = DDQN', avg.split(' / ')[0] === avg.split(' / ')[1], avg);
+  await page.click('#reset');
+  const avg2 = await statVal(page, '400 step 평균');
+  check('L08-28 기본값: 평균 DDQN 오차 < DQN 오차', parseFloat(avg2.split(' / ')[1].replace('−', '-')) < parseFloat(avg2.split(' / ')[0].replace('−', '-')), avg2);
+  await page.click('#play'); await page.waitForTimeout(400);
+  check('L08-28 Play → t 증가', +(await page.inputValue('#t')) > 120);
+  await page.click('#play');
+  await page.click('#reset');
+  check('L08-28 Reset', (await page.inputValue('#t')) === '120');
+  check('L08-28 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('generalized-double-q'));
+  const cards = () => page.$$eval('#algos > .panel', (e) => e.map((x) => x.textContent));
+  let c = await cards();
+  check('L08-29 초기: DQN 과대평가, Double DQN ≈ 정확, actor a′ = 0.30', c[0].includes('과대평가') && c[1].includes('≈ 정확') && c[2].includes('0.30'), c.join(' || '));
+  await page.click('#toOn');
+  c = await cards();
+  const yOf = (t) => t.match(/= ([\d.]+)참 target/)?.[1] || t.match(/y = .*? = ([\d.]+)/)?.[1];
+  check('L08-29 actor ← online argmax → actor target = Double DQN target', yOf(c[1]) && yOf(c[1]) === yOf(c[2]), yOf(c[1]) + ' vs ' + yOf(c[2]));
+  await page.click('#toTg');
+  c = await cards();
+  check('L08-29 actor ← target argmax → actor도 과대평가', c[2].includes('과대평가'));
+  await page.click('#reset'); await setRange(page, 'hTg', 0); await setRange(page, 'mu', 0.5);
+  check('L08-29 target critic 오차 0 → 과대평가 없음', !(await text(page, '#algos')).includes('과대평가'));
+  await page.click('#reset');
+  check('L08-29 Reset', (await page.inputValue('#mu')) === '0.3');
+  check('L08-29 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('clipped-double-q'));
+  check('L08-30 초기: min = Critic 2, clipped 6.400 (−0.450), Critic 1만 8.200, 참 6.850', (await statVal(page, 'Clipped target')).startsWith('6.400 (−0.450)') && (await statVal(page, 'min으로')).includes('Critic 2') && (await statVal(page, 'Critic 1만')).startsWith('8.200') && (await statVal(page, '참 target')) === '6.850');
+  check('L08-30 도식: critic 사이 min (O), action 사이 아님 (X)', (await page.$eval('#dir', (e) => e.textContent)).includes('critic 사이') && (await page.$eval('#dir', (e) => e.textContent)).includes('아님'));
+  await page.click('#swap');
+  check('L08-30 Q1↔Q2 → min = Critic 1, target 그대로', (await statVal(page, 'min으로')).includes('Critic 1') && (await statVal(page, 'Clipped target')).startsWith('6.400'));
+  await page.click('#reset'); await setRange(page, 'q2', 9);
+  check('L08-30 두 critic 모두 과대평가 → clipped도 과대평가', (await statVal(page, 'Clipped target')).startsWith('8.200') && (await text(page, '#tbl')).split('과대평가').length - 1 >= 3);
+  await page.check('#done');
+  check('L08-30 terminal → target = r', (await statVal(page, 'Clipped target')).startsWith('1.000'));
+  await page.click('#reset');
+  check('L08-30 반복 실험 공식 b − σ√((1−ρ)/π) = +0.028', (await statVal(page, '공식')) === '+0.028');
+  await setRange(page, 'b', 0);
+  check('L08-30 b=0 → min은 평균 과소평가', (await statVal(page, '공식')).startsWith('−'));
+  check('L08-30 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('epsilon-decay'));
+  check('L08-31 초기 linear t=250k: ε 0.775, greedy 0.419', (await statVal(page, 'ε (무작위')) === '0.775' && (await statVal(page, 'greedy action 확률')) === '0.419');
+  await page.click('[data-kind="exp"]');
+  check('L08-31 exponential → ε = 0.1^0.25 = 0.562', (await statVal(page, 'ε (무작위')) === '0.562');
+  await setRange(page, 't', 1500);
+  check('L08-31 t ≥ T → ε_final 고정', (await statVal(page, 'ε (무작위')) === '0.100' && (await statVal(page, '현재 step')).includes('고정'));
+  await page.click('#reset'); await page.click('#play'); await page.waitForTimeout(300); await page.click('#play');
+  check('L08-31 Play → t 증가', +(await page.inputValue('#t')) > 250);
+  await page.click('#reset');
+  check('L08-31 Reset (linear, 0.775)', (await statVal(page, 'ε (무작위')) === '0.775' && (await page.getAttribute('[data-kind="linear"]', 'aria-pressed')) === 'true');
+  check('L08-31 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- L08 flow nav: 모든 Lecture 8 페이지에 새 그룹 ---------- */
 {
   const { page, ctx } = await open(W8('target-network-simulator'));
-  check('L08 flow nav에 Overestimation & Double DQN 그룹 (기존 페이지)', (await text(page, '.flow')).includes('Overestimation & Double DQN') && (await page.locator('.flow a').count()) === 25);
+  const fl = await text(page, '.flow');
+  check('L08 flow nav: Overestimation bias / Double Q-learning / Exploration schedule 그룹, 링크 31개', fl.includes('Overestimation bias') && fl.includes('Double Q-learning') && fl.includes('Exploration schedule') && (await page.locator('.flow a').count()) === 31, fl);
+  const order = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
+  check('L08 flow nav 순서: 오차 상관 → Double Q 원형 → Double DQN → 동기화 → 일반화 → Clipped → ε decay', order.slice(24).join(',') === 'double-q-noise-decorrelation.html,original-double-q-learning.html,double-dqn.html,target-sync-double-dqn.html,generalized-double-q.html,clipped-double-q.html,epsilon-decay.html', order.slice(24).join(','));
+  const missing = [];
+  for (const href of order) { const r = await page.request.get(BASE + W8(href.replace('.html', ''))); if (!r.ok()) missing.push(href); }
+  check('L08 flow nav의 모든 링크가 실제 페이지', missing.length === 0, missing.join(','));
   await page.goto(BASE + W8('double-dqn'));
   check('L08 flow nav 현재 페이지 표시 (aria-current)', (await page.getAttribute('.flow a[aria-current="page"]', 'href')) === 'double-dqn.html');
   await ctx.close();

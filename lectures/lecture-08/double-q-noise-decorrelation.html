@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Double Q-learning Noise Decorrelation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="두 Q 추정치의 오차 상관계수 ρ를 조절하며, A로 고르고 B로 평가하는 double estimator가 과대평가를 얼마나 줄이는지 한 번의 실험과 반복 실험 평균으로 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .net-a { color: var(--c-blue); font-weight: 650; }
+    .net-b { color: var(--c-orange); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html" aria-current="page">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="clipped-double-q.html">㉚ Clipped Double Q</a></li></ol><div class="flow__label">Exploration schedule</div><ol><li><a href="epsilon-decay.html">㉛ ε decay</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 25</div>
+      <h1>Double Q-learning Noise Decorrelation</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 오차가 서로 다르면 “고른 값”을 믿지 않아도 된다</h2>
+      <p>앞의 maximization bias는 <b>같은</b> noisy 추정치로 action을 고르고 그 값을 그대로 읽어서 생겼습니다. 위로 튄 오차가 있는 action이 뽑히기 쉽고, 그 튄 값이 그대로 결과가 되기 때문입니다. 그렇다면 <b>선택은 A로, 평가는 오차가 다른 B로</b> 하면 어떨까요? A가 우연히 높게 본 action이라도 B에서는 그 action의 오차가 위로 튀어 있을 이유가 없으므로, 평균적으로 과대평가가 사라집니다. 이것이 Double Q-learning의 핵심 아이디어(noise decorrelation)이고, 효과는 두 오차가 <b>얼마나 독립적인가</b>(상관계수 ρ)에 달려 있습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Double Q-learning Noise Decorrelation widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">두 추정치의 오차를 만드는 방법 (개념 시뮬레이션)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>Q</var><sub class="net-a">A</sub>(<var>a</var>) = <var>Q</var><sub>true</sub>(<var>a</var>) + ε<sub class="net-a">A</sub>(<var>a</var>), &nbsp; ε<sub class="net-a">A</sub> = σ<var>Z</var><sub>1</sub></div>
+          <div class="eq eq--wrap"><var>Q</var><sub class="net-b">B</sub>(<var>a</var>) = <var>Q</var><sub>true</sub>(<var>a</var>) + ε<sub class="net-b">B</sub>(<var>a</var>), &nbsp; ε<sub class="net-b">B</sub> = σ(ρ<var>Z</var><sub>1</sub> + √(1 − ρ²) <var>Z</var><sub>2</sub>)</div>
+          <div class="eq eq--wrap"><var>â</var> = argmax<sub><var>a</var></sub> <var>Q</var><sub class="net-a">A</sub>(<var>a</var>) &nbsp;→&nbsp; A로 평가: <var>Q</var><sub class="net-a">A</sub>(<var>â</var>) &nbsp;vs&nbsp; B로 평가: <var>Q</var><sub class="net-b">B</sub>(<var>â</var>)</div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">Z<sub>1</sub>, Z<sub>2</sub>는 action마다 독립인 표준정규 난수, ρ는 두 오차의 상관계수입니다.</p>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">한 번의 실험 — action별 Q-value</div>
+        <svg class="viz" id="chart" role="img" aria-label="true Q, network A, network B의 action별 Q-value"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green">● <span class="muted">true Q (참값, 실제로는 모름)</span></span>
+          <span class="legend__item t-blue">● <span class="muted">Network A (선택에 사용)</span></span>
+          <span class="legend__item t-orange">● <span class="muted">Network B</span></span>
+        </div>
+        <div id="verdict" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">반복 실험 — 편향은 평균으로 판단 (같은 σ, 각 ρ마다 1000회)</div>
+        <svg class="viz" id="bias" role="img" aria-label="상관계수 ρ에 따른 평균 오차"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">● <span class="muted">A로 평가 = max<sub>a</sub> Q<sub>A</sub>(a) (single estimator)</span></span>
+          <span class="legend__item t-orange">● <span class="muted">B로 평가 = Q<sub>B</sub>(argmax Q<sub>A</sub>) (double estimator)</span></span>
+        </div>
+        <div class="stats" id="mc" style="margin-top:8px"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="sigma"><span class="name">근사 오차 크기 σ</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="sigma" min="0" max="3" step="0.1" value="1"><input type="number" data-for="sigma" step="0.1" aria-label="sigma 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="rho"><span class="name">오차 상관계수 ρ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="rho" min="0" max="1" step="0.05" value="0"><input type="number" data-for="rho" step="0.05" aria-label="rho 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="2"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" data-rho="0">ρ = 0 (독립)</button>
+          <button type="button" class="btn" data-rho="0.5">ρ = 0.5</button>
+          <button type="button" class="btn" data-rho="1">ρ = 1 (같은 오차)</button>
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>ρ = 0 (독립 오차).</b> B의 오차는 A의 선택과 무관하므로 E[Q<sub>B</sub>(â)] = E[Q<sub>true</sub>(â)] ≤ max<sub>a</sub> Q<sub>true</sub>(a). 즉 평균 과대평가가 사라지고, A가 최적이 아닌 action을 고른 만큼 오히려 <b>과소평가</b>합니다.</li>
+        <li><b>ρ = 1 (같은 오차).</b> ε<sub>B</sub> = ε<sub>A</sub>이므로 Q<sub>B</sub>(â) = Q<sub>A</sub>(â) = max Q<sub>A</sub> — Double Q-learning의 효과가 완전히 사라집니다. 그 사이의 ρ에서는 편향이 점점 커집니다(아래 그래프).</li>
+        <li><b>한 번의 실험으로 판단하지 마세요.</b> seed를 바꾸면 B로 평가해도 과대평가하는 경우(예: seed 3, 8)와 A가 오히려 정확한 경우가 나옵니다. 편향은 반복 실험의 <b>평균</b>(기댓값)입니다.</li>
+        <li><b>“편향 없음”이 아닙니다.</b> double estimator는 max Q<sub>true</sub>의 불편 추정량이 아니라, 대체로 아래쪽으로 치우친 추정량입니다. 과대평가를 줄이는 대신 과소평가가 생길 수 있습니다.</li>
+        <li><b>가정.</b> 오차를 정규분포로 직접 만든 개념 시뮬레이션이며 실제 network 학습 결과가 아닙니다. true Q 값도 설명용입니다. 실제 network의 오차는 같은 데이터·같은 구조로 학습되므로 ρ가 0보다 큰 경우가 많습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const Q = [4.0, 4.6, 5.2, 5.0, 5.6, 6.0, 5.8, 4.9, 4.2], NA = Q.length, AN = (i) => 'a' + (i + 1);
+      const ctl = { sigma: RLW.control('sigma', update), rho: RLW.control('rho', update), seed: RLW.control('seed', update) };
+      const RHOS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+      let mcKey = null, mcCache = null;
+      function compute() {
+        const sigma = ctl.sigma.get(), rho = ctl.rho.get(), seed = ctl.seed.get();
+        const { eA, eB } = M.correlatedErrors(NA, sigma, rho, M.makeRng(seed));
+        const d = M.doubleEstimate(Q, eA, eB);
+        const key = sigma + '|' + seed;
+        if (key !== mcKey) { mcKey = key; mcCache = RHOS.map((r) => M.doubleEstimatorBias(Q, sigma, r, 1000, 1000 + seed)); }
+        const cur = M.doubleEstimatorBias(Q, sigma, rho, 1000, 1000 + seed);
+        return { sigma, rho, seed, d, curve: mcCache, cur };
+      }
+      const sg = (v) => (v > 0 ? '+' : '') + fmt(v, 2);
+      function render(s) {
+        const d = s.d;
+        document.getElementById('stats').innerHTML = [
+          stat('실제 최적 action a*', AN(d.aStar) + ' (Q = ' + fmt(d.trueMax, 2) + ')', 'green'),
+          stat('Network A가 고른 â', AN(d.aSel) + (d.aSel === d.aStar ? ' (최적)' : ' (최적 아님)'), 'blue'),
+          stat('선택한 action의 실제 Q', fmt(d.trueSel, 2), ''),
+          stat('A의 평가 Q<sub>A</sub>(â)', fmt(d.evalA, 2) + ' (' + sg(d.errA) + ')', d.errA > 0 ? 'red' : 'blue'),
+          stat('B의 평가 Q<sub>B</sub>(â)', fmt(d.evalB, 2) + ' (' + sg(d.errB) + ')', d.errB > 0 ? 'red' : 'blue'),
+        ].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(640, el.clientWidth || 640));
+        const all = [...Q, ...d.qA, ...d.qB];
+        const pts = (arr) => arr.map((v, i) => [i, v]);
+        RLW.xyChart(el, { width: cw, height: 270, xDomain: [-0.4, NA - 0.6], yDomain: [Math.floor(Math.min(...all, 3)), Math.ceil(Math.max(...all, 7))],
+          xTicks: Q.map((_, i) => i), xFormat: (t) => AN(t), xLabel: 'action', yLabel: 'Q-value',
+          lines: [{ points: pts(Q), className: 'stroke-green', dots: true, dotClass: 'fill-green' }, { points: pts(d.qA), className: 'stroke-blue', dots: true, dotClass: 'fill-blue', width: 1.5 },
+            { points: pts(d.qB), className: 'stroke-orange', dots: true, dotClass: 'fill-orange', width: 1.5, dashed: true }],
+          vlines: [{ x: d.aSel, className: 'stroke-blue', label: 'â = ' + AN(d.aSel), textClass: 'fill-blue' }],
+          hlines: [{ y: d.trueMax, className: 'stroke-green', label: 'max Q_true = ' + fmt(d.trueMax, 2), textClass: 'fill-green' }],
+          points: [{ x: d.aSel, y: d.evalA, className: 'fill-blue', r: 6 }, { x: d.aSel, y: d.evalB, className: 'fill-orange', r: 6 }, { x: d.aStar, y: d.trueMax, className: 'fill-green', ring: true }] });
+        let v;
+        if (s.rho >= 1 - 1e-9) v = '<b>ρ = 1</b>: 두 network의 오차가 같아서 B로 평가해도 A의 값과 똑같습니다(' + fmt(d.evalA, 2) + ' = ' + fmt(d.evalB, 2) + '). Double Q-learning의 효과가 사라집니다.';
+        else if (s.sigma === 0) v = '오차가 없으므로(σ = 0) 두 평가 모두 정확합니다.';
+        else v = '이번 실험: A로 평가하면 <b class="' + (d.errA > 0 ? 't-red' : 't-blue') + '">' + sg(d.errA) + '</b>, B로 평가하면 <b class="' + (d.errB > 0 ? 't-red' : 't-blue') + '">' + sg(d.errB) + '</b>. ' +
+          (d.errB > d.errA ? '이번에는 B 쪽 오차가 더 큽니다 — 한 번의 결과는 우연에 좌우되므로 아래 평균을 보세요.' : 'B의 오차는 A가 고른 action에 맞춰 튀어 있지 않으므로 과대평가가 줄었습니다.');
+        document.getElementById('verdict').innerHTML = v;
+        const be = document.getElementById('bias');
+        const bw = Math.max(320, Math.min(640, be.clientWidth || 640));
+        RLW.xyChart(be, { width: bw, height: 220, xDomain: [0, 1], xTicks: [0, 0.2, 0.4, 0.6, 0.8, 1], xFormat: (t) => fmt(t, 1), xLabel: '오차 상관계수 ρ', yLabel: '평균 오차',
+          yFormat: (t) => fmt(t, 1),
+          lines: [{ points: RHOS.map((r, i) => [r, s.curve[i].meanErrA]), className: 'stroke-blue', dots: true, dotClass: 'fill-blue' }, { points: RHOS.map((r, i) => [r, s.curve[i].meanErrB]), className: 'stroke-orange', dots: true, dotClass: 'fill-orange' }],
+          hlines: [{ y: 0, className: 'stroke-green', label: '편향 0', textClass: 'fill-green' }], vlines: [{ x: s.rho, className: 'stroke-gray', label: 'ρ = ' + fmt(s.rho, 2) }] });
+        document.getElementById('mc').innerHTML = [stat('현재 ρ, 1000회 평균: A로 평가', sg(s.cur.meanErrA), s.cur.meanErrA > 0.005 ? 'red' : ''),
+          stat('현재 ρ, 1000회 평균: B로 평가', sg(s.cur.meanErrB), s.cur.meanErrB > 0.005 ? 'red' : s.cur.meanErrB < -0.005 ? 'blue' : ''),
+          stat('A가 최적이 아닌 action을 고른 비율', fmt(100 * s.cur.wrongRate, 1) + '%', '')].join('');
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-rho]').forEach((b) => b.addEventListener('click', () => { ctl.rho.set(+b.dataset.rho, true); update(); }));
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

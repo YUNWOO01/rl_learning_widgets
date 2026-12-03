@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Target Network Synchronization and Double DQN · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="online network는 매 step, target network는 N step마다 복사될 때 두 network 오차의 상관(κ^lag)과 DQN·Double DQN target 오차가 시간에 따라 어떻게 달라지는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .net-on { color: var(--c-blue); font-weight: 650; }
+    .net-tg { color: var(--c-orange); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html" aria-current="page">㉘ Target 동기화</a></li><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="clipped-double-q.html">㉚ Clipped Double Q</a></li></ol><div class="flow__label">Exploration schedule</div><ol><li><a href="epsilon-decay.html">㉛ ε decay</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 28</div>
+      <h1>Target Network Synchronization and Double DQN</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Double DQN의 “두 번째 추정치”는 과거의 자기 자신이다</h2>
+      <p>Double DQN은 평가자로 target network를 재사용합니다. 그런데 target network는 별도로 학습된 network가 아니라 N step 전의 online network를 복사한 것입니다. 복사 직후에는 두 network가 <b>완전히 같고</b>, 이후 online이 학습되면서 조금씩 달라집니다. 이 위젯은 이 시간 차이(lag)가 두 network의 오차를 얼마나 떼어 놓는지를 개념 모델로 보여 줍니다. 파라미터가 다르다고 오차가 독립인 것은 아니라는 점이 핵심입니다. (target network의 복사 주기 자체는 앞의 <a href="hard-update-timeline.html">⑥ Hard update lag</a>에서 다뤘습니다.)</p>
+    </section>
+
+    <section class="widget" aria-label="Target Network Synchronization and Double DQN widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">개념 모델 — online 오차는 천천히 변하고, target은 N step마다 그 순간을 복사</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><span class="net-on">online</span>: <var>Q</var><sub>φ<sub><var>t</var></sub></sub>(<var>s′</var>,<var>a</var>) = <var>Q</var><sub>true</sub>(<var>s′</var>,<var>a</var>) + <var>e</var><sub><var>t</var></sub>(<var>a</var>), &nbsp; <var>e</var><sub><var>t</var>+1</sub> = κ<var>e</var><sub><var>t</var></sub> + √(1 − κ²) σ<var>ξ</var><sub><var>t</var></sub></div>
+          <div class="eq eq--wrap"><span class="net-tg">target</span>: <var>t</var>가 N의 배수이면 φ′ ← φ<sub><var>t</var></sub> (복사), 아니면 그대로 &nbsp;⇒&nbsp; 두 오차의 상관 = κ<sup>lag</sup></div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">κ = 한 step 동안 online network의 오차가 얼마나 유지되는가(1에 가까울수록 천천히 변함). ξ<sub>t</sub>는 표준정규 난수입니다.</p>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">파라미터의 시간 차이 — Q(s′, a<sub>2</sub>)의 online 값과 target 값</div>
+        <svg class="viz" id="tl" role="img" aria-label="training step에 따른 online과 target의 Q 값"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">online Q<sub>φ</sub> (매 step 변경)</span></span>
+          <span class="legend__item t-orange">— <span class="muted">target Q<sub>φ′</sub> (N step마다 복사)</span></span>
+          <span class="legend__item t-green">- - <span class="muted">참값</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">오차의 상관 κ<sup>lag</sup>와 그때의 target 오차</div>
+        <svg class="viz" id="corr" role="img" aria-label="training step에 따른 online과 target 오차의 상관"></svg>
+        <svg class="viz" id="err" role="img" aria-label="training step에 따른 DQN과 Double DQN의 평가값 오차" style="margin-top:6px"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">— <span class="muted">상관 κ<sup>lag</sup> (위)</span></span>
+          <span class="legend__item t-red">— <span class="muted">DQN: max Q<sub>φ′</sub> − max Q<sub>true</sub></span></span>
+          <span class="legend__item t-blue">— <span class="muted">Double DQN: Q<sub>φ′</sub>(argmax Q<sub>φ</sub>) − max Q<sub>true</sub></span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="t"><span class="name">현재 training step <var>t</var></span><span class="hint">0 – 400</span></label>
+              <div class="control__row"><input type="range" id="t" min="0" max="400" step="1" value="120"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="N"><span class="name">target 복사 주기 N</span><span class="hint">1 – 200</span></label>
+              <div class="control__row"><input type="range" id="N" min="1" max="200" step="1" value="50"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="kappa"><span class="name">오차 지속성 κ</span><span class="hint">0.5 – 1</span></label>
+              <div class="control__row"><input type="range" id="kappa" min="0.5" max="1" step="0.005" value="0.98"><input type="number" data-for="kappa" step="0.005" aria-label="kappa 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="sigma"><span class="name">오차 크기 σ</span><span class="hint">0 – 2</span></label>
+              <div class="control__row"><input type="range" id="sigma" min="0" max="2" step="0.1" value="1"><input type="number" data-for="sigma" step="0.1" aria-label="sigma 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="play">▶ Play</button>
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>복사 직후(lag = 0)에는 DQN = Double DQN.</b> online과 target이 같으면 argmax를 어느 쪽으로 하든 같습니다. 빨간 선과 파란 선이 복사 시점마다 다시 만납니다. N = 1(매 step 복사)이면 항상 같습니다.</li>
+        <li><b>lag가 커질수록 상관이 줄고 효과가 커집니다.</b> 하지만 κ가 1에 가까우면(network가 천천히 변하면) N step이 지나도 오차 상관이 높게 남아, 평균 과대평가가 조금만 줄어듭니다(κ = 0.999로 바꿔 보세요).</li>
+        <li><b>시간 차이 ≠ 독립.</b> 실제 online과 target은 같은 구조, 같은 replay buffer의 데이터, 비슷한 파라미터를 공유합니다. 그래서 Double DQN의 decorrelation은 Original Double Q-learning보다 약하고, 과대평가를 줄이지만 없애지는 못합니다.</li>
+        <li><b>한 구간만 보지 마세요.</b> 개별 step에서는 Double DQN의 오차가 0보다 크거나 DQN보다 나을 수도, 아닐 수도 있습니다. 비교는 전체 400 step 평균(상단 수치)으로 합니다.</li>
+        <li><b>가정.</b> online 오차를 AR(1) 과정으로 둔 개념 시뮬레이션입니다. 실제 DQN 학습 결과가 아니며, 참 Q 값 [5, 6, 5.6, 4.5, 5.3]과 κ는 설명용입니다. 오차는 γ를 곱하기 전 s′에서의 평가값 오차입니다(target 오차 = γ × 이 값).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const Q = [5, 6, 5.6, 4.5, 5.3], T = 400, AN = (i) => 'a' + (i + 1), TM = Math.max(...Q);
+      const ctl = { t: RLW.control('t', () => { player.pause(); update(); }), N: RLW.control('N', onParam), kappa: RLW.control('kappa', onParam), sigma: RLW.control('sigma', onParam), seed: RLW.control('seed', onParam) };
+      const player = RLW.Player({ interval: 60, button: document.getElementById('play'),
+        onStart: () => { if (ctl.t.get() >= T) ctl.t.set(0, true); },
+        onTick: () => { if (ctl.t.get() >= T) return false; ctl.t.set(ctl.t.get() + 1, true); update(); return ctl.t.get() < T; } });
+      function onParam() { player.pause(); update(); }
+      function compute() {
+        const N = ctl.N.get(), kappa = ctl.kappa.get(), sigma = ctl.sigma.get(), seed = ctl.seed.get(), t = ctl.t.get();
+        const run = M.syncTimeline(Q, T, N, kappa, sigma, seed);
+        return { N, kappa, sigma, seed, t, run, cur: run.steps[t] };
+      }
+      const sg = (v) => (v > 0 ? '+' : '') + fmt(v, 3);
+      function cw(el) { return Math.max(320, Math.min(680, el.clientWidth || 680)); }
+      function render(s) {
+        const c = s.cur, st = s.run.steps;
+        document.getElementById('stats').innerHTML = [stat('마지막 복사 이후 lag', c.lag + ' step' + (c.lag === 0 ? ' (방금 복사)' : ''), 'orange'),
+          stat('online·target 오차 상관 κ<sup>lag</sup>', fmt(c.corr, 3), ''),
+          stat('step ' + s.t + ' DQN 오차', sg(c.errDqn) + ' (' + AN(c.aDqn) + ')', c.errDqn > 1e-9 ? 'red' : 'blue'),
+          stat('step ' + s.t + ' Double DQN 오차', sg(c.errDdqn) + ' (' + AN(c.aDdqn) + ')', c.errDdqn > 1e-9 ? 'red' : 'blue'),
+          stat('400 step 평균 DQN / DDQN', sg(s.run.meanErrDqn) + ' / ' + sg(s.run.meanErrDdqn), '')].join('');
+        const copies = []; for (let k = 0; k <= T; k += s.N) copies.push(k);
+        const showCopies = copies.length <= 25;
+        const el = document.getElementById('tl');
+        RLW.xyChart(el, { width: cw(el), height: 200, xDomain: [0, T], xLabel: 'training step', yLabel: 'Q(s′, a2)',
+          lines: [{ points: st.map((x) => [x.t, x.online[1]]), className: 'stroke-blue', width: 1.5 }, { points: st.map((x) => [x.t, x.target[1]]), className: 'stroke-orange', width: 2 }],
+          hlines: [{ y: Q[1], className: 'stroke-green', label: '참값 ' + fmt(Q[1], 1), textClass: 'fill-green' }],
+          vlines: [{ x: s.t, className: 'stroke-gray', label: 't = ' + s.t }] });
+        const ce = document.getElementById('corr');
+        RLW.xyChart(ce, { width: cw(ce), height: 130, xDomain: [0, T], yDomain: [0, 1], yTicks: [0, 0.5, 1], yFormat: (v) => fmt(v, 1), yLabel: '상관',
+          lines: [{ points: st.map((x) => [x.t, x.corr]), className: 'stroke-gray', width: 1.5 }], vlines: [{ x: s.t, className: 'stroke-gray' }],
+          bands: showCopies ? copies.map((k) => ({ x0: k, x1: k + Math.max(1, T / 200), className: 'fill-orange-bg' })) : [] });
+        const ee = document.getElementById('err');
+        RLW.xyChart(ee, { width: cw(ee), height: 200, xDomain: [0, T], xLabel: 'training step (주황 띠 = target 복사)', yLabel: '평가값 오차',
+          lines: [{ points: st.map((x) => [x.t, x.errDqn]), className: 'stroke-red', width: 1.5 }, { points: st.map((x) => [x.t, x.errDdqn]), className: 'stroke-blue', width: 1.5 }],
+          hlines: [{ y: 0, className: 'stroke-green', label: '오차 0', textClass: 'fill-green' }], vlines: [{ x: s.t, className: 'stroke-gray' }],
+          bands: showCopies ? copies.map((k) => ({ x0: k, x1: k + Math.max(1, T / 200), className: 'fill-orange-bg' })) : [],
+          points: [{ x: s.t, y: c.errDqn, className: 'fill-red', r: 4 }, { x: s.t, y: c.errDdqn, className: 'fill-blue', r: 4 }] });
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { player.pause(); ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
