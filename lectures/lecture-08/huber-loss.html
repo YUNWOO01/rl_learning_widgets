@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Huber Loss vs Squared Error · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="TD error δ와 Huber threshold κ를 조절하며 squared error와 Huber loss의 값·δ에 대한 gradient를 비교하고, Huber loss가 큰 오차 영역에서 선형으로 증가해 gradient 크기를 κ로 제한함을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html" aria-current="page">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 36</div>
+      <h1>Huber Loss vs Squared Error</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — TD error가 가끔 매우 커진다</h2>
+      <p>Q-learning의 target y는 bootstrapping으로 만들어지므로, target network가 바뀐 직후나 보상 scale이 큰 문제에서 일부 sample의 TD error δ가 매우 커질 수 있습니다. squared error ½δ²의 gradient는 δ 자체라서, 이런 sample 하나가 parameter update를 지배하고 학습을 불안정하게 만들 수 있습니다. <b>Huber loss</b>는 |δ| ≤ κ에서는 squared error와 같고, 그 바깥에서는 선형으로만 증가해 <b>δ에 대한 gradient 크기를 κ로 제한</b>합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Huber Loss vs Squared Error widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">TD error δ = y − Q<sub>φ</sub>(s,a)에 대한 두 loss</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">Squared error: <var>L</var>(δ) = ½δ², &nbsp; d<var>L</var>/dδ = δ</div>
+          <div class="eq eq--wrap">Huber: <var>L</var><sub>κ</sub>(δ) = ½δ² (|δ| ≤ κ), &nbsp; κ(|δ| − ½κ) (|δ| &gt; κ), &nbsp; d<var>L</var><sub>κ</sub>/dδ = clip(δ, −κ, κ)</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="btn-row" style="margin-bottom:6px">
+          <span class="seg" role="group" aria-label="그래프 종류"><button type="button" data-view="loss" aria-pressed="true">Loss 그래프</button><button type="button" data-view="grad" aria-pressed="false">Gradient 그래프 (dL/dδ)</button></span>
+        </div>
+        <svg class="viz" id="chart" role="img" aria-label="TD error에 따른 squared error와 Huber loss"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-red">— <span class="muted">Squared error</span></span>
+          <span class="legend__item t-blue">— <span class="muted">Huber loss</span></span>
+          <span class="legend__item t-gray">┆ <span class="muted">±κ (경계)</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">큰 TD error 하나가 섞였을 때 (예: target이 크게 바뀐 직후)</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="delta"><span class="name">TD error δ</span><span class="hint">-6 – 6</span></label>
+              <div class="control__row"><input type="range" id="delta" min="-6" max="6" step="0.1" value="2.5"><input type="number" data-for="delta" step="0.1" aria-label="delta 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="kappa"><span class="name">Huber threshold κ</span><span class="hint">0.1 – 3</span></label>
+              <div class="control__row"><input type="range" id="kappa" min="0.1" max="3" step="0.1" value="1"><input type="number" data-for="kappa" step="0.1" aria-label="kappa 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>작은 오차에서는 같습니다.</b> |δ| ≤ κ이면 두 loss와 gradient가 정확히 같습니다. κ 경계에서 Huber loss는 값과 기울기가 모두 이어집니다(꺾이지 않음).</li>
+        <li><b>큰 오차에서 gradient가 κ로 고정됩니다.</b> δ = 6이면 squared error의 dL/dδ는 6, Huber(κ = 1)는 1입니다. 그래프를 Gradient로 바꿔 보면 Huber는 ±κ에서 평평해집니다. 방향(부호)은 그대로입니다.</li>
+        <li><b>“sample별” 제한입니다.</b> Huber loss는 각 sample의 δ에 대한 기여를 제한할 뿐, network 전체 gradient의 크기를 직접 제한하지는 않습니다. 전체 gradient 벡터의 크기 제한은 <a href="gradient-norm-clipping.html">㊲ Gradient Norm Clipping</a>이 하며, 두 방법은 수학적으로 같은 것이 아닙니다.</li>
+        <li><b>대가.</b> 큰 오차를 “덜 믿기” 때문에, 큰 δ가 진짜 신호일 때는 학습이 느려질 수 있습니다. κ = 1은 흔히 쓰는 값(Nature DQN의 error clipping [−1, 1]과 같은 gradient)이지만 모든 문제의 최적값은 아닙니다. 보상 scale에 따라 달라집니다.</li>
+        <li><b>미분 기준.</b> 여기의 gradient는 δ에 대한 미분입니다. δ = y − Q<sub>φ</sub>(s,a)이고 y를 상수로 보면 φ에 대한 gradient는 −(dL/dδ)∇<sub>φ</sub>Q<sub>φ</sub>(s,a)입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { delta: RLW.control('delta', update), kappa: RLW.control('kappa', update) };
+      let view = 'loss';
+      document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.view; document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); update(); }));
+      function compute() {
+        const d = ctl.delta.get(), k = ctl.kappa.get();
+        return { d, k, ls: M.squaredLoss(d), lh: M.huberLoss(d, k), gs: d, gh: M.huberGrad(d, k), inside: Math.abs(d) <= k };
+      }
+      function render(s) {
+        document.getElementById('cur').innerHTML = 'δ = ' + fmt(s.d, 2) + ', κ = ' + fmt(s.k, 2) + ' → ' + (s.inside ? '|δ| ≤ κ: 두 식이 같음' : '|δ| &gt; κ: Huber는 선형 구간 κ(|δ| − ½κ) = ' + fmt(s.k, 2) + ' × (' + fmt(Math.abs(s.d), 2) + ' − ' + fmt(s.k / 2, 2) + ') = ' + fmt(s.lh, 3));
+        document.getElementById('stats').innerHTML = [stat('Squared error ½δ²', fmt(s.ls, 3), 'red'), stat('Huber loss', fmt(s.lh, 3), 'blue'),
+          stat('dL/dδ (squared)', fmt(s.gs, 3), 'red'), stat('dL/dδ (Huber)', fmt(s.gh, 3) + (s.inside ? '' : ' (κ로 제한)'), 'blue'),
+          stat('구간', s.inside ? '|δ| ≤ κ (quadratic)' : '|δ| > κ (linear)', s.inside ? 'green' : 'orange')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        const L = view === 'loss';
+        RLW.xyChart(el, { width: cw, height: 260, xDomain: [-6, 6], xTicks: [-6, -4, -2, 0, 2, 4, 6], xLabel: 'TD error δ', yLabel: L ? 'loss' : 'dL/dδ',
+          yDomain: L ? [0, 18] : [-6.5, 6.5],
+          curves: [{ fn: (x) => (L ? M.squaredLoss(x) : x), className: 'stroke-red', samples: 240 }, { fn: (x) => (L ? M.huberLoss(x, s.k) : M.huberGrad(x, s.k)), className: 'stroke-blue', samples: 240 }],
+          vlines: [{ x: -s.k, className: 'stroke-gray' }, { x: s.k, className: 'stroke-gray', label: 'κ = ' + fmt(s.k, 1) }],
+          points: [{ x: s.d, y: L ? s.ls : s.gs, className: 'fill-red', r: 5, label: fmt(L ? s.ls : s.gs, 2), labelClass: 'fill-red' }, { x: s.d, y: L ? s.lh : s.gh, className: 'fill-blue', r: 5, label: fmt(L ? s.lh : s.gh, 2), labelClass: 'fill-blue' }] });
+        const ex = [0.5, 1, 2, 5, 20];
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>δ</th><th>½δ²</th><th>Huber (κ = ' + fmt(s.k, 1) + ')</th><th>dL/dδ squared</th><th>dL/dδ Huber</th></tr></thead><tbody>' +
+          ex.map((d) => '<tr><td class="mono">' + fmt(d, 1) + '</td><td class="mono">' + fmt(M.squaredLoss(d), 2) + '</td><td class="mono">' + fmt(M.huberLoss(d, s.k), 2) + '</td><td class="mono">' + fmt(d, 1) + '</td><td class="mono">' + fmt(M.huberGrad(d, s.k), 2) + '</td></tr>').join('') + '</tbody>';
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); view = 'loss'; document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.view === 'loss' ? 'true' : 'false')); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

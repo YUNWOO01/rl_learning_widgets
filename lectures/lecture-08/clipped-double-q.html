@@ -25,6 +25,14 @@
     .qcols { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
     @media (max-width: 640px) { .qcols { grid-template-columns: minmax(0,1fr); } }
     tr.is-min td { background: var(--c-green-bg); }
+    .td3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+    @media (max-width: 640px) { .td3 { grid-template-columns: minmax(0,1fr); } }
+    .td3 .bx { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; font-size: var(--fs-sm); }
+    .td3 .bx.on { border-color: var(--c-blue); }
+    .td3 .bx.tg { border-color: var(--c-orange); }
+    .td3 .bx.act { border-style: dashed; }
+    .td3 .full { grid-column: 1 / -1; text-align: center; }
+    .td3 .ar { grid-column: 1 / -1; text-align: center; color: var(--fg-muted); font-size: 12px; }
   </style>
 </head>
 <body>
@@ -39,10 +47,10 @@
 
   <main class="page">
     <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
-    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="clipped-double-q.html" aria-current="page">㉚ Clipped Double Q</a></li></ol><div class="flow__label">Exploration schedule</div><ol><li><a href="epsilon-decay.html">㉛ ε decay</a></li></ol></nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html" aria-current="page">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
 
     <header class="widget-header">
-      <div class="eyebrow">Lecture 8 · Widget 30</div>
+      <div class="eyebrow">Lecture 8 · Widget 31</div>
       <h1>Clipped Double Q-learning Simulator</h1>
     </header>
 
@@ -78,6 +86,32 @@
           <span class="legend__item t-red">— <span class="muted">min(Q<sub>1</sub>, Q<sub>2</sub>): 평균 오차 = b − σ√((1−ρ)/π)</span></span>
         </div>
         <div class="stats" id="mc" style="margin-top:8px"></div>
+      </div>
+
+
+      <div class="panel">
+        <div class="panel__title">전체 구조 — online critic 2개, target critic 2개, actor (TD3식)</div>
+        <div class="td3">
+          <div class="bx act full"><b>Actor</b> (별도 network) μ<sub>θ</sub>, target actor μ<sub>θ′</sub> → 다음 action <var>a′</var> = μ<sub>θ′</sub>(<var>s′</var>) <span class="faint">(TD3는 여기에 작은 noise를 더함)</span></div>
+          <div class="ar">↓ 같은 a′를 두 target critic이 평가</div>
+          <div class="bx tg"><span class="t-orange"><b>Target critic 1</b></span> Q<sub>θ1′</sub>(s′, a′)</div>
+          <div class="bx tg"><span class="t-orange"><b>Target critic 2</b></span> Q<sub>θ2′</sub>(s′, a′)</div>
+          <div class="ar">↘ min ↙</div>
+          <div class="bx full"><var>y</var> = r + γ min(Q<sub>θ1′</sub>, Q<sub>θ2′</sub>) — <b>하나의 target</b></div>
+          <div class="ar">↓ 두 online critic이 같은 y로 regression (gradient update)</div>
+          <div class="bx on"><span class="t-blue"><b>Online critic 1</b></span> Q<sub>θ1</sub>(s, a) ← minimize (Q<sub>θ1</sub> − y)²</div>
+          <div class="bx on"><span class="t-blue"><b>Online critic 2</b></span> Q<sub>θ2</sub>(s, a) ← minimize (Q<sub>θ2</sub> − y)²</div>
+          <div class="ar">↑ target critic·target actor는 online에서 soft update(θ′ ← τθ + (1−τ)θ′)로만 바뀜</div>
+        </div>
+        <div class="table-wrap" style="margin-top:10px"><table class="data">
+          <thead><tr><th></th><th>Double DQN</th><th>Clipped Double Q-learning (TD3)</th></tr></thead>
+          <tbody>
+            <tr><th>Q network 수</th><td>2 (online φ, target φ′)</td><td>4 (online critic 2 + target critic 2), 여기에 actor·target actor</td></tr>
+            <tr><th>gradient update 대상</th><td>online φ 하나</td><td>online critic 둘 다 + actor</td></tr>
+            <tr><th>action 선택</th><td>online Q의 argmax</td><td>actor</td></tr>
+            <tr><th>target</th><td>target Q 하나로 평가</td><td>두 target critic의 <b>min</b></td></tr>
+          </tbody>
+        </table></div>
       </div>
 
       <div class="panel">
@@ -135,7 +169,8 @@
         <li><b>기본 예시.</b> Critic 1이 8로 과대평가, Critic 2는 6(참값 6.5)입니다. Critic 1만 쓰면 y = 1 + 0.9 × 8 = 8.2(+1.35), clipped target은 1 + 0.9 × 6 = 6.4(−0.45)입니다. 과대평가는 막았지만 약간 과소평가합니다.</li>
         <li><b>과소평가가 생길 수 있습니다.</b> 두 critic 오차가 공통 편향 없이 무작위이면(b = 0) min은 평균적으로 σ√((1−ρ)/π)만큼 낮습니다. 반대로 두 critic이 함께 크게 과대평가하면(b가 크거나 ρ가 1에 가까우면) min을 써도 과대평가가 남습니다. 아래 그래프에서 빨간 선이 0을 가로지르는 지점을 확인해 보세요.</li>
         <li><b>Double DQN과의 차이.</b> Double DQN은 network 하나와 그 target copy로 “online이 고르고 target이 평가”합니다. Clipped Double Q-learning은 학습되는 critic이 두 개이고, 선택은 actor가 하며, 두 critic의 평가 중 min을 취하는 <b>비관적(pessimistic)</b> 추정입니다.</li>
-        <li><b>가정.</b> 수치는 설명용이며 실제 TD3 학습 결과가 아닙니다. 반복 실험은 두 critic 오차를 정규분포로 둔 개념 모델이고, 기댓값 공식은 같은 분산의 이변량 정규분포에서 성립합니다(Monte Carlo 값과 비교).</li>
+        <li><b>왜 효과적인가는 완전히 증명된 것이 아닙니다.</b> 과대평가된 값을 actor가 쫓아가는 악순환을 끊는다는 직관과 실험 결과로 뒷받침되지만, 모든 문제에서 성능 향상이 보장되는 것은 아닙니다.</li>
+        <li><b>가정.</b> 수치는 설명용이며 실제 TD3 학습 결과가 아닙니다. 구조도는 TD3 원 논문의 구성을 단순화한 것입니다(원 논문은 actor를 critic 1 기준으로, critic보다 드물게 업데이트). 반복 실험은 두 critic 오차를 정규분포로 둔 개념 모델이고, 기댓값 공식은 같은 분산의 이변량 정규분포에서 성립합니다(Monte Carlo 값과 비교).</li>
       </ul>
     </section>
   </main>

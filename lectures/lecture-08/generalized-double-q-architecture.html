@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generalized Double Q-learning Architecture: Greedy Policy → Policy · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Double DQN과 Actor-Critic의 선택·평가 구조를 나란히 놓고, max를 greedy policy의 기댓값으로 바꿔 일반 policy π_θ의 target E[Q_φ′(s′,a′)]까지 확장하는 수식 과정을 따라가는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .net-on { color: var(--c-blue); font-weight: 650; }
+    .net-tg { color: var(--c-orange); font-weight: 650; }
+    .arch { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 680px) { .arch { grid-template-columns: minmax(0,1fr); } }
+    .flowbox { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+    .flowbox .bx { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; font-size: var(--fs-sm); text-align: center; }
+    .flowbox .bx.on { border-color: var(--c-blue); color: var(--c-blue); }
+    .flowbox .bx.tg { border-color: var(--c-orange); color: var(--c-orange); }
+    .flowbox .bx.pol { border-style: dashed; }
+    .flowbox .ar { text-align: center; color: var(--fg-muted); font-size: 12px; }
+    .deriv { counter-reset: d; list-style: none; padding: 0; margin: 0; }
+    .deriv li { counter-increment: d; display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 6px; margin: 8px 0; align-items: start; }
+    .deriv li::before { content: counter(d); display: inline-flex; width: 22px; height: 22px; border-radius: 50%; align-items: center; justify-content: center; background: var(--bg-muted); font-size: 12px; }
+    .deriv li.is-active { background: var(--c-green-bg); border-radius: var(--radius-sm); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html" aria-current="page">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 30</div>
+      <h1>Generalized Double Q-learning Architecture: Greedy Policy → Policy</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — max도 “policy의 기댓값”이다</h2>
+      <p>Q-learning target의 max<sub>a′</sub> Q(s′,a′)는 “greedy policy가 고른 action의 값”, 즉 argmax에 확률 1을 둔 policy에 대한 기댓값으로 다시 쓸 수 있습니다. 이렇게 보면 DQN과 Double DQN은 <b>어떤 greedy policy를 쓰느냐</b>만 다르고, policy를 greedy에서 일반적인 확률 분포 π<sub>θ</sub>로 바꾸면 actor-critic의 target이 됩니다. 앞 위젯(<a href="generalized-double-q.html">㉙</a>)이 연속 action에서 “누가 고르느냐”를 비교했다면, 이 위젯은 그 일반화를 <b>수식 단계</b>로 따라갑니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Generalized Double Q-learning Architecture: Greedy Policy → Policy widget">
+      <div class="arch">
+        <div class="panel"><div class="panel__title">Double DQN</div>
+          <div class="flowbox">
+            <div class="bx">다음 상태 <var>s′</var></div><div class="ar">↓</div>
+            <div class="bx on">online Q<sub>φ</sub>(s′,·) → argmax (greedy policy)</div><div class="ar">↓ <var>a′</var> (하나로 정해짐)</div>
+            <div class="bx tg">target Q<sub>φ′</sub>(s′, a′)로 평가</div><div class="ar">↓</div>
+            <div class="bx"><var>y</var> = r + γ Q<sub>φ′</sub>(s′, a′)</div>
+          </div></div>
+        <div class="panel"><div class="panel__title">Actor-Critic</div>
+          <div class="flowbox">
+            <div class="bx">다음 상태 <var>s′</var></div><div class="ar">↓</div>
+            <div class="bx pol">actor π<sub>θ</sub>(a′ | s′) (별도 network)</div><div class="ar">↓ <var>a′</var> ~ π<sub>θ</sub> (또는 기댓값)</div>
+            <div class="bx tg">target critic Q<sub>φ′</sub>(s′, a′)로 평가</div><div class="ar">↓</div>
+            <div class="bx"><var>y</var> = r + γ E<sub>a′~π<sub>θ</sub></sub>[Q<sub>φ′</sub>(s′, a′)]</div>
+          </div></div>
+      </div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title">greedy policy → 일반 policy: 수식 과정</div>
+        <ol class="deriv" id="deriv">
+          <li data-step="dqn"><div class="eq eq--wrap">DQN: <var>y</var> = <var>r</var> + γ max<sub><var>a′</var></sub> <var>Q</var><sub class="net-tg">φ′</sub>(<var>s′</var>,<var>a′</var>)</div></li>
+          <li data-step="dqn"><div class="eq eq--wrap">max를 기댓값으로: max<sub><var>a′</var></sub> <var>Q</var><sub class="net-tg">φ′</sub> = Σ<sub><var>a′</var></sub> π<sub>greedy</sub>(<var>a′</var>|<var>s′</var>) <var>Q</var><sub class="net-tg">φ′</sub>(<var>s′</var>,<var>a′</var>), &nbsp; π<sub>greedy</sub> = 1[<var>a′</var> = argmax <var>Q</var><sub class="net-tg">φ′</sub>]</div></li>
+          <li data-step="ddqn"><div class="eq eq--wrap">Double DQN: greedy policy를 online으로 바꿈 &nbsp; π(<var>a′</var>|<var>s′</var>) = 1[<var>a′</var> = argmax <var>Q</var><sub class="net-on">φ</sub>(<var>s′</var>,·)]</div></li>
+          <li data-step="pi"><div class="eq eq--wrap">일반 policy: π를 actor π<sub>θ</sub>로 바꿈 &nbsp; <var>y</var> = <var>r</var> + γ Σ<sub><var>a′</var></sub> π<sub>θ</sub>(<var>a′</var>|<var>s′</var>) <var>Q</var><sub class="net-tg">φ′</sub>(<var>s′</var>,<var>a′</var>) = <var>r</var> + γ E<sub><var>a′</var>~π<sub>θ</sub></sub>[<var>Q</var><sub class="net-tg">φ′</sub>(<var>s′</var>,<var>a′</var>)]</div></li>
+        </ol>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">선택 policy π(a′|s′)와 target critic 값</div>
+        <svg class="viz" id="chart" role="img" aria-label="action별 policy 확률과 target critic Q 값"></svg>
+        <p class="faint" id="calc" style="margin:6px 0 0" aria-live="polite"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <span class="seg" role="group" aria-label="선택 policy"><button type="button" data-mode="dqn" aria-pressed="false">DQN (greedy on target)</button><button type="button" data-mode="ddqn" aria-pressed="false">Double DQN (greedy on online)</button><button type="button" data-mode="pi" aria-pressed="true">일반 policy π<sub>θ</sub> (softmax)</button></span>
+        </div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="tau"><span class="name">π<sub>θ</sub>의 온도 τ (softmax of online Q)</span><span class="hint">0.05 – 5</span></label>
+              <div class="control__row"><input type="range" id="tau" min="0.05" max="5" step="0.05" value="1"><input type="number" data-for="tau" step="0.05" aria-label="tau 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">reward <var>r</var></span><span class="hint">-5 – 5</span></label>
+              <div class="control__row"><input type="range" id="r" min="-5" max="5" step="0.5" value="1"><input type="number" data-for="r" step="0.5" aria-label="r 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+        </div>
+        <div class="qcols" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-3);margin-top:10px">
+          <div class="controls"><div class="panel__title" style="margin:0">online Q<sub>φ</sub>(s′,·)</div><div class="control accent-blue">
+              <label class="control__label" for="on0"><span class="name">a<sub>1</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="on0" min="0" max="10" step="0.5" value="6"><input type="number" data-for="on0" step="0.5" aria-label="on0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="on1"><span class="name">a<sub>2</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="on1" min="0" max="10" step="0.5" value="4"><input type="number" data-for="on1" step="0.5" aria-label="on1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="on2"><span class="name">a<sub>3</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="on2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="on2" step="0.5" aria-label="on2 값"></div>
+            </div></div>
+          <div class="controls"><div class="panel__title" style="margin:0">target Q<sub>φ′</sub>(s′,·)</div><div class="control accent-orange">
+              <label class="control__label" for="tg0"><span class="name">a<sub>1</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tg0" min="0" max="10" step="0.5" value="5"><input type="number" data-for="tg0" step="0.5" aria-label="tg0 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="tg1"><span class="name">a<sub>2</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tg1" min="0" max="10" step="0.5" value="8"><input type="number" data-for="tg1" step="0.5" aria-label="tg1 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="tg2"><span class="name">a<sub>3</sub></span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="tg2" min="0" max="10" step="0.5" value="3"><input type="number" data-for="tg2" step="0.5" aria-label="tg2 값"></div>
+            </div></div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="sample">🎲 a′ 하나 샘플 (π<sub>θ</sub>)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+        <p class="faint" style="margin:6px 0 0">참 Q(s′,·) = [6, 5, 3] (설명용) → 참 target = r + γ · 6.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>세 target은 하나의 식</b> y = r + γ Σ π(a′|s′) Q<sub>φ′</sub>(s′,a′)에서 π만 다릅니다. DQN은 target Q의 argmax(one-hot), Double DQN은 online Q의 argmax(one-hot), actor-critic은 actor가 정하는 분포입니다.</li>
+        <li><b>τ → 0이면 softmax policy가 online greedy가 되어 Double DQN과 같아집니다.</b> τ를 키우면 policy가 퍼지고 target은 target critic 값들의 가중평균이 됩니다(τ → ∞이면 단순 평균).</li>
+        <li><b>기댓값 vs 샘플.</b> 실제 알고리즘은 기댓값을 직접 계산하기보다 a′ ~ π<sub>θ</sub>(·|s′)를 샘플링해 target을 만드는 경우가 많습니다. 샘플 하나의 target은 기댓값 주위로 흔들리지만 평균은 같습니다(🎲 버튼).</li>
+        <li><b>actor는 별도 network이고 따로 학습됩니다.</b> 여기서는 비교를 위해 π<sub>θ</sub>를 online Q의 softmax로 두었지만, 실제 actor는 critic 값을 높이도록 자체 파라미터 θ로 학습됩니다. deterministic actor(DDPG/TD3)는 π가 한 점 μ<sub>θ</sub>(s′)에 몰린 경우입니다. entropy 항 등 알고리즘별 세부는 생략했습니다.</li>
+        <li><b>가정.</b> action 3개, Q 값은 설명용 수치입니다(㉗ Double DQN과 같은 기본값). 실제 학습 결과가 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const TRUE = [6, 5, 3], AN = (i) => 'a' + (i + 1);
+      const on = [0, 1, 2].map((i) => RLW.control('on' + i, onInput)), tg = [0, 1, 2].map((i) => RLW.control('tg' + i, onInput));
+      const ctl = { tau: RLW.control('tau', onInput), r: RLW.control('r', onInput), gamma: RLW.control('gamma', onInput) };
+      let mode = 'pi', rng = M.makeRng(1), sampled = null;
+      function setMode(m) { mode = m; sampled = null; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false')); update(); }
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+      function policy(qo, qt, tau) {
+        if (mode === 'dqn') return M.oneHot(3, M.maxArgmax(qt).argmax[0]);
+        if (mode === 'ddqn') return M.oneHot(3, M.maxArgmax(qo).argmax[0]);
+        return M.softmaxProbs(qo, tau);
+      }
+      function compute() {
+        const qo = on.map((c) => c.get()), qt = tg.map((c) => c.get()), tau = ctl.tau.get(), r = ctl.r.get(), g = ctl.gamma.get();
+        const pi = policy(qo, qt, tau), t = M.policyTarget(r, g, pi, qt, false);
+        const yTrue = r + g * Math.max(...TRUE);
+        const yDdqn = M.policyTarget(r, g, M.oneHot(3, M.maxArgmax(qo).argmax[0]), qt, false).y;
+        return { qo, qt, tau, r, g, pi, y: t.y, expQ: t.expQ, yTrue, yDdqn };
+      }
+      const sg = (v) => (Math.abs(v) < 5e-4 ? '±' : v > 0 ? '+' : '') + fmt(v, 3);
+      function render(s) {
+        const steps = mode === 'dqn' ? [0, 1] : mode === 'ddqn' ? [2] : [3];
+        document.querySelectorAll('#deriv li').forEach((li, i) => li.classList.toggle('is-active', steps.includes(i)));
+        const err = s.y - s.yTrue;
+        const name = mode === 'dqn' ? 'DQN' : mode === 'ddqn' ? 'Double DQN' : 'softmax policy (τ = ' + fmt(s.tau, 2) + ')';
+        document.getElementById('stats').innerHTML = [stat('선택 policy', name, mode === 'pi' ? '' : mode === 'ddqn' ? 'blue' : 'orange'),
+          stat('E<sub>π</sub>[Q<sub>φ′</sub>(s′,a′)]', fmt(s.expQ, 3), 'orange'), stat('target y', fmt(s.y, 3) + ' (' + sg(err) + ')', err > 5e-3 ? 'red' : err < -5e-3 ? 'blue' : 'green'),
+          stat('참 target (설명용)', fmt(s.yTrue, 3), 'green'), stat('Double DQN target (비교)', fmt(s.yDdqn, 3), '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(640, el.clientWidth || 640)), H = 220; clear(el); el.setAttribute('viewBox', '0 0 ' + cw + ' ' + H);
+        const L = 40, R = cw - 10, top = 16, bot = H - 34, colW = (R - L) / 3, qmax = Math.max(10, ...s.qt);
+        const yq = RLW.linearScale(0, qmax, bot, top);
+        for (let i = 0; i < 3; i++) {
+          const cx = L + colW * i, bw = Math.min(46, colW / 3);
+          svg('rect', { x: cx + colW / 2 - bw - 3, y: yq(s.qt[i]), width: bw, height: bot - yq(s.qt[i]), class: 'fill-orange', opacity: 0.85 }, el);
+          svg('text', { x: cx + colW / 2 - bw / 2 - 3, y: yq(s.qt[i]) - 4, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: fmt(s.qt[i], 1) }, el);
+          const ph = (bot - top) * s.pi[i];
+          svg('rect', { x: cx + colW / 2 + 3, y: bot - ph, width: bw, height: ph, class: 'fill-gray', opacity: 0.7 }, el);
+          svg('text', { x: cx + colW / 2 + 3 + bw / 2, y: bot - ph - 4, 'text-anchor': 'middle', 'font-size': 11, class: 'mono', text: 'π=' + fmt(s.pi[i], 2) }, el);
+          svg('text', { x: cx + colW / 2, y: H - 16, 'text-anchor': 'middle', 'font-size': 12, class: sampled === i ? 't-strong' : 'label-muted', text: AN(i) + (sampled === i ? ' (샘플)' : '') }, el);
+        }
+        svg('line', { x1: L, x2: R, y1: yq(s.expQ), y2: yq(s.expQ), class: 'stroke-orange', 'stroke-dasharray': '6 4', 'stroke-width': 1.5 }, el);
+        svg('text', { x: R - 4, y: yq(s.expQ) - 5, 'text-anchor': 'end', 'font-size': 11, class: 'fill-orange halo', text: 'E_π[Q_φ′] = ' + fmt(s.expQ, 2) }, el);
+        svg('text', { x: L, y: H - 2, 'font-size': 11, class: 'label-muted', text: '주황 막대 = target Q_φ′(s′,a′), 회색 막대 = π(a′|s′)' }, el);
+        let c = 'y = ' + fmt(s.r, 1) + ' + ' + fmt(s.g, 2) + ' × (' + s.pi.map((p, i) => fmt(p, 2) + '·' + fmt(s.qt[i], 1)).join(' + ') + ') = ' + fmt(s.y, 3);
+        if (sampled !== null) { const ys = s.r + s.g * s.qt[sampled]; c += ' &nbsp;|&nbsp; 샘플 a′ = ' + AN(sampled) + ' → 샘플 target ' + fmt(ys, 3) + ' (기댓값 ' + fmt(s.y, 3) + ' 주위로 흔들림)'; }
+        document.getElementById('calc').innerHTML = c;
+      }
+      function update() { render(compute()); }
+      document.getElementById('sample').addEventListener('click', () => { const s = compute(); let u = rng(), i = 0; while (i < 2 && u >= s.pi[i]) { u -= s.pi[i]; i++; } sampled = i; render(s); });
+      document.getElementById('reset').addEventListener('click', () => { rng = M.makeRng(1); sampled = null; [...on, ...tg].forEach((c) => c.reset(true)); Object.values(ctl).forEach((c) => c.reset(true)); setMode('pi'); });
+      function onInput() { sampled = null; update(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

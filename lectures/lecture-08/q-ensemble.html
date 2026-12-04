@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Q-function Ensemble Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="2~20개 critic이 같은 (s′, a′)를 평가할 때 무작위 부분집합 M개의 최솟값으로 target을 만들면 과대평가·과소평가가 어떻게 달라지는지 한 번의 실험과 반복 실험으로 보여주는 위젯 (REDQ 아이디어, 전체 알고리즘 아님)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html" aria-current="page">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 32</div>
+      <h1>Q-function Ensemble Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — critic 두 개 대신 여러 개</h2>
+      <p>Clipped Double Q-learning은 critic 두 개의 min으로 과대평가를 억제했습니다. 이 아이디어를 넓히면 critic을 N개(ensemble) 두고, target을 만들 때마다 그중 <b>무작위로 M개</b>를 골라 그 최솟값을 쓸 수 있습니다. M이 클수록 min이 더 비관적(작은 값)이 되므로, M으로 과대평가와 과소평가 사이의 균형을 조절하는 셈입니다. REDQ(Chen et al., 2021)가 이런 “큰 ensemble + 무작위 부분집합의 min”을 사용합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Q-function Ensemble Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">N개 critic 중 무작위 M개를 골라 그중 최솟값으로 target</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>Q</var><sub><var>i</var></sub>(<var>s′</var>,<var>a′</var>) = <var>Q</var><sub>true</sub> + <var>b</var> + σ(√ρ <var>Z</var><sub>0</sub> + √(1 − ρ) <var>Z</var><sub><var>i</var></sub>), &nbsp; <var>i</var> = 1, …, <var>N</var></div>
+          <div class="eq eq--wrap">무작위 부분집합 𝓜 ⊂ {1,…,N}, |𝓜| = <var>M</var> &nbsp;→&nbsp; <var>y</var> = <var>r</var> + γ min<sub><var>i</var>∈𝓜</sub> <var>Q</var><sub><var>i</var></sub>(<var>s′</var>,<var>a′</var>)</div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">모든 critic은 같은 (s′, a′)를 평가합니다. b = 모든 critic이 공유하는 과대평가, σ = 개별 오차 크기, ρ = critic 사이 오차 상관. Z는 표준정규 난수.</p>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">한 번의 실험 — critic별 Q(s′, a′)</div>
+        <svg class="viz" id="chart" role="img" aria-label="critic별 Q 값, 선택된 부분집합과 최솟값"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">● <span class="muted">선택된 critic (부분집합 𝓜)</span></span>
+          <span class="legend__item t-gray">○ <span class="muted">선택 안 된 critic</span></span>
+          <span class="legend__item t-red">◎ <span class="muted">부분집합의 최솟값 (target에 사용)</span></span>
+          <span class="legend__item t-green">- - <span class="muted">참값 Q<sub>true</sub> = 5</span></span>
+          <span class="legend__item t-gray">- - <span class="muted">전체 평균</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">반복 실험 (2000회) — 부분집합 크기 M에 따른 평균 오차</div>
+        <svg class="viz" id="bias" role="img" aria-label="M에 따른 부분집합 최솟값의 평균 오차"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">— <span class="muted">전체 평균 사용 (≈ b)</span></span>
+          <span class="legend__item t-red">● <span class="muted">무작위 M개의 min</span></span>
+        </div>
+        <div class="stats" id="mc" style="margin-top:8px"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">전체 critic 수 N</span><span class="hint">2 – 20</span></label>
+              <div class="control__row"><input type="range" id="N" min="2" max="20" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="M"><span class="name">무작위로 고를 critic 수 M</span><span class="hint">1 – 10</span></label>
+              <div class="control__row"><input type="range" id="M" min="1" max="10" step="1" value="2"><input type="number" data-for="M" step="1" aria-label="M 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="sigma"><span class="name">예측 오차 크기 σ</span><span class="hint">0 – 2</span></label>
+              <div class="control__row"><input type="range" id="sigma" min="0" max="2" step="0.05" value="1"><input type="number" data-for="sigma" step="0.05" aria-label="sigma 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="rho"><span class="name">오차 상관 ρ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="rho" min="0" max="1" step="0.05" value="0.2"><input type="number" data-for="rho" step="0.05" aria-label="rho 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="b"><span class="name">공통 과대평가 b</span><span class="hint">-1 – 2</span></label>
+              <div class="control__row"><input type="range" id="b" min="-1" max="2" step="0.05" value="0.5"><input type="number" data-for="b" step="0.05" aria-label="b 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기 (seed + 1)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>M = 1이면 min이 없습니다.</b> critic 하나를 무작위로 쓰는 것이라 평균 오차 ≈ b(공통 과대평가가 그대로)입니다. M이 커질수록 min이 아래로 내려가고, 너무 크면 과소평가로 바뀝니다(반복 실험 그래프).</li>
+        <li><b>상관 ρ가 크면 min의 효과가 줄어듭니다.</b> 모든 critic이 같은 방향으로 틀리면(ρ → 1) 몇 개를 골라도 비슷한 값이라 공통 오차를 없애지 못합니다. ρ = 1, σ &gt; 0에서 그래프가 평평해지는 것을 확인해 보세요.</li>
+        <li><b>한 번의 실험은 우연입니다.</b> seed를 바꾸면 선택된 critic과 min이 매번 달라집니다. 편향은 반복 실험 평균으로 봅니다.</li>
+        <li><b>REDQ 전체가 아닙니다.</b> REDQ는 ensemble 외에도 높은 update-to-data ratio, actor 학습 방식 등 여러 요소를 함께 씁니다. 이 위젯은 그중 “무작위 부분집합의 min” 아이디어만 오차 모델로 보여줍니다. N = 10, M = 2는 REDQ 논문의 설정을 참고한 기본값일 뿐 모든 문제의 최적값이 아닙니다.</li>
+        <li><b>가정.</b> critic 오차를 정규분포로 둔 개념 시뮬레이션이며 실제 학습된 critic이 아닙니다. 참값 5와 b, σ, ρ는 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const QT = 5;
+      const ctl = { N: RLW.control('N', onN), M: RLW.control('M', update), sigma: RLW.control('sigma', update), rho: RLW.control('rho', update), b: RLW.control('b', update), seed: RLW.control('seed', update) };
+      function onN() { const n = ctl.N.get(); ctl.M.el.max = n; const numM = document.querySelector('input[data-for="M"]'); if (numM) numM.max = n; if (ctl.M.get() > n) ctl.M.set(n, true); update(); }
+      let cacheKey = null, curve = null;
+      function compute() {
+        const N = ctl.N.get(), M = Math.min(ctl.M.get(), N), sigma = ctl.sigma.get(), rho = ctl.rho.get(), b = ctl.b.get(), seed = ctl.seed.get();
+        const t = M_.ensembleTrial(N, M, QT, b, sigma, rho, M_.makeRng(seed));
+        const key = [N, sigma, rho, b, seed].join('|');
+        if (key !== cacheKey) { cacheKey = key; curve = []; for (let m = 1; m <= N; m++) curve.push(M_.ensembleBias(N, m, b, sigma, rho, 2000, 500 + seed)); }
+        return { N, M, sigma, rho, b, seed, t, curve, cur: curve[M - 1] };
+      }
+      const M_ = M;
+      const sg = (v) => (Math.abs(v) < 5e-4 ? '' : v > 0 ? '+' : '') + fmt(v, 3);
+      const tone = (e) => (e > 5e-3 ? 'red' : e < -5e-3 ? 'blue' : 'green');
+      function render(s) {
+        const t = s.t;
+        document.getElementById('stats').innerHTML = [stat('전체 평균 Q (N = ' + s.N + ')', fmt(t.meanAll, 3) + ' (' + sg(t.errAll) + ')', tone(t.errAll)),
+          stat('선택된 ' + s.M + '개의 평균 Q', fmt(t.meanSub, 3) + ' (' + sg(t.errMeanSub) + ')', tone(t.errMeanSub)),
+          stat('선택된 critic의 최소 Q', fmt(t.minSub, 3) + ' (' + sg(t.errMin) + ')', tone(t.errMin)), stat('참값 Q<sub>true</sub>', fmt(QT, 3), 'green'),
+          stat('부분집합 𝓜 (선택된 critic)', t.subset.map((i) => 'Q' + (i + 1)).join(', '), 'blue')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        const pts = t.q.map((v, i) => ({ x: i + 1, y: v, sel: t.subset.includes(i), min: i === t.argMin }));
+        RLW.xyChart(el, { width: cw, height: 250, xDomain: [0.4, s.N + 0.6], xTicks: Array.from({ length: s.N }, (_, i) => i + 1).filter((i) => s.N <= 12 || i % 2 === 1), xFormat: (i) => 'Q' + i, xLabel: 'critic', yLabel: 'Q(s′, a′)',
+          yDomain: [Math.floor(Math.min(QT - 1, ...t.q) - 0.3), Math.ceil(Math.max(QT + 1, ...t.q) + 0.3)],
+          hlines: [{ y: QT, className: 'stroke-green' }, { y: t.meanAll, className: 'stroke-gray' }],
+          points: pts.map((p) => (p.sel ? { x: p.x, y: p.y, className: 'fill-blue', r: 6 } : { x: p.x, y: p.y, className: 'fill-gray', r: 4 })).concat([{ x: t.argMin + 1, y: t.minSub, className: 'fill-red', ring: true, r: 7, label: 'min = ' + fmt(t.minSub, 2), labelClass: 'fill-red' }]) });
+        const be = document.getElementById('bias');
+        const bw = Math.max(320, Math.min(680, be.clientWidth || 680));
+        const ms = s.curve.map((_, i) => i + 1);
+        RLW.xyChart(be, { width: bw, height: 220, xDomain: [0.5, s.N + 0.5], xTicks: ms.filter((m) => s.N <= 12 || m % 2 === 1), xLabel: '부분집합 크기 M', yLabel: '평균 오차', yFormat: (v) => fmt(v, 1),
+          lines: [{ points: ms.map((m) => [m, s.curve[m - 1].meanErrAll]), className: 'stroke-gray' }, { points: ms.map((m) => [m, s.curve[m - 1].meanErrMin]), className: 'stroke-red', dots: true, dotClass: 'fill-red' }],
+          hlines: [{ y: 0, className: 'stroke-green', label: '편향 0', textClass: 'fill-green' }], vlines: [{ x: s.M, className: 'stroke-blue', label: 'M = ' + s.M, textClass: 'fill-blue' }] });
+        const c = s.cur;
+        document.getElementById('mc').innerHTML = [stat('전체 평균의 평균 오차', sg(c.meanErrAll), tone(c.meanErrAll)), stat('선택 평균의 평균 오차', sg(c.meanErrMeanSub), tone(c.meanErrMeanSub)),
+          stat('선택 min의 평균 오차 (M = ' + s.M + ')', sg(c.meanErrMin), tone(c.meanErrMin)), stat('min 오차의 표준편차', fmt(c.sdMin, 3), '')].join('');
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); onN(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

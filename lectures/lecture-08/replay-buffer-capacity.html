@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replay Buffer Capacity Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="네 지역을 차례로 지나며 모은 transition 24개로, replay buffer 용량과 mini-batch 크기에 따라 buffer와 mini-batch가 포함하는 지역(경험의 다양성)이 어떻게 달라지는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tl { display: grid; grid-template-columns: repeat(12, minmax(0,1fr)); gap: 4px; }
+    .cell { border: 1px solid var(--border); border-radius: 4px; padding: 3px 0; text-align: center; font-size: 11px; line-height: 1.25; min-height: 42px; }
+    .cell .rg { font-weight: 650; font-size: 12px; }
+    .cell.r0 { background: var(--c-blue-bg); } .cell.r1 { background: var(--c-green-bg); } .cell.r2 { background: var(--c-orange-bg); } .cell.r3 { background: var(--c-gray-bg); }
+    .cell.future { background: none; border-style: dashed; color: var(--fg-faint); }
+    .cell.evicted { opacity: 0.35; text-decoration: line-through; }
+    .cell.batch { border: 2px solid var(--fg); font-weight: 650; }
+    .cell .st { display: block; font-size: 10px; color: var(--fg-muted); }
+    @media (max-width: 520px) { .tl { grid-template-columns: repeat(6, minmax(0,1fr)); } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html" aria-current="page">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 34</div>
+      <h1>Replay Buffer Capacity Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — buffer가 작으면 “최근의 나”만 기억한다</h2>
+      <p>Q-learning은 연속된 transition들이 서로 비슷하다(시간적 상관)는 문제를 replay buffer에서 무작위로 mini-batch를 뽑아 완화합니다. 그런데 buffer 용량이 작으면 오래된 경험이 빨리 지워져, 무작위로 뽑아도 결국 <b>최근에 방문한 곳</b>의 데이터만 학습하게 됩니다. agent가 지역 A, B, C, D를 차례로 지나가는 단순한 예시로, 용량이 buffer와 mini-batch의 다양성을 어떻게 바꾸는지 봅니다. (buffer의 FIFO 동작 자체는 7강 <a href="../lecture-07/experience-replay.html">㉑ Experience Replay</a>, 8강 <a href="ring-buffer-target-update.html">⑪ Ring Buffer</a>에서 다뤘습니다.)</p>
+    </section>
+
+    <section class="widget" aria-label="Replay Buffer Capacity Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">고정 예시 — agent가 지역 A → B → C → D를 차례로 지나며 transition 24개 수집 (지역마다 6개)</div>
+        <div class="eq-block"><div class="eq eq--wrap">FIFO buffer(용량 <var>C</var>): 새 transition이 들어올 때 꽉 차 있으면 가장 오래된 것을 제거 &nbsp;→&nbsp; buffer에서 mini-batch <var>B</var>개를 무작위(비복원) 추출</div></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">수집 순서대로 본 transition (#1이 가장 오래됨)</div>
+        <div class="tl" id="tl" aria-live="polite"></div>
+        <div class="legend" style="margin-top:8px">
+          <span class="legend__item">▭ <span class="muted">buffer에 있음</span></span>
+          <span class="legend__item"><s>▭</s> <span class="muted">제거됨 (오래된 transition)</span></span>
+          <span class="legend__item"><b>▣</b> <span class="muted">이번 mini-batch</span></span>
+          <span class="legend__item">┆ <span class="muted">아직 수집 안 됨</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">용량에 따른 다양성 — buffer의 지역 수와 mini-batch의 기대 지역 수 (2000회 평균)</div>
+        <svg class="viz" id="chart" role="img" aria-label="buffer 용량에 따른 buffer 지역 수와 mini-batch 기대 지역 수"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">— <span class="muted">buffer가 포함하는 지역 수</span></span>
+          <span class="legend__item t-blue">● <span class="muted">mini-batch가 포함하는 지역 수 (기댓값)</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="cap"><span class="name">Replay buffer 용량 C</span><span class="hint">1 – 24</span></label>
+              <div class="control__row"><input type="range" id="cap" min="1" max="24" step="1" value="8"><input type="number" data-for="cap" step="1" aria-label="cap 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="batch"><span class="name">Mini-batch 크기 B</span><span class="hint">1 – 24</span></label>
+              <div class="control__row"><input type="range" id="batch" min="1" max="24" step="1" value="4"><input type="number" data-for="batch" step="1" aria-label="batch 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="t"><span class="name">지금까지 수집한 transition 수</span><span class="hint">0 – 24</span></label>
+              <div class="control__row"><input type="range" id="t" min="0" max="24" step="1" value="24"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">sampling seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="resample">🎲 새 mini-batch</button>
+          <button type="button" class="btn" id="collect">+1 수집</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>작은 buffer는 최근 지역에 편중됩니다.</b> 기본값(C = 8)에서는 #17–#24만 남아 지역 C, D만 포함됩니다. 무작위로 뽑아도 A, B의 경험은 다시 학습되지 않습니다. C = 6이면 지역 D 하나뿐입니다.</li>
+        <li><b>큰 buffer는 다양한 과거 경험을 유지합니다.</b> C = 24이면 네 지역 모두 남고, 같은 크기의 mini-batch도 평균적으로 더 많은 지역을 포함합니다(그래프의 파란 점).</li>
+        <li><b>무작위 sampling이 다양성을 만들어 내지는 못합니다.</b> mini-batch는 buffer에 있는 것 중에서만 뽑히므로, mini-batch의 지역 수는 buffer의 지역 수를 넘을 수 없습니다.</li>
+        <li><b>예시의 다양성 ≠ 실제 통계적 상관.</b> 여기서는 “몇 개 지역이 섞였는가”라는 단순한 지표를 씁니다. 실제 환경에서는 지역이 명확히 나뉘지 않고, 데이터 사이의 상관은 상태 분포·정책 변화 등에 따라 달라집니다. 큰 buffer에는 오래된 policy가 만든 데이터가 많아진다는 trade-off도 있습니다. 1M 같은 큰 용량은 흔히 쓰이는 경험적 설정이지 모든 문제의 최적값이 아닙니다.</li>
+        <li><b>가정.</b> 24개 transition, 지역마다 6개라는 고정 예시입니다. mini-batch는 buffer에서 비복원 균등 추출로 뽑았습니다(구현에 따라 복원 추출도 씁니다).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NT = 24, PER = 6, RN = ['A', 'B', 'C', 'D'];
+      const ctl = { cap: RLW.control('cap', update), batch: RLW.control('batch', update), t: RLW.control('t', update), seed: RLW.control('seed', update) };
+      let cacheKey = null, curve = null;
+      function compute() {
+        const C = ctl.cap.get(), t = ctl.t.get(), seed = ctl.seed.get();
+        const kept = M.bufferKept(t, C), B = Math.min(ctl.batch.get(), kept.length);
+        const batch = M.sampleWithoutReplacement(kept.length, B, M.makeRng(seed)).map((j) => kept[j]);
+        const key = t + '|' + ctl.batch.get();
+        if (key !== cacheKey) { cacheKey = key; curve = []; for (let c = 1; c <= NT; c++) curve.push({ c, buf: M.distinctRegions(M.bufferKept(t, c), PER), bat: M.expectedBatchRegions(t, c, Math.min(ctl.batch.get(), M.bufferKept(t, c).length), 2000, 77, PER) }); }
+        return { C, t, B, Breq: ctl.batch.get(), kept, batch, evicted: Math.max(0, t - C), regBuf: M.distinctRegions(kept, PER), regBat: M.distinctRegions(batch, PER), curve };
+      }
+      function render(s) {
+        const kept = new Set(s.kept), bat = new Set(s.batch);
+        document.getElementById('tl').innerHTML = Array.from({ length: NT }, (_, i) => {
+          const r = M.regionOf(i, PER), st = i >= s.t ? 'future' : !kept.has(i) ? 'evicted' : bat.has(i) ? 'batch' : 'kept';
+          const lab = st === 'future' ? '미수집' : st === 'evicted' ? '제거됨' : st === 'batch' ? 'batch' : 'buffer';
+          return '<div class="cell r' + r + ' ' + (st === 'kept' ? '' : st) + '" title="#' + (i + 1) + ' 지역 ' + RN[r] + ' — ' + lab + '"><span class="rg">' + RN[r] + '</span><span class="st">#' + (i + 1) + '</span><span class="st">' + lab + '</span></div>';
+        }).join('');
+        const bNote = s.Breq > s.kept.length ? ' (buffer가 ' + s.kept.length + '개라 ' + s.B + '개만)' : '';
+        document.getElementById('stats').innerHTML = [stat('buffer에 남은 transition', s.kept.length + ' / 용량 ' + s.C, 'blue'), stat('제거된 오래된 transition', String(s.evicted), s.evicted ? 'red' : ''),
+          stat('mini-batch', s.B + '개' + bNote, 'orange'), stat('buffer가 포함하는 지역', s.regBuf + ' / 4' + (s.kept.length ? ' (' + [...new Set(s.kept.map((i) => RN[M.regionOf(i, PER)]))].join(', ') + ')' : ''), ''),
+          stat('mini-batch가 포함하는 지역', s.regBat + ' / 4' + (s.batch.length ? ' (' + [...new Set(s.batch.map((i) => RN[M.regionOf(i, PER)]))].join(', ') + ')' : ''), '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        RLW.xyChart(el, { width: cw, height: 220, xDomain: [0.5, NT + 0.5], xTicks: [1, 4, 8, 12, 16, 20, 24], xLabel: 'buffer 용량 C', yLabel: '지역 수', yDomain: [0, 4.4], yTicks: [0, 1, 2, 3, 4],
+          lines: [{ points: s.curve.map((p) => [p.c, p.buf]), className: 'stroke-gray' }, { points: s.curve.map((p) => [p.c, p.bat]), className: 'stroke-blue', dots: true, dotClass: 'fill-blue' }],
+          vlines: [{ x: s.C, className: 'stroke-orange', label: 'C = ' + s.C, textClass: 'fill-orange' }] });
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('collect').addEventListener('click', () => { ctl.t.set(ctl.t.get() >= NT ? 0 : ctl.t.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

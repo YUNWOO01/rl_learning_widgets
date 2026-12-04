@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiple Random Seeds Evaluation · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="같은 알고리즘을 5~10개 seed로 학습한 개념적 곡선에서 seed별 곡선, 평균, 표준편차 영역, 최종 return 통계를 보고, 두 알고리즘을 여러 seed로 비교할 때 최고 seed만 보면 왜 오해가 생기는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .seedlist { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-sm); }
+    .seedlist label { display: inline-flex; gap: 4px; align-items: center; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html" aria-current="page">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 38</div>
+      <h1>Multiple Random Seeds Evaluation</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — RL은 seed 하나로 판단할 수 없다</h2>
+      <p>같은 알고리즘·같은 hyperparameter라도 random seed(초기 parameter, 탐색에서 뽑힌 action, 환경의 무작위성)가 다르면 RL 학습 곡선은 크게 달라집니다. 앞에서 본 것처럼 보상을 언제 처음 발견하느냐가 운에 좌우되기 때문입니다. 그래서 알고리즘을 평가하거나 비교할 때는 <b>여러 seed</b>(흔히 5개 이상)로 실행하고, 평균과 퍼짐(표준편차·신뢰구간)을 함께 보고합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Multiple Random Seeds Evaluation widget">
+      <div class="callout">⚠ <b>개념적 데이터</b>: 아래 곡선은 실제 실험 결과가 아니라, seed마다 학습 시작 시점과 최종 성능이 무작위로 달라지도록 만든 설명용 곡선입니다.</div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">seed별 학습 곡선과 평균 ± 표준편차</div>
+        <svg class="viz" id="chart" role="img" aria-label="여러 seed의 학습 곡선, 평균과 표준편차 영역"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">알고리즘 A: 얇은 선 = seed, 굵은 선 = 평균, 띠 = ±1 표준편차</span></span>
+          <span class="legend__item t-orange" id="legB">— <span class="muted">알고리즘 B (같은 표기)</span></span>
+        </div>
+        <div class="panel__title" style="margin-top:10px">표시할 seed</div>
+        <div class="seedlist" id="seedsA"></div>
+        <div class="seedlist" id="seedsB" style="margin-top:4px"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">최종 return 요약 (마지막 25 episode 평균)</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+        <div id="verdict" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="n"><span class="name">seed 수</span><span class="hint">5 – 10</span></label>
+              <div class="control__row"><input type="range" id="n" min="5" max="10" step="1" value="5"><input type="number" data-for="n" step="1" aria-label="n 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="base"><span class="name">실험 seed 묶음</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="base" min="1" max="99" step="1" value="1"><input type="number" data-for="base" step="1" aria-label="base 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <label class="toggle"><input type="checkbox" id="showB" checked> 알고리즘 B와 비교</label>
+          <label class="toggle"><input type="checkbox" id="band" checked> 표준편차 영역</label>
+          <label class="toggle"><input type="checkbox" id="indiv" checked> seed별 곡선</label>
+          <button type="button" class="btn" id="resample">🎲 다른 seed 묶음</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>개별 seed는 크게 다릅니다.</b> 같은 알고리즘인데도 어떤 seed는 일찍 오르고 어떤 seed는 늦게 오르거나 낮게 끝납니다. seed 하나만 보고 “잘 된다/안 된다”를 판단하면 안 됩니다.</li>
+        <li><b>최고 seed만 보고하면 오해를 부릅니다.</b> 기본 예시에서 B는 분산이 커서 최고 return은 높지만 평균과 일관성은 다를 수 있습니다. 표의 최고값과 평균 ± 표준편차를 함께 비교하세요.</li>
+        <li><b>평균 차이가 띠보다 작으면 결론을 조심하세요.</b> 두 알고리즘의 표준편차 영역이 크게 겹치면 seed 5개로는 차이를 확신하기 어렵습니다. seed 수를 늘리면 평균의 추정이 안정됩니다(표준오차 ∝ 1/√n).</li>
+        <li><b>표준편차 ≠ 신뢰구간.</b> 여기서는 seed 간 퍼짐을 보여주는 표본 표준편차(n − 1)를 씁니다. 평균의 불확실성은 표준오차나 신뢰구간으로 따로 봐야 합니다.</li>
+        <li><b>“5개 이상”은 흔한 관행이지 충분하다는 보장이 아닙니다.</b> 필요한 seed 수는 분산 크기와 비교하려는 차이에 따라 달라집니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const E = 500, STEP = 5;
+      const ctl = { n: RLW.control('n', onN), base: RLW.control('base', onN) };
+      const showB = document.getElementById('showB'), band = document.getElementById('band'), indiv = document.getElementById('indiv');
+      [showB, band, indiv].forEach((c) => c.addEventListener('change', update));
+      let hidden = { A: new Set(), B: new Set() };
+      function onN() { hidden = { A: new Set(), B: new Set() }; update(); }
+      function compute() {
+        const n = ctl.n.get(), base = ctl.base.get();
+        const A = M.seedCurves(n, E, STEP, 0.75, 0.06, 120, 220, 0.025, 1000 + base);
+        const B = M.seedCurves(n, E, STEP, 0.8, 0.18, 60, 320, 0.025, 2000 + base);
+        const fin = (c) => { const k = c.length; return c.slice(k - 5).reduce((a, v) => a + v, 0) / 5; };
+        return { n, base, A, B, fA: A.curves.map(fin), fB: B.curves.map(fin), showB: showB.checked, band: band.checked, indiv: indiv.checked };
+      }
+      function seedBoxes(id, key, finals, show) {
+        const el = document.getElementById(id);
+        if (!show) { el.innerHTML = ''; return; }
+        el.innerHTML = '<span class="' + (key === 'A' ? 't-blue' : 't-orange') + '"><b>' + key + '</b></span>' + finals.map((f, i) => '<label><input type="checkbox" data-alg="' + key + '" data-i="' + i + '"' + (hidden[key].has(i) ? '' : ' checked') + '> seed ' + (i + 1) + ' (' + fmt(f, 2) + ')</label>').join('');
+        el.querySelectorAll('input').forEach((c) => c.addEventListener('change', () => { const h = hidden[c.dataset.alg]; if (c.checked) h.delete(+c.dataset.i); else h.add(+c.dataset.i); update(); }));
+      }
+      function render(s) {
+        const sA = M.summaryStats(s.fA), sB = M.summaryStats(s.fB);
+        document.getElementById('stats').innerHTML = [stat('A 최종 평균 return', fmt(sA.mean, 3), 'blue'), stat('A 최종 표준편차', fmt(sA.sd, 3), ''), stat('A 최고 return', fmt(sA.max, 3), '')]
+          .concat(s.showB ? [stat('B 최종 평균 return', fmt(sB.mean, 3), 'orange'), stat('B 최종 표준편차', fmt(sB.sd, 3), ''), stat('B 최고 return', fmt(sB.max, 3), '')] : []).join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(720, el.clientWidth || 720));
+        const lines = [];
+        const add = (D, key, cls) => {
+          if (s.indiv) D.curves.forEach((c, i) => { if (!hidden[key].has(i)) lines.push({ points: D.xs.map((x, j) => [x, c[j]]), className: cls, width: 1 }); });
+          lines.push({ points: D.xs.map((x, j) => [x, D.mean[j]]), className: cls, width: 3 });
+        };
+        add(s.A, 'A', 'stroke-blue'); if (s.showB) add(s.B, 'B', 'stroke-orange');
+        const sc = RLW.xyChart(el, { width: cw, height: 280, xDomain: [0, E], xLabel: 'episode', yLabel: 'return', yDomain: [0, 1.25], yTicks: [0, 0.25, 0.5, 0.75, 1, 1.25], yFormat: (v) => fmt(v, 2), lines });
+        if (s.band) {
+          const poly = (D, cls) => { const up = D.xs.map((x, j) => sc.x(x).toFixed(1) + ',' + sc.y(Math.min(1.25, D.mean[j] + D.sd[j])).toFixed(1)); const lo = D.xs.map((x, j) => sc.x(x).toFixed(1) + ',' + sc.y(Math.max(0, D.mean[j] - D.sd[j])).toFixed(1)).reverse();
+            const p = svg('polygon', { points: up.concat(lo).join(' '), class: cls, opacity: 0.55 }); el.insertBefore(p, el.querySelector('g.grid').nextSibling); };
+          poly(s.A, 'fill-blue-bg'); if (s.showB) poly(s.B, 'fill-orange-bg');
+        }
+        document.getElementById('legB').style.display = s.showB ? '' : 'none';
+        seedBoxes('seedsA', 'A', s.fA, true); seedBoxes('seedsB', 'B', s.fB, s.showB);
+        const row = (k, st, f) => '<tr><th class="' + (k === 'A' ? 't-blue' : 't-orange') + '">알고리즘 ' + k + '</th><td class="mono">' + fmt(st.mean, 3) + ' ± ' + fmt(st.sd, 3) + '</td><td class="mono">' + fmt(st.max, 3) + '</td><td class="mono">' + fmt(st.min, 3) + '</td><td class="mono">' + f.map((v) => fmt(v, 2)).join(', ') + '</td></tr>';
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>평균 ± 표준편차</th><th>최고</th><th>최저</th><th>seed별</th></tr></thead><tbody>' + row('A', sA, s.fA) + (s.showB ? row('B', sB, s.fB) : '') + '</tbody>';
+        let v = '';
+        if (s.showB) {
+          const diff = sB.mean - sA.mean, pooled = Math.sqrt((sA.sd ** 2 + sB.sd ** 2) / 2);
+          v = (sB.max > sA.max ? '최고 seed만 보면 B가 낫습니다(' + fmt(sB.max, 3) + ' vs ' + fmt(sA.max, 3) + '). ' : '최고 seed만 보면 A가 낫습니다(' + fmt(sA.max, 3) + ' vs ' + fmt(sB.max, 3) + '). ') +
+            '평균 차이(B − A)는 ' + (diff >= 0 ? '+' : '') + fmt(diff, 3) + '이고 seed 간 표준편차는 약 ' + fmt(pooled, 3) + '입니다. ' +
+            (Math.abs(diff) < pooled ? '차이가 퍼짐보다 작아서 seed ' + s.n + '개로는 어느 쪽이 낫다고 말하기 어렵습니다.' : '차이가 퍼짐보다 크지만, 결론에는 여전히 신뢰구간이나 더 많은 seed가 필요합니다.') +
+            ' B는 seed 사이 편차가 ' + (sB.sd > sA.sd ? '더 커서 덜 안정적입니다.' : '더 작습니다.');
+        } else v = 'A 하나만 봐도 seed마다 최종 return이 ' + fmt(sA.min, 3) + ' ~ ' + fmt(sA.max, 3) + '로 다릅니다.';
+        document.getElementById('verdict').innerHTML = v;
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.base.set(ctl.base.get() >= 99 ? 1 : ctl.base.get() + 1, true); onN(); });
+      document.getElementById('reset').addEventListener('click', () => { showB.checked = true; band.checked = true; indiv.checked = true; Object.values(ctl).forEach((c) => c.reset(true)); onN(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

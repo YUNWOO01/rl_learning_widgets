@@ -62,8 +62,16 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | DQN vs Double DQN | `lectures/lecture-08/double-dqn.html` |
 | 8 | Target Network Synchronization and Double DQN | `lectures/lecture-08/target-sync-double-dqn.html` |
 | 8 | Generalized Double Q-learning: from argmax to an Actor | `lectures/lecture-08/generalized-double-q.html` |
+| 8 | Generalized Double Q-learning Architecture: Greedy Policy → Policy | `lectures/lecture-08/generalized-double-q-architecture.html` |
 | 8 | Clipped Double Q-learning Simulator | `lectures/lecture-08/clipped-double-q.html` |
+| 8 | Q-function Ensemble Simulator | `lectures/lecture-08/q-ensemble.html` |
 | 8 | Epsilon Decay Simulator | `lectures/lecture-08/epsilon-decay.html` |
+| 8 | Replay Buffer Capacity Simulator | `lectures/lecture-08/replay-buffer-capacity.html` |
+| 8 | Supervised Learning vs RL Learning Curve | `lectures/lecture-08/sl-vs-rl-learning-curve.html` |
+| 8 | Huber Loss vs Squared Error | `lectures/lecture-08/huber-loss.html` |
+| 8 | Gradient Norm Clipping Simulator | `lectures/lecture-08/gradient-norm-clipping.html` |
+| 8 | Multiple Random Seeds Evaluation | `lectures/lecture-08/multiple-seeds-evaluation.html` |
+| 8 | Value Propagation Review: Regression and Target Copy | `lectures/lecture-08/value-propagation-review.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -197,5 +205,13 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L08 Widget 29 (일반화)**: “선택과 평가의 분리” 관점의 연결만 보여주며, DDPG처럼 target actor를 쓰는 등 실제 알고리즘의 세부는 다르다고 명시했습니다.
 - **L08 Widget 30 (Clipped Double Q)**: 같은 분산·상관 ρ의 정규 오차에서 E[min(Q1,Q2)] − Q = b − σ√((1−ρ)/π)를 Monte Carlo와 비교 테스트합니다. TD3(Fujimoto et al., 2018)에서 제안된 방법으로 소개했습니다.
 - **L08 Widget 31 (ε decay)**: exponential decay는 T에서 정확히 ε_final이 되도록 기하 보간으로 정의했습니다(라이브러리마다 정의가 다름). Nature DQN의 1.0 → 0.1(100만 frame) 선형 감소는 논문 설정을 예시로 든 것입니다.
+- **Lecture 8 Chapter 12–13 (2026-12-04 추가, Widget 30, 32, 34–39)**: 흐름(Double Q → 일반화 → Clipped → Ensemble → Practical tips → 평가·복습)에 맞추려고 표시 번호를 Clipped Double Q 30 → 31, ε decay 31 → 33으로 바꿨습니다(경로·id·기본값은 그대로). 위 “L08 Widget 30/31” 메모는 각각 현재 ㉛, ㉝입니다. 명세 Widget 2(Clipped)는 새 위젯 대신 ㉛에 online critic 2 + target critic 2 + actor 구조도와 Double DQN 비교표를 추가했습니다. 명세 Widget 1은 ㉙와 겹치지만 사용자 요청으로 “greedy → 일반 policy 수식 과정”에 초점을 둔 ㉚을 따로 만들었고, Widget 9도 ③과 겹치지만 사용자 요청으로 복습용 ㊴를 따로 만들었습니다. 수식은 이번에도 HTML/CSS 표기입니다.
+- **㉚ Greedy → Policy**: max<sub>a′</sub>Q = Σπ<sub>greedy</sub>Q로 쓰고 π를 일반 policy로 바꾼 expected target r + γE<sub>π</sub>[Q<sub>φ′</sub>]를 보여줍니다. 비교를 위해 π<sub>θ</sub>를 online Q의 softmax로 두었으며 실제 actor 학습은 아닙니다. entropy 항 등 알고리즘별 세부는 생략했습니다.
+- **㉛ 구조도**: TD3 원 논문 구성을 단순화했습니다(target policy smoothing noise, critic 1 기준의 지연된 actor 업데이트는 문장으로만 언급). Clipped Double Q가 왜 효과적인지 완전히 증명된 것은 아니라고 명시했습니다.
+- **㉜ Ensemble**: 오차를 Q<sub>true</sub> + b + σ(√ρZ0 + √(1−ρ)Zi)로 둔 개념 모델. M = 2, ρ = 0에서 E[min] − (Q + b) = −σ/√π를 테스트합니다. REDQ 전체(높은 UTD, actor 학습 등)를 구현한 것이 아니라고 명시했습니다.
+- **㉞ Buffer 용량**: 4개 지역 × 6개의 고정 예시이며 mini-batch는 비복원 균등 추출입니다. “지역 수”는 다양성의 단순 지표이지 실제 통계적 상관이 아니라고 명시했습니다.
+- **㉟ 학습 곡선**: 보상 발견 확률 = p × ε, 이후 전파·개선 구간 모양은 설명용 모델입니다(실제 데이터 아님).
+- **㊱ Huber / ㊲ Gradient clipping**: gradient는 δ에 대한 미분입니다. 두 방법은 적용 위치(sample별 loss vs 전체 parameter gradient)가 다르고 수학적으로 같은 방법이 아니라고 명시했습니다. κ = 1, c = 10 같은 값은 흔한 설정일 뿐 최적값이 아니라고 적었습니다.
+- **㊳ 여러 seed**: 개념적 곡선임을 페이지 상단에 표시했습니다. 표준편차는 표본 표준편차(n − 1)입니다.
 - `tests/e2e.mjs` 의 대시보드 위젯 수 검사는 이제 `widgets.json`에서 개수를 읽습니다(이전에는 21로 고정되어 Lecture 8 추가 후 맞지 않았음).
 

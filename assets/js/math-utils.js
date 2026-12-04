@@ -911,6 +911,110 @@
     if (kind === 'exp' && eps0 > 0 && epsF > 0) return eps0 * Math.pow(epsF / eps0, f);
     return eps0 + (epsF - eps0) * f;
   }
+  /** 일반 policy π(a′|s′)에 대한 target: y = r + γ Σ π(a′) Q(s′,a′) (terminal이면 r) */
+  function policyTarget(r, gamma, pi, q, done) {
+    const e = pi.reduce((s, p, i) => s + p * q[i], 0);
+    return { expQ: e, y: r + (done ? 0 : gamma) * e };
+  }
+  const oneHot = (n, i) => Array.from({ length: n }, (_, k) => (k === i ? 1 : 0));
+  /** rng로 0..n-1 중 서로 다른 m개 (부분 Fisher–Yates) */
+  function sampleWithoutReplacement(n, m, rng) {
+    const a = Array.from({ length: n }, (_, i) => i), k = Math.min(n, Math.max(0, m));
+    for (let i = 0; i < k; i++) { const j = i + Math.floor(rng() * (n - i)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, k).sort((x, y) => x - y);
+  }
+  /** critic ensemble 한 번: Q_i = Q + b + σ(√ρ Z0 + √(1−ρ) Z_i), 무작위 부분집합 M개의 min */
+  function ensembleTrial(N, M, qTrue, bias, sigma, rho, rng) {
+    const r = clamp(rho, 0, 1), z0 = randn(rng);
+    const q = [];
+    for (let i = 0; i < N; i++) q.push(qTrue + bias + sigma * (Math.sqrt(r) * z0 + Math.sqrt(1 - r) * randn(rng)));
+    const subset = sampleWithoutReplacement(N, M, rng);
+    const sub = subset.map((i) => q[i]);
+    const minSub = Math.min(...sub), argMin = subset[sub.indexOf(minSub)];
+    const meanAll = q.reduce((s, v) => s + v, 0) / N, meanSub = sub.reduce((s, v) => s + v, 0) / sub.length;
+    return { q, subset, argMin, meanAll, meanSub, minSub, errAll: meanAll - qTrue, errMeanSub: meanSub - qTrue, errMin: minSub - qTrue };
+  }
+  function ensembleBias(N, M, bias, sigma, rho, trials, seed) {
+    const rng = makeRng(seed);
+    let a = 0, b = 0, c = 0, c2 = 0;
+    for (let k = 0; k < trials; k++) { const t = ensembleTrial(N, M, 0, bias, sigma, rho, rng); a += t.errAll; b += t.errMeanSub; c += t.errMin; c2 += t.errMin * t.errMin; }
+    const mMin = c / trials;
+    return { meanErrAll: a / trials, meanErrMeanSub: b / trials, meanErrMin: mMin, sdMin: Math.sqrt(Math.max(0, c2 / trials - mMin * mMin)) };
+  }
+  /** transition 0..t-1을 수집한 FIFO buffer(용량 C)에 남은 index */
+  function bufferKept(t, capacity) {
+    const lo = Math.max(0, t - capacity), out = [];
+    for (let i = lo; i < t; i++) out.push(i);
+    return out;
+  }
+  /** 고정 예시: 4개 지역을 순서대로 6개씩 방문 (index 0..23) */
+  const regionOf = (i, per = 6) => Math.floor(i / per);
+  function distinctRegions(idx, per = 6) { return new Set(idx.map((i) => regionOf(i, per))).size; }
+  function expectedBatchRegions(t, capacity, batch, trials, seed, per = 6) {
+    const rng = makeRng(seed), kept = bufferKept(t, capacity);
+    if (!kept.length) return 0;
+    let s = 0;
+    for (let k = 0; k < trials; k++) s += distinctRegions(sampleWithoutReplacement(kept.length, batch, rng).map((j) => kept[j]), per);
+    return s / trials;
+  }
+  /** 지도학습 loss 곡선 (개념) */
+  function slLossCurve(E, L0, Linf, tau, noise, seed) {
+    const rng = makeRng(seed), out = [];
+    for (let k = 0; k <= E; k++) out.push(Math.max(0, Linf + (L0 - Linf) * Math.exp(-k / tau) + noise * randn(rng) * (0.3 + Math.exp(-k / tau))));
+    return out;
+  }
+  /**
+   * RL return 곡선 (개념): 매 episode 무작위 탐색으로 보상을 발견할 확률 = difficulty·ε_k.
+   * 발견 후 propLen 동안 value propagation(완만), impLen 동안 policy improvement(가파름), 이후 plateau.
+   */
+  function rlReturnCurve(E, eps0, epsF, T, difficulty, propLen, impLen, noise, seed) {
+    const rng = makeRng(seed), ret = [], eps = [];
+    let disc = -1;
+    for (let k = 0; k <= E; k++) {
+      const e = epsilonSchedule(k, eps0, epsF, T, 'linear');
+      eps.push(e);
+      if (disc < 0 && rng() < difficulty * e) disc = k;
+      let v;
+      if (disc < 0 || k < disc) v = 0;
+      else if (k < disc + propLen) v = 0.12 * (k - disc) / propLen;
+      else if (k < disc + propLen + impLen) { const u = (k - disc - propLen) / impLen; v = 0.12 + (1 - 0.5 * e - 0.12) * (u * u * (3 - 2 * u)); }
+      else v = 1 - 0.5 * e;
+      ret.push(clamp(v + noise * randn(rng) * (v > 0 ? 1 : 0.3), 0, 1));
+    }
+    return { ret, eps, disc, phases: disc < 0 ? null : { prop: [disc, Math.min(E, disc + propLen)], imp: [Math.min(E, disc + propLen), Math.min(E, disc + propLen + impLen)], plateau: Math.min(E, disc + propLen + impLen) } };
+  }
+  /** Huber loss와 δ에 대한 미분 */
+  function squaredLoss(d) { return 0.5 * d * d; }
+  function huberLoss(d, k) { const a = Math.abs(d); return a <= k ? 0.5 * d * d : k * (a - 0.5 * k); }
+  function huberGrad(d, k) { return clamp(d, -k, k); }
+  /** gradient norm clipping: g · min(1, c/‖g‖), ‖g‖ = 0이면 그대로 */
+  function clipGradNorm(g, c) {
+    const n = Math.hypot(...g);
+    if (n === 0) return { g: g.slice(), norm: 0, scale: 1, clipped: false, zero: true };
+    const s = Math.min(1, c / n);
+    return { g: g.map((v) => v * s), norm: n, scale: s, clipped: s < 1, zero: false, newNorm: n * s };
+  }
+  function clipGradValue(g, c) { return g.map((v) => clamp(v, -c, c)); }
+  /** 여러 seed의 학습 곡선 (개념): 각 seed는 상승 시점·최종 수준이 다름 */
+  function seedCurves(nSeeds, E, step, finalMean, finalSd, riseLo, riseHi, noise, seed) {
+    const rng = makeRng(seed), xs = [], curves = [];
+    for (let k = 0; k <= E; k += step) xs.push(k);
+    for (let s = 0; s < nSeeds; s++) {
+      const fin = clamp(finalMean + finalSd * randn(rng), 0.02, 1.2), rise = riseLo + (riseHi - riseLo) * rng(), w = 25 + 25 * rng();
+      curves.push(xs.map((x) => Math.max(0, fin / (1 + Math.exp(-(x - rise) / w)) + noise * randn(rng))));
+    }
+    const mean = xs.map((_, i) => curves.reduce((a, c) => a + c[i], 0) / nSeeds);
+    const sd = xs.map((_, i) => Math.sqrt(curves.reduce((a, c) => a + (c[i] - mean[i]) ** 2, 0) / Math.max(1, nSeeds - 1)));
+    return { xs, curves, mean, sd };
+  }
+  function summaryStats(v) {
+    const n = v.length, m = v.reduce((a, x) => a + x, 0) / n;
+    return { mean: m, sd: n > 1 ? Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1)) : 0, max: Math.max(...v), min: Math.min(...v) };
+  }
+  /** chain S0→…→Goal의 regression: online(s) ← r(s) + γ·target(s+1), Goal은 terminal(0) */
+  function chainRegression(target, rewards, gamma) {
+    return target.map((_, i) => rewards[i] + (i + 1 < target.length ? gamma * target[i + 1] : 0));
+  }
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -955,5 +1059,8 @@
     randn, correlatedErrors, doubleEstimate, doubleEstimatorBias, doubleQStep, syncTimeline,
     genQCurves, generalizedDoubleQ, clippedDoubleQTarget, expectedMinError, clippedMonteCarlo,
     epsilonSchedule, epsilonAverage,
+    policyTarget, oneHot, sampleWithoutReplacement, ensembleTrial, ensembleBias, bufferKept, regionOf, distinctRegions,
+    expectedBatchRegions, slLossCurve, rlReturnCurve, squaredLoss, huberLoss, huberGrad, clipGradNorm, clipGradValue,
+    seedCurves, summaryStats, chainRegression,
   };
 });

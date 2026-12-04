@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supervised Learning vs RL Learning Curve · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="지도학습의 loss 곡선과 강화학습의 return 곡선(탐색 → 보상 발견 → value propagation → policy improvement → plateau)을 나란히 비교하고, 초기 탐색 ε가 보상 발견 시점을 어떻게 바꾸는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html" aria-current="page">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 35</div>
+      <h1>Supervised Learning vs RL Learning Curve</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — RL 학습 곡선은 지도학습과 모양이 다르다</h2>
+      <p>지도학습은 처음부터 정답 label이 주어지므로 loss가 초반에 빠르게 떨어지고 점점 완만해집니다. 강화학습은 다릅니다. 보상이 드문 문제에서 agent는 처음에 보상을 한 번도 보지 못하므로 Q-value가 학습할 신호가 없고, return이 한동안 0 근처에 머뭅니다. 탐색 중 <b>우연히 보상을 발견</b>한 뒤에야 그 가치가 이전 상태들로 전파되고(value propagation), policy가 좋아지며(policy improvement), 결국 평탄해집니다(plateau). 그래서 RL 곡선은 “아무 일도 안 일어나다가 갑자기 오르는” 모양이 흔하고, 초기 탐색(ε)이 그 시작을 좌우합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Supervised Learning vs RL Learning Curve widget">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">지도학습 (supervised learning) — Y축: Loss ↓</div>
+          <svg class="viz" id="sl" role="img" aria-label="지도학습 loss 곡선"></svg>
+          <p class="faint" id="slNote" style="margin:6px 0 0"></p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">강화학습 (RL) — Y축: Return ↑</div>
+          <svg class="viz" id="rl" role="img" aria-label="강화학습 return 곡선과 단계"></svg>
+          <div class="legend" style="margin-top:4px">
+            <span class="legend__item t-blue">— <span class="muted">episode return</span></span>
+            <span class="legend__item t-gray">- - <span class="muted">ε (탐색 확률)</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="tau"><span class="name">지도학습 수렴 속도 τ (epoch)</span><span class="hint">5 – 150</span></label>
+              <div class="control__row"><input type="range" id="tau" min="5" max="150" step="5" value="40"><input type="number" data-for="tau" step="5" aria-label="tau 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="eps0"><span class="name">RL 초기 ε<sub>0</sub></span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="eps0" min="0" max="1" step="0.05" value="1"><input type="number" data-for="eps0" step="0.05" aria-label="eps0 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="T"><span class="name">ε decay episodes</span><span class="hint">20 – 500</span></label>
+              <div class="control__row"><input type="range" id="T" min="20" max="500" step="10" value="200"><input type="number" data-for="T" step="10" aria-label="T 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="p"><span class="name">ε = 1일 때 보상을 우연히 찾을 확률 (%/episode)</span><span class="hint">0.1 – 10</span></label>
+              <div class="control__row"><input type="range" id="p" min="0.1" max="10" step="0.1" value="1"><input type="number" data-for="p" step="0.1" aria-label="p 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="prop"><span class="name">가치 전파에 걸리는 episodes</span><span class="hint">10 – 150</span></label>
+              <div class="control__row"><input type="range" id="prop" min="10" max="150" step="5" value="40"><input type="number" data-for="prop" step="5" aria-label="prop 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="12"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="low">탐색 부족 (ε<sub>0</sub> = 0.1)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+          <a class="btn" href="epsilon-decay.html">→ ㉝ ε decay</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Y축이 다릅니다.</b> 지도학습은 loss(낮을수록 좋음), RL은 return(높을수록 좋음)입니다. RL에서 TD loss가 줄어드는 것과 return이 오르는 것은 같은 일이 아닙니다(7강 ⑯ Bellman Error vs Policy Performance 참고).</li>
+        <li><b>보상을 발견하기 전까지 성능이 오르지 않을 수 있습니다.</b> 기본값에서는 일정 episode 동안 return이 0입니다. 이 구간에서 학습이 “멈춘” 것처럼 보여도 실제로는 탐색 중입니다.</li>
+        <li><b>탐색이 부족하면 발견 자체가 늦거나 안 일어납니다.</b> “탐색 부족” 버튼(ε<sub>0</sub> = 0.1)을 누르면 발견이 크게 늦어지거나 500 episode 안에 일어나지 않습니다. ε를 너무 빨리 줄여도 같은 일이 생깁니다.</li>
+        <li><b>seed마다 발견 시점이 달라집니다.</b> 같은 설정이라도 운에 따라 곡선이 크게 달라지므로, RL은 여러 seed로 평가해야 합니다(㊳ 여러 seed).</li>
+        <li><b>개념적 곡선입니다.</b> 보상 발견 확률 = p × ε, 전파·개선 구간의 모양은 설명을 위해 만든 단순 모델이며 실제 실험 데이터가 아닙니다. plateau 높이는 남아 있는 ε 때문에 1보다 조금 낮게 두었습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const E = 500, IMP = 60;
+      const ctl = { tau: RLW.control('tau', update), eps0: RLW.control('eps0', update), T: RLW.control('T', update), p: RLW.control('p', update), prop: RLW.control('prop', update), seed: RLW.control('seed', update) };
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        return { ...v, sl: M.slLossCurve(200, 2, 0.1, v.tau, 0.03, v.seed), rl: M.rlReturnCurve(E, v.eps0, 0.05, v.T, v.p / 100, v.prop, IMP, 0.03, v.seed) };
+      }
+      function cw(el) { return Math.max(300, Math.min(560, el.clientWidth || 560)); }
+      function render(s) {
+        const se = document.getElementById('sl');
+        RLW.xyChart(se, { width: cw(se), height: 230, xDomain: [0, 200], xLabel: 'epoch', yLabel: 'loss', yDomain: [0, 2.2], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: s.sl.map((v, i) => [i, v]), className: 'stroke-blue', width: 1.5 }], vlines: [{ x: s.tau, className: 'stroke-gray', label: 'τ' }] });
+        const i90 = s.sl.findIndex((v) => v <= 0.1 + 0.1 * 1.9);
+        document.getElementById('slNote').textContent = '초반에 빠르게 감소 → 완만하게 수렴. 전체 감소폭의 90%를 끝내는 데 약 ' + (i90 < 0 ? '200+' : i90) + ' epoch.';
+        const re = document.getElementById('rl'), ph = s.rl.phases;
+        const bands = [];
+        if (ph) {
+          bands.push({ x0: 0, x1: s.rl.disc, className: 'fill-gray-bg', label: '탐색' });
+          bands.push({ x0: ph.prop[0], x1: ph.prop[1], className: 'fill-orange-bg', label: '전파' });
+          bands.push({ x0: ph.imp[0], x1: ph.imp[1], className: 'fill-blue-bg', label: '개선' });
+          bands.push({ x0: ph.plateau, x1: E, className: 'fill-green-bg', label: 'plateau' });
+        } else bands.push({ x0: 0, x1: E, className: 'fill-gray-bg', label: '탐색 (보상 미발견)' });
+        RLW.xyChart(re, { width: cw(re), height: 230, xDomain: [0, E], xLabel: 'episode', yLabel: 'return', yDomain: [0, 1.05], yTicks: [0, 0.5, 1], yFormat: (v) => fmt(v, 1), bands,
+          lines: [{ points: s.rl.ret.map((v, i) => [i, v]), className: 'stroke-blue', width: 1.5 }, { points: s.rl.eps.map((v, i) => [i, v]), className: 'stroke-gray', dashed: true, width: 1.2 }],
+          vlines: ph ? [{ x: s.rl.disc, className: 'stroke-red', label: '보상 발견', textClass: 'fill-red' }] : [] });
+        const fin = s.rl.ret.slice(-20).reduce((a, v) => a + v, 0) / 20;
+        document.getElementById('stats').innerHTML = [stat('보상 발견 episode', ph ? String(s.rl.disc) : '500 안에 못 찾음', ph ? 'red' : 'gray'),
+          stat('value propagation 구간', ph ? ph.prop[0] + '–' + ph.prop[1] : '—', 'orange'), stat('policy improvement 구간', ph ? ph.imp[0] + '–' + ph.imp[1] : '—', 'blue'),
+          stat('마지막 20 episode 평균 return', fmt(fin, 3), fin > 0.5 ? 'green' : '')].join('');
+        document.getElementById('verdict').innerHTML = !ph ? '<b>보상을 한 번도 발견하지 못했습니다.</b> Q가 배울 신호가 없어 return이 계속 0입니다. ε<sub>0</sub>를 키우거나 decay를 늦춰 보세요.'
+          : s.rl.disc > 150 ? '보상 발견이 늦어(episode ' + s.rl.disc + ') 그동안 return이 0에 머물렀습니다. 지도학습처럼 “처음부터 조금씩” 오르지 않습니다.'
+          : 'episode ' + s.rl.disc + '에서 보상을 발견한 뒤 가치가 전파되고 policy가 개선되며 return이 오릅니다.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('low').addEventListener('click', () => { ctl.eps0.set(0.1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

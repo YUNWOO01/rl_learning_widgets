@@ -755,3 +755,74 @@ test('L08-31: ε schedule', () => {
   close(M.epsilonAverage(100, 1, 0.1, 100, 'linear'), 0.55, 1e-9); close(M.epsilonAverage(200, 1, 0.1, 100, 'linear'), 0.325, 1e-3);
   close(M.epsilonSchedule(10, 0.5, 0.5, 0, 'linear'), 0.5);
 });
+
+test('L08-30g: 일반 policy target — greedy one-hot이면 max, uniform이면 평균', () => {
+  const q = [5, 8, 3];
+  close(M.policyTarget(1, 0.9, M.oneHot(3, 1), q, false).y, 8.2);
+  close(M.policyTarget(1, 0.9, M.oneHot(3, 0), q, false).y, 5.5);
+  close(M.policyTarget(1, 0.9, [1 / 3, 1 / 3, 1 / 3], q, false).expQ, 16 / 3);
+  close(M.policyTarget(2, 0.9, [0.5, 0.5, 0], q, true).y, 2);
+  const lowT = M.softmaxProbs([6, 4, 3], 0.01); close(M.policyTarget(1, 0.9, lowT, q, false).y, 5.5, 1e-6);
+});
+
+test('L08-32: ensemble — 비복원 부분집합, min ≤ 평균, 극값', () => {
+  const s = M.sampleWithoutReplacement(10, 4, M.makeRng(2));
+  assert.equal(s.length, 4); assert.equal(new Set(s).size, 4); s.forEach((i) => assert.ok(i >= 0 && i < 10));
+  assert.deepEqual(M.sampleWithoutReplacement(5, 9, M.makeRng(1)), [0, 1, 2, 3, 4]);
+  const t = M.ensembleTrial(10, 3, 5, 0, 1, 0.2, M.makeRng(4));
+  assert.equal(t.subset.length, 3); assert.ok(t.minSub <= t.meanSub + 1e-12); assert.ok(t.subset.includes(t.argMin)); close(t.q[t.argMin], t.minSub);
+  const z = M.ensembleTrial(6, 2, 5, 0.3, 0, 0.5, M.makeRng(1)); close(z.minSub, 5.3); close(z.errAll, 0.3);
+  const one = M.ensembleTrial(6, 6, 5, 0, 1, 1, M.makeRng(3)); one.q.forEach((v) => close(v, one.q[0])); // ρ=1 → 모두 같음
+  const b1 = M.ensembleBias(10, 1, 0.5, 1, 0, 4000, 1), b2 = M.ensembleBias(10, 2, 0.5, 1, 0, 4000, 1), b5 = M.ensembleBias(10, 5, 0.5, 1, 0, 4000, 1);
+  assert.ok(Math.abs(b1.meanErrMin - 0.5) < 0.05); assert.ok(b2.meanErrMin < b1.meanErrMin && b5.meanErrMin < b2.meanErrMin);
+  assert.ok(Math.abs(b2.meanErrMin - (0.5 - 1 / Math.sqrt(Math.PI))) < 0.05); // M=2, ρ=0: E[min] = −σ/√π
+  assert.ok(Math.abs(b5.meanErrAll - 0.5) < 0.05);
+});
+
+test('L08-34: replay buffer 용량과 지역 다양성', () => {
+  assert.deepEqual(M.bufferKept(24, 8), [16, 17, 18, 19, 20, 21, 22, 23]); assert.deepEqual(M.bufferKept(3, 8), [0, 1, 2]); assert.deepEqual(M.bufferKept(0, 8), []);
+  assert.equal(M.regionOf(5), 0); assert.equal(M.regionOf(6), 1); assert.equal(M.regionOf(23), 3);
+  assert.equal(M.distinctRegions(M.bufferKept(24, 8)), 2); assert.equal(M.distinctRegions(M.bufferKept(24, 24)), 4); assert.equal(M.distinctRegions(M.bufferKept(24, 6)), 1);
+  close(M.expectedBatchRegions(24, 6, 4, 100, 1), 1); close(M.expectedBatchRegions(24, 24, 24, 10, 1), 4);
+  assert.ok(M.expectedBatchRegions(24, 24, 4, 3000, 2) > M.expectedBatchRegions(24, 12, 4, 3000, 2));
+  close(M.expectedBatchRegions(0, 8, 4, 10, 1), 0);
+});
+
+test('L08-35: 학습 곡선 (개념) — RL은 보상 발견 전 0, ε이 작으면 발견 못 할 수 있음', () => {
+  const sl = M.slLossCurve(200, 2, 0.1, 30, 0, 1); close(sl[0], 2); assert.ok(sl[200] < 0.12); sl.forEach((v, i) => i && assert.ok(v <= sl[i - 1] + 1e-12));
+  const rl = M.rlReturnCurve(500, 1, 0.05, 300, 0.02, 40, 60, 0, 3);
+  assert.ok(rl.disc >= 0); rl.ret.slice(0, rl.disc).forEach((v) => close(v, 0)); close(rl.ret[500], 1 - 0.5 * 0.05);
+  const never = M.rlReturnCurve(500, 0, 0, 300, 0.02, 40, 60, 0, 3); assert.equal(never.disc, -1); never.ret.forEach((v) => close(v, 0)); assert.equal(never.phases, null);
+  assert.deepEqual(M.rlReturnCurve(300, 1, 0.05, 200, 0.02, 40, 60, 0.03, 9), M.rlReturnCurve(300, 1, 0.05, 200, 0.02, 40, 60, 0.03, 9));
+});
+
+test('L08-36: Huber loss', () => {
+  close(M.squaredLoss(3), 4.5); close(M.huberLoss(0.5, 1), 0.125); close(M.huberLoss(3, 1), 2.5); close(M.huberLoss(-3, 1), 2.5);
+  close(M.huberLoss(1, 1), 0.5); close(M.huberGrad(3, 1), 1); close(M.huberGrad(-3, 1), -1); close(M.huberGrad(0.4, 1), 0.4);
+  // 연속성: κ 양쪽에서 같은 값
+  close(M.huberLoss(2 - 1e-9, 2), M.huberLoss(2 + 1e-9, 2), 1e-6);
+});
+
+test('L08-37: gradient norm clipping', () => {
+  const c = M.clipGradNorm([3, 4], 1); close(c.norm, 5); close(c.scale, 0.2); close(c.g[0], 0.6); close(c.g[1], 0.8); assert.ok(c.clipped); close(c.newNorm, 1);
+  const n = M.clipGradNorm([0.3, 0.4], 1); assert.ok(!n.clipped); close(n.g[0], 0.3);
+  const z = M.clipGradNorm([0, 0], 1); assert.ok(z.zero); assert.deepEqual(z.g, [0, 0]);
+  assert.deepEqual(M.clipGradValue([3, -0.5], 1), [1, -0.5]); // 성분별 clipping은 방향이 바뀜
+});
+
+test('L08-38: 여러 seed 곡선과 요약 통계', () => {
+  const s = M.seedCurves(5, 500, 10, 0.8, 0.1, 100, 250, 0.02, 4);
+  assert.equal(s.curves.length, 5); assert.equal(s.xs.length, 51); s.curves.forEach((c) => assert.equal(c.length, 51));
+  const fin = s.curves.map((c) => c[50]); close(s.mean[50], fin.reduce((a, v) => a + v, 0) / 5);
+  const st = M.summaryStats([1, 2, 3, 4]); close(st.mean, 2.5); close(st.sd, Math.sqrt(5 / 3)); close(st.max, 4);
+  assert.deepEqual(M.seedCurves(5, 100, 10, 0.8, 0.1, 30, 60, 0.02, 7), M.seedCurves(5, 100, 10, 0.8, 0.1, 30, 60, 0.02, 7));
+});
+
+test('L08-39: chain regression — target 복사 없이 반복하면 전파가 멈춤', () => {
+  const r = [0, 0, 1], g = 0.9;
+  let tgt = [0, 0, 0], on = M.chainRegression(tgt, r, g);
+  assert.deepEqual(on, [0, 0, 1]);
+  close(M.chainRegression(tgt, r, g)[1], 0); // 다시 해도 같음
+  tgt = on.slice(); on = M.chainRegression(tgt, r, g); close(on[1], 0.9); close(on[0], 0);
+  tgt = on.slice(); on = M.chainRegression(tgt, r, g); close(on[0], 0.81);
+});

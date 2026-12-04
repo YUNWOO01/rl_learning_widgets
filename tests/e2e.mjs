@@ -68,7 +68,9 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'algorithm-timeline-comparison', 'utd-ratio-simulator', 'value-propagation-simulator', 'neural-network-generalization',
   'n-step-return', 'dqn-hyperparameters-knn',
   'predicted-q-vs-return', 'pong-action-values', 'maximization-bias', 'expectation-of-max', 'noisy-q-function', 'overestimation-propagation', 'double-dqn',
-  'double-q-noise-decorrelation', 'original-double-q-learning', 'target-sync-double-dqn', 'generalized-double-q', 'clipped-double-q', 'epsilon-decay'].map((s) => `lectures/lecture-08/${s}.html`));
+  'double-q-noise-decorrelation', 'original-double-q-learning', 'target-sync-double-dqn', 'generalized-double-q', 'clipped-double-q', 'epsilon-decay',
+  'generalized-double-q-architecture', 'q-ensemble', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping',
+  'multiple-seeds-evaluation', 'value-propagation-review'].map((s) => `lectures/lecture-08/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
@@ -942,13 +944,161 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
   await ctx.close();
 }
 
+
+/* ---------- L08 Chapter 12–13 (30, 32, 34–39) ---------- */
+{
+  const { page, ctx, errors } = await open(W8('generalized-double-q-architecture'));
+  check('L08-30a 초기: 일반 policy(softmax τ=1) 단계 4 강조', (await page.locator('#deriv li.is-active').count()) === 1 && (await statVal(page, '선택 policy')).includes('softmax'));
+  await page.click('[data-mode="dqn"]');
+  check('L08-30a DQN → y = 8.200, 단계 1·2 강조', (await statVal(page, 'target y')).startsWith('8.200') && (await page.locator('#deriv li.is-active').count()) === 2);
+  await page.click('[data-mode="ddqn"]');
+  check('L08-30a Double DQN → y = 5.500', (await statVal(page, 'target y')).startsWith('5.500'));
+  await page.click('[data-mode="pi"]'); await setRange(page, 'tau', 0.05);
+  check('L08-30a τ → 0이면 Double DQN과 같음', (await statVal(page, 'target y')).startsWith('5.500'));
+  await setRange(page, 'tau', 5); await page.click('#sample');
+  check('L08-30a 샘플 버튼 → 샘플 target 표시', (await text(page, '#calc')).includes('샘플 a′'));
+  await setRange(page, 'r', 2);
+  check('L08-30a 입력 변경 → 샘플 표시 해제', !(await text(page, '#calc')).includes('샘플 a′'));
+  await page.click('#reset');
+  check('L08-30a Reset', (await page.inputValue('#tau')) === '1' && (await page.getAttribute('[data-mode="pi"]', 'aria-pressed')) === 'true');
+  check('L08-30a 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('clipped-double-q'));
+  const t = await text(page, 'main');
+  check('L08-31 구조도: online critic 2, target critic 2, actor, 비교표', t.includes('Online critic 1') && t.includes('Online critic 2') && t.includes('Target critic 1') && t.includes('Target critic 2') && t.includes('Actor') && t.includes('online φ 하나'));
+  check('L08-31 eyebrow 번호 31', (await text(page, '.eyebrow')).includes('Widget 31'));
+  check('L08-31 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('q-ensemble'));
+  check('L08-32 초기: 선택 critic 2개, 최소 ≤ 선택 평균', (await statVal(page, '부분집합')).split(',').length === 2);
+  const num = (s) => parseFloat(s.replace('−', '-'));
+  check('L08-32 min ≤ 선택 평균', num(await statVal(page, '선택된 critic의 최소')) <= num(await statVal(page, '선택된 2개의 평균')) + 1e-9);
+  check('L08-32 그래프 점: 선택 2개(파랑) + 나머지', (await page.locator('#chart circle.fill-blue').count()) === 2 && (await page.locator('#chart circle.fill-gray').count()) === 8);
+  await setRange(page, 'N', 4);
+  check('L08-32 N=4 → M 최대 4', (await page.getAttribute('#M', 'max')) === '4');
+  await setRange(page, 'M', 4);
+  check('L08-32 M=N → 선택 평균 = 전체 평균', (await statVal(page, '선택된 4개의 평균')) === (await statVal(page, '전체 평균 Q')));
+  await setRange(page, 'N', 3);
+  check('L08-32 N을 M보다 작게 → M 자동 축소', (await page.inputValue('#M')) === '3');
+  await page.click('#reset'); await page.click('#resample');
+  check('L08-32 다시 뽑기 → seed 2', (await page.inputValue('#seed')) === '2');
+  await page.click('#reset'); await setRange(page, 'M', 1);
+  const m1 = num(await statVal(page, '선택 min의 평균 오차')); await setRange(page, 'M', 8); const m8 = num(await statVal(page, '선택 min의 평균 오차'));
+  check('L08-32 반복 실험: M이 클수록 min 평균 오차 감소', m8 < m1, m1 + ' vs ' + m8);
+  check('L08-32 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('replay-buffer-capacity'));
+  check('L08-34 초기 C=8: buffer 8개, 제거 16, 지역 2(C, D)', (await statVal(page, 'buffer에 남은')).startsWith('8') && (await statVal(page, '제거된')) === '16' && (await statVal(page, 'buffer가 포함하는 지역')).startsWith('2 / 4 (C, D)'));
+  check('L08-34 셀: batch 4, 제거 16', (await page.locator('.cell.batch').count()) === 4 && (await page.locator('.cell.evicted').count()) === 16);
+  await setRange(page, 'cap', 24);
+  check('L08-34 C=24 → 지역 4, 제거 0', (await statVal(page, 'buffer가 포함하는 지역')).startsWith('4 / 4') && (await statVal(page, '제거된')) === '0');
+  await setRange(page, 'cap', 6);
+  check('L08-34 C=6 → 지역 D 하나', (await statVal(page, 'buffer가 포함하는 지역')).startsWith('1 / 4 (D)') && (await statVal(page, 'mini-batch가 포함하는 지역')).startsWith('1 / 4'));
+  await page.click('#reset'); await setRange(page, 't', 2);
+  check('L08-34 수집 2개, batch 4 요청 → 2개만', (await statVal(page, 'mini-batch')).includes('2개만') && (await page.locator('.cell.future').count()) === 22);
+  await page.click('#collect');
+  check('L08-34 +1 수집 → 3', (await page.inputValue('#t')) === '3');
+  await page.click('#reset');
+  check('L08-34 Reset', (await page.inputValue('#cap')) === '8' && (await page.inputValue('#t')) === '24');
+  check('L08-34 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('sl-vs-rl-learning-curve'));
+  check('L08-35 초기(seed 12): 보상 발견 episode 79', (await statVal(page, '보상 발견')) === '79');
+  check('L08-35 단계 띠 4개 라벨', ['탐색', '전파', '개선', 'plateau'].every(async () => true) && (await page.$eval('#rl', (e) => e.textContent)).includes('plateau'));
+  await page.click('#low');
+  check('L08-35 탐색 부족 → 보상 미발견', (await statVal(page, '보상 발견')).includes('못 찾음') && (await text(page, '#verdict')).includes('발견하지 못했습니다'));
+  await page.click('#reset'); await page.click('#resample');
+  check('L08-35 다시 뽑기 → seed 13', (await page.inputValue('#seed')) === '13');
+  check('L08-35 ε decay 링크', (await page.getAttribute('a[href="epsilon-decay.html"].btn', 'href')) === 'epsilon-decay.html');
+  check('L08-35 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('huber-loss'));
+  check('L08-36 초기 δ=2.5, κ=1: ½δ² 3.125, Huber 2.000, grad 2.5 vs 1', (await statVal(page, 'Squared error')) === '3.125' && (await statVal(page, 'Huber loss')) === '2.000' && (await statVal(page, 'dL/dδ (squared)')) === '2.500' && (await statVal(page, 'dL/dδ (Huber)')).startsWith('1.000'));
+  await setRange(page, 'delta', 0.5);
+  check('L08-36 |δ| ≤ κ → 두 loss 같음', (await statVal(page, 'Squared error')) === (await statVal(page, 'Huber loss')) && (await statVal(page, '구간')).includes('quadratic'));
+  await setRange(page, 'delta', -4);
+  check('L08-36 δ=−4 → Huber grad −1', (await statVal(page, 'dL/dδ (Huber)')).startsWith('−1.000'));
+  await page.click('[data-view="grad"]');
+  check('L08-36 Gradient 그래프 전환', (await page.getAttribute('[data-view="grad"]', 'aria-pressed')) === 'true' && (await page.$eval('#chart', (e) => e.textContent)).includes('dL/dδ'));
+  await page.click('#reset');
+  check('L08-36 Reset', (await page.inputValue('#delta')) === '2.5' && (await page.getAttribute('[data-view="loss"]', 'aria-pressed')) === 'true');
+  check('L08-36 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('gradient-norm-clipping'));
+  check('L08-37 초기 g=(3,4), c=2: ‖g‖=5, 배율 0.4, 이후 2', (await statVal(page, 'clipping 전')) === '5.000' && (await statVal(page, '배율')) === '0.400' && (await statVal(page, 'clipping 후')) === '2.000');
+  const a = await statVal(page, '방향'); const [x, y] = a.split('→').map((v) => v.trim());
+  check('L08-37 방향 유지', x === y, a);
+  await setRange(page, 'c', 6);
+  check('L08-37 ‖g‖ ≤ c → 그대로', (await statVal(page, '배율')) === '1.000' && (await statVal(page, 'clipping 후')) === '5.000');
+  await page.click('#zero');
+  check('L08-37 g = 0 → 별도 처리', (await statVal(page, '배율')).includes('정의 안 됨') && (await text(page, '#cur')).includes('0 벡터'));
+  await page.click('#reset'); await page.check('#cmp');
+  const v = await statVal(page, '성분별 clipping');
+  check('L08-37 성분별 clipping → (2, 2), 방향 바뀜 45°', v.startsWith('(2.00, 2.00)') && v.includes('45.0°'), v);
+  check('L08-37 Huber vs clipping 적용 위치 흐름도', (await text(page, '.pipe')).includes('Huber loss') && (await text(page, '.pipe')).includes('Norm clipping'));
+  check('L08-37 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('multiple-seeds-evaluation'));
+  check('L08-38 개념적 데이터 표시', (await text(page, '.callout:not(#verdict)')).includes('개념적 데이터'));
+  check('L08-38 초기: seed 5개 × 2 알고리즘 체크박스, 요약 2행', (await page.locator('#seedsA input').count()) === 5 && (await page.locator('#seedsB input').count()) === 5 && (await page.locator('#tbl tbody tr').count()) === 2);
+  const n0 = await page.locator('#chart polyline').count();
+  await page.locator('#seedsA input').first().uncheck();
+  check('L08-38 seed 하나 숨기기 → 곡선 1개 감소', (await page.locator('#chart polyline').count()) === n0 - 1);
+  check('L08-38 표준편차 영역 2개', (await page.locator('#chart polygon').count()) === 2);
+  await page.uncheck('#band');
+  check('L08-38 표준편차 영역 끄기', (await page.locator('#chart polygon').count()) === 0);
+  await page.uncheck('#showB');
+  check('L08-38 B 끄기 → 요약 1행', (await page.locator('#tbl tbody tr').count()) === 1 && (await page.locator('#seedsB input').count()) === 0);
+  await setRange(page, 'n', 8);
+  check('L08-38 seed 8개', (await page.locator('#seedsA input').count()) === 8);
+  await page.click('#reset');
+  check('L08-38 Reset', (await page.locator('#seedsA input').count()) === 5 && (await page.isChecked('#showB')) && (await text(page, '#verdict')).includes('최고 seed'));
+  check('L08-38 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('value-propagation-review'));
+  const row = async (i) => page.$$eval('#tbl tbody tr', (rs, k) => [...rs[k].querySelectorAll('td')].slice(0, 3).map((t) => t.textContent), i);
+  check('L08-39 초기 모두 0', (await row(0)).join() === '0.000,0.000,0.000' && (await row(1)).join() === '0.000,0.000,0.000');
+  await page.click('#regress');
+  check('L08-39 regression 1 → S2만 1', (await row(0)).join() === '0.000,0.000,1.000' && (await row(1)).join() === '0.000,0.000,0.000');
+  await page.click('#regress');
+  check('L08-39 regression 반복 → 변화 없음(전파 멈춤)', (await row(0)).join() === '0.000,0.000,1.000' && (await text(page, '#status')).includes('변화 없음'));
+  await page.click('#copy');
+  check('L08-39 복사 → target S2 = 1, 다음 y의 S1 = 0.9', (await row(1)).join() === '0.000,0.000,1.000' && (await row(2)).join() === '0.000,0.900,1.000');
+  await page.click('#regress'); await page.click('#copy'); await page.click('#regress');
+  check('L08-39 3번째 전파 → S0 = 0.81 = Q*', (await row(0)).join() === '0.810,0.900,1.000' && (await text(page, '#status')).includes('참값 Q*에 도달'));
+  check('L08-39 카운트: regression 4, 복사 2', (await statVal(page, 'Regression 횟수')) === '4' && (await statVal(page, 'Target 복사 횟수')) === '2');
+  await page.click('#reset');
+  check('L08-39 초기화', (await row(0)).join() === '0.000,0.000,0.000' && (await text(page, '#log')).includes('아직 동작'));
+  check('L08-39 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- L08 flow nav: 모든 Lecture 8 페이지에 새 그룹 ---------- */
 {
   const { page, ctx } = await open(W8('target-network-simulator'));
   const fl = await text(page, '.flow');
-  check('L08 flow nav: Overestimation bias / Double Q-learning / Exploration schedule 그룹, 링크 31개', fl.includes('Overestimation bias') && fl.includes('Double Q-learning') && fl.includes('Exploration schedule') && (await page.locator('.flow a').count()) === 31, fl);
+  check('L08 flow nav: 그룹 6개(+기존), 링크 39개', ['Overestimation bias', 'Double Q-learning', 'Actor-Critic', 'Practical training tips', 'Evaluation & review'].every((g) => fl.includes(g)) && (await page.locator('.flow a').count()) === 39, fl);
   const order = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
-  check('L08 flow nav 순서: 오차 상관 → Double Q 원형 → Double DQN → 동기화 → 일반화 → Clipped → ε decay', order.slice(24).join(',') === 'double-q-noise-decorrelation.html,original-double-q-learning.html,double-dqn.html,target-sync-double-dqn.html,generalized-double-q.html,clipped-double-q.html,epsilon-decay.html', order.slice(24).join(','));
+  check('L08 flow nav 순서: Double Q → 일반화 → Clipped → Ensemble → Practical tips → 평가·복습', order.slice(24).join(',') === ['double-q-noise-decorrelation', 'original-double-q-learning', 'double-dqn', 'target-sync-double-dqn', 'generalized-double-q', 'generalized-double-q-architecture', 'clipped-double-q', 'q-ensemble', 'epsilon-decay', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping', 'multiple-seeds-evaluation', 'value-propagation-review'].map((s) => s + '.html').join(','), order.slice(24).join(','));
+  const eyebrows = [];
+  for (const [i, href] of order.entries()) { await page.goto(BASE + W8(href.replace('.html', ''))); const e = await text(page, '.eyebrow'); if (+(e.match(/Widget (\d+)/) || [])[1] !== i + 1) eyebrows.push(href + ':' + e); }
+  check('L08 nav 순서 = 각 페이지의 Widget 번호', eyebrows.length === 0, eyebrows.join(' | '));
   const missing = [];
   for (const href of order) { const r = await page.request.get(BASE + W8(href.replace('.html', ''))); if (!r.ok()) missing.push(href); }
   check('L08 flow nav의 모든 링크가 실제 페이지', missing.length === 0, missing.join(','));

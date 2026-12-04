@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Value Propagation Review: Regression and Target Copy · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="S0 → S1 → S2 → Goal 체인에서 online/target Q를 따로 보며, 고정된 target으로 regression만 반복하면 가치 전파가 멈추고 target 복사 후 regression할 때마다 한 칸씩 전파됨을 복습하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    table.vp td, table.vp th { text-align: center; }
+    table.vp td.chg { background: var(--c-green-bg); font-weight: 650; }
+    table.vp th.row-on { color: var(--c-blue); text-align: left; }
+    table.vp th.row-tg { color: var(--c-orange); text-align: left; }
+    table.vp th.row-y, table.vp th.row-true { text-align: left; }
+    table.vp th.row-true { color: var(--c-green); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html" aria-current="page">㊴ 가치 전파 복습</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 39</div>
+      <h1>Value Propagation Review: Regression and Target Copy</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — target을 고정한 채 regression만 하면 가치가 퍼지지 않는다</h2>
+      <p>지금까지 본 target network, Double Q-learning, clipping, ensemble은 모두 “Bellman target y를 무엇으로 계산하느냐”를 바꾸는 방법이었습니다. 이 위젯은 그 출발점을 다시 확인합니다. DQN에서 online network는 <b>고정된</b> target network로 만든 y에 regression합니다. target이 바뀌지 않으면 regression을 아무리 반복해도 같은 y에 맞출 뿐이라 보상 정보가 한 칸 이상 전파되지 않고, <b>target 복사</b>가 일어날 때마다 한 칸씩 앞으로 퍼집니다. (같은 아이디어를 처음 소개한 위젯은 <a href="target-network-reward-propagation.html">③ Reward Propagation with a Target Network</a>입니다.)</p>
+    </section>
+
+    <section class="widget" aria-label="Value Propagation Review: Regression and Target Copy widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">설정 — S0 → S1 → S2 → Goal (결정적, 오른쪽으로만 이동)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">Goal 진입 reward = 1, 나머지 reward = 0, γ = 0.9, Goal은 terminal (Q = 0), 모든 초기 Q = 0</div>
+          <div class="eq eq--wrap"><b class="t-blue">Q Regression</b>: <var>Q</var><sub>φ</sub>(<var>s</var>) ← <var>r</var>(<var>s</var>) + γ <var>Q</var><sub>φ′</sub>(<var>s</var><sub>next</sub>) &nbsp; (target network 값으로 만든 y에 맞춤) &nbsp;|&nbsp; <b class="t-orange">Target 복사</b>: φ′ ← φ</div>
+        </div>
+      </div>
+
+      <svg class="viz" id="chain" role="img" aria-label="S0, S1, S2, Goal 상태 체인"></svg>
+
+      <div class="panel">
+        <div class="table-wrap"><table class="data vp" id="tbl"></table></div>
+        <div id="status" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn--primary" id="regress">① Q Regression (online 학습)</button>
+          <button type="button" class="btn btn--primary" id="copy">② Target network 복사 (φ′ ← φ)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="table-wrap" style="margin-top:10px"><table class="data" id="log"></table></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>첫 regression은 S2만 바꿉니다.</b> 모든 target 값이 0이므로 y는 S2에서만 1(Goal 진입 보상)이고 S0, S1은 0입니다.</li>
+        <li><b>regression만 반복하면 멈춥니다.</b> target network가 그대로라 y도 그대로이고, online은 이미 y에 맞아 있으므로 더 바뀌지 않습니다(“변화 없음”). 이것이 고정된 target의 의미입니다 — 안정적이지만 전파가 느립니다.</li>
+        <li><b>target 복사 → regression 한 번마다 한 칸씩.</b> 복사 후 regression하면 S1이 0.9가 되고, 한 번 더 반복하면 S0이 0.81이 되어 참값 Q*(초록 행)에 도달합니다. 3칸 체인은 (regression, 복사) 3번이면 끝납니다.</li>
+        <li><b>복사만 반복해도 소용없습니다.</b> online이 바뀌지 않았다면 복사해도 target은 같은 값입니다.</li>
+        <li><b>가정.</b> tabular 값으로 regression을 “완전히 맞춘다”고 단순화했습니다(실제 network는 gradient step 여러 번으로 근사하고, 상태들이 parameter를 공유해 값이 함께 움직일 수 있습니다). action은 오른쪽 하나뿐이라 Q(s) = Q(s, →)입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NS = ['S0', 'S1', 'S2'], R = [0, 0, 1], G = 0.9, QSTAR = [0.81, 0.9, 1];
+      let on = [0, 0, 0], tg = [0, 0, 0], nReg = 0, nCopy = 0, sinceCopy = 0, last = null, changed = { on: [], tg: [] }, log = [];
+      function yOf() { return M.chainRegression(tg, R, G); }
+      function regress() {
+        const y = yOf(), ch = []; y.forEach((v, i) => { if (Math.abs(v - on[i]) > 1e-12) ch.push(i); });
+        on = y; nReg++; sinceCopy++; changed = { on: ch, tg: [] }; last = { kind: 'reg', ch };
+        log.unshift({ k: nReg + nCopy, what: 'Q Regression', res: ch.length ? ch.map((i) => NS[i] + ' → ' + fmt(on[i], 2)).join(', ') : '변화 없음 (y가 그대로)' }); render();
+      }
+      function copy() {
+        const ch = []; on.forEach((v, i) => { if (Math.abs(v - tg[i]) > 1e-12) ch.push(i); });
+        tg = on.slice(); nCopy++; sinceCopy = 0; changed = { on: [], tg: ch }; last = { kind: 'copy', ch };
+        log.unshift({ k: nReg + nCopy, what: 'Target 복사', res: ch.length ? ch.map((i) => NS[i] + ' → ' + fmt(tg[i], 2)).join(', ') : '변화 없음 (online = target)' }); render();
+      }
+      function render() {
+        const y = yOf();
+        const el = document.getElementById('chain'); clear(el);
+        const W = Math.max(320, Math.min(640, el.clientWidth || 640)), H = 92; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const xs = [0, 1, 2, 3].map((i) => 40 + (i * (W - 80)) / 3);
+        for (let i = 0; i < 3; i++) { svg('line', { x1: xs[i] + 26, x2: xs[i + 1] - 30, y1: 34, y2: 34, class: 'stroke-gray', 'stroke-width': 1.5 }, el);
+          svg('polygon', { points: (xs[i + 1] - 28) + ',34 ' + (xs[i + 1] - 36) + ',29 ' + (xs[i + 1] - 36) + ',39', class: 'fill-gray' }, el);
+          svg('text', { x: (xs[i] + xs[i + 1]) / 2, y: 24, 'text-anchor': 'middle', 'font-size': 11, class: i === 2 ? 'fill-orange' : 'label-muted', text: 'r = ' + R[i] }, el); }
+        ['S0', 'S1', 'S2', 'Goal'].forEach((n, i) => { svg('circle', { cx: xs[i], cy: 34, r: 24, class: i === 3 ? 'fill-green-bg' : 'fill-bg', stroke: 'currentColor', 'stroke-opacity': 0.5 }, el);
+          svg('text', { x: xs[i], y: 39, 'text-anchor': 'middle', 'font-size': 13, class: 't-strong', text: n }, el);
+          if (i < 3) svg('text', { x: xs[i], y: 78, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-blue mono', text: 'Q = ' + fmt(on[i], 2) }, el);
+          else svg('text', { x: xs[i], y: 78, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'terminal' }, el); });
+        const cell = (v, c) => '<td class="mono' + (c ? ' chg' : '') + '">' + fmt(v, 3) + '</td>';
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th>' + NS.map((n) => '<th>' + n + '</th>').join('') + '<th>Goal</th></tr></thead><tbody>' +
+          '<tr><th class="row-on">Online Q<sub>φ</sub></th>' + on.map((v, i) => cell(v, changed.on.includes(i))).join('') + '<td class="faint">0 (terminal)</td></tr>' +
+          '<tr><th class="row-tg">Target Q<sub>φ′</sub></th>' + tg.map((v, i) => cell(v, changed.tg.includes(i))).join('') + '<td class="faint">0 (terminal)</td></tr>' +
+          '<tr><th class="row-y">다음 regression의 y = r + γQ<sub>φ′</sub>(next)</th>' + y.map((v) => '<td class="mono">' + fmt(v, 3) + '</td>').join('') + '<td class="faint">—</td></tr>' +
+          '<tr><th class="row-true">참값 Q* (γ = 0.9)</th>' + QSTAR.map((v) => '<td class="mono">' + fmt(v, 3) + '</td>').join('') + '<td class="faint">0</td></tr></tbody>';
+        const reached = on.filter((v) => v > 0).length, done = on.every((v, i) => Math.abs(v - QSTAR[i]) < 1e-9), stuck = y.every((v, i) => Math.abs(v - on[i]) < 1e-12);
+        let msg;
+        if (!last) msg = '모든 값이 0입니다. ① Q Regression을 눌러 보세요.';
+        else if (done) msg = '<b>모든 상태가 참값 Q*에 도달했습니다.</b> regression ' + nReg + '번, 복사 ' + nCopy + '번이 걸렸습니다.';
+        else if (last.kind === 'reg' && !last.ch.length) msg = '<b>변화 없음</b> — target network가 그대로라 y도 그대로입니다. regression을 더 반복해도 가치가 더 전파되지 않습니다. ② Target 복사를 눌러 보세요.';
+        else if (last.kind === 'copy' && !last.ch.length) msg = '복사했지만 online과 target이 이미 같아 바뀐 것이 없습니다. 먼저 regression이 필요합니다.';
+        else if (last.kind === 'copy') msg = 'target이 갱신되었습니다. 이제 다음 regression의 y가 바뀌었으니(표의 세 번째 행) regression하면 값이 한 칸 앞으로 전파됩니다.';
+        else msg = stuck ? 'online이 현재 y에 맞춰졌습니다. 이 target으로는 더 바뀔 것이 없습니다 — 다음은 target 복사입니다.' : '';
+        document.getElementById('status').innerHTML = msg;
+        document.getElementById('stats').innerHTML = [stat('Regression 횟수', String(nReg), 'blue'), stat('Target 복사 횟수', String(nCopy), 'orange'),
+          stat('마지막 복사 이후 regression', String(sinceCopy), sinceCopy > 1 ? 'red' : ''), stat('가치가 전파된 상태 (Q > 0)', reached + ' / 3', done ? 'green' : '')].join('');
+        document.getElementById('log').innerHTML = '<thead><tr><th>#</th><th>동작</th><th>바뀐 값</th></tr></thead><tbody>' + (log.length ? log.slice(0, 10).map((l) => '<tr><td class="mono">' + l.k + '</td><td>' + l.what + '</td><td>' + l.res + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">아직 동작이 없습니다.</td></tr>') + '</tbody>';
+      }
+      function update() { render(); }
+      document.getElementById('regress').addEventListener('click', regress);
+      document.getElementById('copy').addEventListener('click', copy);
+      document.getElementById('reset').addEventListener('click', () => { on = [0, 0, 0]; tg = [0, 0, 0]; nReg = 0; nCopy = 0; sinceCopy = 0; last = null; changed = { on: [], tg: [] }; log = []; render(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
