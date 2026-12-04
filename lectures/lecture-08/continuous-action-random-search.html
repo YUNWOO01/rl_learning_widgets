@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Continuous Action Random Search · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="가상의 연속 Q-function에서 action 후보 N개를 무작위로 뽑아 최고 후보를 max의 근사로 쓰고, 후보 수·복잡도에 따른 최적화 오차와 고차원에서 필요한 샘플 수의 폭발을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html" aria-current="page">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 41</div>
+      <h1>Continuous Action Random Search</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 셀 수 없다면 뽑아 보자</h2>
+      <p>연속 action에서 max를 정확히 계산할 수 없다면, 가장 쉬운 근사는 action 후보를 무작위로 N개 뽑아 Q가 가장 큰 후보를 max의 대용으로 쓰는 것입니다. 구현이 간단하고 후보들을 한꺼번에(병렬로) 평가할 수 있다는 장점이 있습니다. 하지만 좋은 action이 좁은 영역에만 있으면 운이 좋아야 그 근처를 뽑고, action 차원이 늘면 그 확률이 급격히 작아집니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Continuous Action Random Search widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">가장 단순한 근사 max: 후보 N개를 무작위로 뽑아 가장 좋은 것</div>
+        <div class="eq-block"><div class="eq eq--wrap"><var>a</var><sub>1</sub>, …, <var>a</var><sub><var>N</var></sub> ~ Uniform[−2, 2], &nbsp; max<sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>) ≈ max<sub><var>i</var></sub> <var>Q</var>(<var>s</var>,<var>a</var><sub><var>i</var></sub>) &nbsp;(항상 ≤ 실제 max)</div></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">critic의 Q(s, a)와 샘플된 후보</div>
+        <svg class="viz" id="chart" role="img" aria-label="연속 action Q 함수와 무작위 후보, 선택된 후보, global maximum"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">Q(s, a) (critic이 학습한 함수, 가상)</span></span>
+          <span class="legend__item t-gray">● <span class="muted">샘플된 후보</span></span>
+          <span class="legend__item t-orange">● <span class="muted">선택된 최고 후보</span></span>
+          <span class="legend__item t-green">★ <span class="muted">실제 global maximum</span></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">후보 수 N에 따른 평균 최적화 오차 (300회)</div>
+          <svg class="viz" id="errN" role="img" aria-label="후보 수에 따른 평균 오차"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title">고차원이면? (50% 확률로 좋은 영역을 맞추는 데 필요한 N)</div>
+          <div class="table-wrap"><table class="data" id="dimTbl"></table></div>
+          <p class="faint" id="dimNote" style="margin:6px 0 0"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="N"><span class="name">행동 후보 개수 N</span><span class="hint">1 – 256</span></label>
+              <div class="control__row"><input type="range" id="N" min="1" max="256" step="1" value="8"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="c"><span class="name">Q-function 복잡도</span><span class="hint">1 – 5</span></label>
+              <div class="control__row"><input type="range" id="c" min="1" max="5" step="1" value="2"><input type="number" data-for="c" step="1" aria-label="c 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>N이 늘면 평균적으로 더 좋은 후보를 찾습니다.</b> 왼쪽 아래 그래프처럼 평균 오차가 줄어들지만, 무작위라서 한 번의 결과는 seed에 따라 다릅니다.</li>
+        <li><b>항상 실제 max 이하입니다.</b> 후보 중 최고는 실제 max를 넘을 수 없으므로, 이 근사는 max를 <b>과소평가</b>하는 쪽으로 치우칩니다(오차 ≥ 0).</li>
+        <li><b>복잡한 Q는 더 어렵습니다.</b> 복잡도를 올리면 global 봉우리가 좁아져, 넓은 local 봉우리(a ≈ −0.8) 근처만 뽑히고 global max를 놓치기 쉽습니다.</li>
+        <li><b>고차원에서는 비효율적입니다.</b> 좋은 영역이 각 차원에서 비율 p를 차지하면 d차원에서는 p<sup>d</sup>로 줄어 필요한 N이 지수적으로 늘어납니다(오른쪽 표). 그래서 분포를 점점 좁혀 가는 CEM(㊷) 같은 방법이 나옵니다.</li>
+        <li><b>가정.</b> Q 함수는 설명용으로 만든 함수입니다. 고차원 표는 좋은 영역이 각 차원에서 독립적으로 같은 비율을 차지한다는 단순화입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { N: RLW.control('N', update), c: RLW.control('c', onC), seed: RLW.control('seed', update) };
+      const NS = [1, 2, 4, 8, 16, 32, 64, 128, 256];
+      let cacheC = null, curve = null, pGood = null;
+      function onC() { update(); }
+      function compute() {
+        const N = ctl.N.get(), c = ctl.c.get(), seed = ctl.seed.get();
+        if (cacheC !== c) { cacheC = c; curve = NS.map((n) => M.randomSearchMeanErr(n, c, 300, 42)); const g = M.globalMax1d(c); let hit = 0; const K = 4001; for (let i = 0; i < K; i++) if (M.q1d(-2 + (4 * i) / (K - 1), c) >= g.q - 0.1) hit++; pGood = hit / K; }
+        return { N, c, seed, rs: M.randomSearch1d(N, c, seed), curve, pGood, meanErr: M.randomSearchMeanErr(N, c, 300, 42) };
+      }
+      function cw(el, mx) { return Math.max(300, Math.min(mx, el.clientWidth || mx)); }
+      function render(s) {
+        const r = s.rs, g = r.global;
+        document.getElementById('stats').innerHTML = [stat('선택된 후보 a', fmt(r.best.a, 3) + ' (Q = ' + fmt(r.best.q, 3) + ')', 'orange'), stat('실제 global max a*', fmt(g.a, 3) + ' (Q = ' + fmt(g.q, 3) + ')', 'green'),
+          stat('최적화 오차 Q* − Q(a)', fmt(r.err, 3), r.err > 0.05 ? 'red' : 'green'), stat('같은 N, 300회 평균 오차', fmt(s.meanErr, 3), '')].join('');
+        const el = document.getElementById('chart');
+        RLW.xyChart(el, { width: cw(el, 680), height: 250, xDomain: [-2, 2], xTicks: [-2, -1, 0, 1, 2], xLabel: 'action a', yLabel: 'Q(s, a)', yDomain: [-0.8, 2.8],
+          curves: [{ fn: (a) => M.q1d(a, s.c), className: 'stroke-blue', samples: 600 }],
+          hlines: [{ y: r.best.q, className: 'stroke-orange' }],
+          points: r.cand.map((x) => ({ x: x.a, y: x.q, className: 'fill-gray', r: 3.5 })).concat([{ x: r.best.a, y: r.best.q, className: 'fill-orange', r: 6 }, { x: g.a, y: g.q, className: 'fill-green', ring: true, r: 7, label: 'global max', labelClass: 'fill-green' }]) });
+        const ee = document.getElementById('errN');
+        RLW.xyChart(ee, { width: cw(ee, 420), height: 210, xDomain: [0, 8], xTicks: [0, 2, 4, 6, 8], xFormat: (t) => String(NS[t]), xLabel: '후보 수 N (log 눈금)', yLabel: '평균 오차', yFormat: (v) => fmt(v, 1),
+          lines: [{ points: s.curve.map((v, i) => [i, v]), className: 'stroke-orange', dots: true, dotClass: 'fill-orange' }], vlines: [{ x: Math.log2(s.N), className: 'stroke-gray', label: 'N = ' + s.N }] });
+        const rows = [1, 2, 3, 4, 6, 8].map((d) => { const n = M.samplesForHit(s.pGood, d); return '<tr><td>' + d + '</td><td class="mono">' + (s.pGood ** d < 1e-4 ? (s.pGood ** d).toExponential(1) : fmt(s.pGood ** d, 4)) + '</td><td class="mono">' + (n > 1e6 ? n.toExponential(1) : n.toLocaleString('en-US')) + '</td></tr>'; }).join('');
+        document.getElementById('dimTbl').innerHTML = '<thead><tr><th>action 차원 d</th><th>좋은 영역 비율 p<sup>d</sup></th><th>필요한 N (50%)</th></tr></thead><tbody>' + rows + '</tbody>';
+        document.getElementById('dimNote').innerHTML = '“좋은 영역” = Q ≥ Q* − 0.1인 action. 현재 함수에서 1차원 비율 p = ' + fmt(s.pGood, 3) + '. 필요한 N = ⌈ln 0.5 / ln(1 − p<sup>d</sup>)⌉.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

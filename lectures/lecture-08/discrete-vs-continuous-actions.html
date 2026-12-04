@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discrete vs Continuous Action Space · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="이산 action(전진·후진·좌회전·우회전)의 max/argmax와 연속 action(선속도 v, 각속도 ω)의 격자 근사를 비교하고, Bellman target의 inner loop에서 반복되는 max의 계산량이 차원에 따라 폭발함을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #heat { max-width: 380px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html" aria-current="page">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 40</div>
+      <h1>Discrete vs Continuous Action Space</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Q-learning의 max는 action을 셀 수 있을 때만 쉽다</h2>
+      <p>DQN은 Q-network가 action마다 값을 하나씩 내놓으므로(전진·후진·좌회전·우회전처럼) max와 argmax는 몇 개의 숫자 중 가장 큰 것을 고르면 끝입니다. 그런데 로봇의 선속도 v와 각속도 ω처럼 action이 <b>연속값</b>이면 후보가 무한히 많아 “모두 계산해서 비교”할 수 없습니다. 게다가 max는 Bellman target을 만들 때마다, 즉 mini-batch의 모든 sample과 모든 gradient step마다 다시 필요합니다. 이 위젯은 그 계산 부담을 눈으로 확인합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Discrete vs Continuous Action Space widget">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">이산 action — 네 개를 모두 계산하면 끝</div>
+          <svg class="viz" id="disc" role="img" aria-label="네 이산 action의 Q-value와 max, argmax"></svg>
+          <p class="faint" id="discNote" style="margin:6px 0 0"></p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">연속 action (v, ω) — 후보를 다 셀 수 없음</div>
+          <svg class="viz" id="heat" role="img" aria-label="선속도 v와 각속도 ω에 대한 Q-value 지도와 격자 후보"></svg>
+          <div class="legend" style="margin-top:4px">
+            <span class="legend__item t-blue">■ <span class="muted">Q가 클수록 진함</span></span>
+            <span class="legend__item t-gray">· <span class="muted">격자 후보</span></span>
+            <span class="legend__item t-orange">◆ <span class="muted">격자 중 최고</span></span>
+            <span class="legend__item t-green">★ <span class="muted">실제 max (촘촘한 격자로 계산)</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title">max는 Bellman target의 inner loop 안에 있다</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">for each gradient step: &nbsp; for each (s, a, r, s′) in mini-batch: &nbsp; <var>y</var> = <var>r</var> + γ <b>max<sub><var>a′</var></sub></b> <var>Q</var><sub>φ′</sub>(<var>s′</var>, <var>a′</var>)</div>
+          <div class="eq eq--wrap" id="loopCalc"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="q0"><span class="name">Q(s, 전진)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="q0" min="0" max="3" step="0.1" value="2"><input type="number" data-for="q0" step="0.1" aria-label="q0 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name">Q(s, 후진)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="q1" min="0" max="3" step="0.1" value="0.5"><input type="number" data-for="q1" step="0.1" aria-label="q1 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="q2"><span class="name">Q(s, 좌회전)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="q2" min="0" max="3" step="0.1" value="1.2"><input type="number" data-for="q2" step="0.1" aria-label="q2 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="q3"><span class="name">Q(s, 우회전)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="q3" min="0" max="3" step="0.1" value="1.6"><input type="number" data-for="q3" step="0.1" aria-label="q3 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-orange">
+              <label class="control__label" for="m"><span class="name">차원당 격자 후보 수 m</span><span class="hint">2 – 30</span></label>
+              <div class="control__row"><input type="range" id="m" min="2" max="30" step="1" value="5"><input type="number" data-for="m" step="1" aria-label="m 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="d"><span class="name">action 차원 d (계산량만)</span><span class="hint">1 – 7</span></label>
+              <div class="control__row"><input type="range" id="d" min="1" max="7" step="1" value="2"><input type="number" data-for="d" step="1" aria-label="d 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="B"><span class="name">mini-batch 크기</span><span class="hint">1 – 256</span></label>
+              <div class="control__row"><input type="range" id="B" min="1" max="256" step="1" value="32"><input type="number" data-for="B" step="1" aria-label="B 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>이산 action의 max는 정확하고 싸다.</b> |A|개 값을 비교하면 끝이고, argmax가 바로 greedy action입니다.</li>
+        <li><b>연속 action은 근사할 수밖에 없다.</b> 격자 m을 늘리면 실제 max에 가까워지지만, 격자 중 최고(◆)는 실제 max(★)와 다를 수 있습니다. 봉우리 사이를 지나가면 놓칩니다.</li>
+        <li><b>차원이 늘면 격자는 폭발한다.</b> 평가 수 m<sup>d</sup>는 d에 대해 지수적입니다. 7자유도 로봇 팔에서 m = 10이면 max 한 번에 10<sup>7</sup>번 Q를 평가해야 하고, 이것이 mini-batch의 모든 sample에서 반복됩니다.</li>
+        <li><b>그래서 다음 위젯들</b>은 max를 근사하는 방법(무작위 샘플링 ㊶, CEM ㊷)과, max를 계산하는 대신 학습하는 방법(actor ㊸, DDPG ㊹)을 다룹니다.</li>
+        <li><b>가정.</b> Q 값과 Q(v, ω) 지도는 설명용으로 만든 함수이며 실제 로봇 critic이 아닙니다. v, ω는 [−1, 1]로 정규화했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NAMES = ['전진', '후진', '좌회전', '우회전'];
+      const qc = [0, 1, 2, 3].map((i) => RLW.control('q' + i, update));
+      const ctl = { m: RLW.control('m', update), d: RLW.control('d', update), B: RLW.control('B', update) };
+      const TRUE = M.gridMax2d(201);
+      function compute() {
+        const q = qc.map((c) => c.get()), mm = M.maxArgmax(q);
+        const m = ctl.m.get(), d = ctl.d.get(), B = ctl.B.get(), g = M.gridMax2d(m);
+        return { q, max: mm.max, arg: mm.argmax, m, d, B, g, evals: Math.pow(m, d) };
+      }
+      const big = (x) => (x >= 1e6 ? x.toExponential(2).replace('e+', ' × 10^') : Math.round(x).toLocaleString('en-US'));
+      function render(s) {
+        const el = document.getElementById('disc');
+        RLW.barChart(el, s.q.map((v, i) => ({ label: NAMES[i] + (s.arg.includes(i) ? ' (argmax)' : ''), value: v, className: s.arg.includes(i) ? 'fill-green' : 'fill-blue', valueLabel: fmt(v, 1) })), { domain: [0, 3], width: 360, height: 220 });
+        document.getElementById('discNote').innerHTML = 'max = <b>' + fmt(s.max, 1) + '</b>, argmax = <b>' + s.arg.map((i) => NAMES[i]).join(', ') + '</b> — Q를 ' + s.q.length + '번 비교하면 정확히 끝납니다.';
+        const h = document.getElementById('heat'); clear(h);
+        const S = 360, P = 36, W = S - P - 8; h.setAttribute('viewBox', '0 0 ' + S + ' ' + (S - 4));
+        const X = RLW.linearScale(-1, 1, P, P + W), Y = RLW.linearScale(-1, 1, P + W - 30, 6);
+        const R = 30, qmax = TRUE.q, qmin = -0.4;
+        for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) { const v0 = -1 + (2 * i) / R, w0 = -1 + (2 * j) / R, q = M.q2d(v0 + 1 / R, w0 + 1 / R);
+          svg('rect', { x: X(v0), y: Y(w0 + 2 / R), width: X(v0 + 2 / R) - X(v0) + 0.5, height: Y(w0) - Y(w0 + 2 / R) + 0.5, class: 'fill-blue', opacity: Math.max(0.03, (q - qmin) / (qmax - qmin)).toFixed(3) }, h); }
+        for (let i = 0; i < s.m; i++) for (let j = 0; j < s.m; j++) { const v = -1 + (2 * i) / (s.m - 1), w = -1 + (2 * j) / (s.m - 1); svg('circle', { cx: X(v), cy: Y(w), r: s.m > 15 ? 1.5 : 2.5, class: 'fill-gray' }, h); }
+        svg('rect', { x: X(s.g.v) - 6, y: Y(s.g.w) - 6, width: 12, height: 12, transform: 'rotate(45 ' + X(s.g.v) + ' ' + Y(s.g.w) + ')', class: 'fill-orange' }, h);
+        svg('text', { x: X(TRUE.v), y: Y(TRUE.w) + 6, 'text-anchor': 'middle', 'font-size': 18, class: 'fill-green', text: '★' }, h);
+        [-1, 0, 1].forEach((t) => { svg('text', { x: X(t), y: Y(-1) + 16, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: String(t) }, h); svg('text', { x: P - 6, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: String(t) }, h); });
+        svg('text', { x: X(0), y: Y(-1) + 30, 'text-anchor': 'middle', 'font-size': 12, class: 'label-muted', text: '선속도 v' }, h);
+        svg('text', { x: 10, y: Y(0), 'font-size': 12, class: 'label-muted', transform: 'rotate(-90 10 ' + Y(0) + ')', 'text-anchor': 'middle', text: '각속도 ω' }, h);
+        const err = TRUE.q - s.g.q;
+        document.getElementById('stats').innerHTML = [stat('이산: max 한 번의 Q 평가', '4번', 'blue'), stat('연속 (2D 격자 ' + s.m + '×' + s.m + '): max 한 번', s.m * s.m + '번', 'orange'),
+          stat('격자 최고 vs 실제 max', fmt(s.g.q, 3) + ' vs ' + fmt(TRUE.q, 3) + ' (오차 ' + fmt(err, 3) + ')', err > 0.01 ? 'red' : 'green'),
+          stat('d = ' + s.d + '차원이면 max 한 번', big(s.evals) + '번', s.evals > 1e5 ? 'red' : '')].join('');
+        document.getElementById('loopCalc').innerHTML = 'mini-batch ' + s.B + '개의 target 계산 = ' + s.B + ' × ' + s.m + '<sup>' + s.d + '</sup> = <b>' + big(s.B * s.evals) + '</b>번의 Q 평가 — gradient step마다 반복 (이산 4 action이면 ' + big(s.B * 4) + '번)';
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { [...qc, ...Object.values(ctl)].forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

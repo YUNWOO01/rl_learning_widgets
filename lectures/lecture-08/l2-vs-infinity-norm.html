@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>L2 Norm vs Infinity Norm · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="두 상태의 value 오차를 2차원 벡터로 놓고 L2 norm(유클리드 거리, 원)과 ∞-norm(최대 절댓값, 정사각형)의 차이와 순위가 뒤집히는 예를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #plane { max-width: 420px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html" aria-current="page">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 45</div>
+      <h1>L2 Norm vs Infinity Norm</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 수렴을 말하려면 “거리”부터 정해야 한다</h2>
+      <p>“value function V가 V*에 가까워진다”를 말하려면 두 함수 사이의 거리를 정해야 합니다. 함수의 거리는 모든 상태의 오차를 한 숫자로 요약하는 <b>norm</b>으로 잽니다. 상태가 두 개면 오차는 2차원 벡터 (e<sub>1</sub>, e<sub>2</sub>)이고, 이 평면의 점 하나가 value function 하나의 오차 전체를 나타냅니다. 앞으로 볼 수렴 이론에서는 두 norm이 다른 역할을 합니다: Bellman backup은 <b>∞-norm</b>에서 수축(contraction)하고(㊻), 신경망 regression은 보통 <b>L2</b>(제곱 오차)를 줄입니다(㊼).</p>
+    </section>
+
+    <section class="widget" aria-label="L2 Norm vs Infinity Norm widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">두 상태의 value 오차 e = V − V* = (e<sub>1</sub>, e<sub>2</sub>)를 재는 두 방법</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">L2 norm: ‖<var>e</var>‖<sub>2</sub> = √(<var>e</var><sub>1</sub>² + <var>e</var><sub>2</sub>²) &nbsp; (유클리드 거리 — 모든 상태의 오차를 합쳐서)</div>
+          <div class="eq eq--wrap">∞-norm: ‖<var>e</var>‖<sub>∞</sub> = max(|<var>e</var><sub>1</sub>|, |<var>e</var><sub>2</sub>|) &nbsp; (가장 많이 틀린 상태 하나의 오차)</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">오차 벡터와 “같은 거리”의 경계</div>
+        <svg class="viz" id="plane" role="img" aria-label="오차 벡터, L2 거리의 원, ∞-norm 거리의 정사각형"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-red">→ <span class="muted">오차 벡터 e</span></span>
+          <span class="legend__item t-blue">◯ <span class="muted">‖x‖₂ = ‖e‖₂ 인 점들 (원)</span></span>
+          <span class="legend__item t-orange">□ <span class="muted">‖x‖∞ = ‖e‖∞ 인 점들 (정사각형)</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">순위가 뒤집히는 예</div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>오차 벡터</th><th>‖e‖<sub>2</sub></th><th>‖e‖<sub>∞</sub></th><th>설명</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">(1, 1)</td><td class="mono">1.414</td><td class="mono">1.000</td><td>두 상태 모두 조금씩 틀림</td></tr>
+            <tr><td class="mono">(1.4, 0)</td><td class="mono">1.400</td><td class="mono">1.400</td><td>한 상태만 크게 틀림</td></tr>
+          </tbody>
+        </table></div>
+        <p class="faint" style="margin:6px 0 0">L2로는 (1.4, 0)이 더 가깝고, ∞-norm으로는 (1, 1)이 더 가깝습니다. “어느 쪽이 더 정확한가”는 어떤 norm으로 재느냐에 따라 달라집니다.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-red">
+              <label class="control__label" for="e1"><span class="name">첫 번째 상태의 오차 e<sub>1</sub></span><span class="hint">-3 – 3</span></label>
+              <div class="control__row"><input type="range" id="e1" min="-3" max="3" step="0.05" value="1.2"><input type="number" data-for="e1" step="0.05" aria-label="e1 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="e2"><span class="name">두 번째 상태의 오차 e<sub>2</sub></span><span class="hint">-3 – 3</span></label>
+              <div class="control__row"><input type="range" id="e2" min="-3" max="3" step="0.05" value="0.5"><input type="number" data-for="e2" step="0.05" aria-label="e2 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" data-p="1,1">(1, 1)</button>
+          <button type="button" class="btn" data-p="1.4,0">(1.4, 0)</button>
+          <button type="button" class="btn" data-p="2,2">대각선 (2, 2)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>같은 거리의 모양이 다릅니다.</b> L2에서 거리가 같은 점들은 원, ∞-norm에서는 축에 맞춘 정사각형입니다. 오차 벡터는 항상 두 경계 위에 동시에 있지만, 원과 정사각형이 같은 점은 아닙니다.</li>
+        <li><b>항상 ‖e‖<sub>∞</sub> ≤ ‖e‖<sub>2</sub> ≤ √2 ‖e‖<sub>∞</sub></b> (상태 2개). 한 축 위의 벡터는 두 값이 같고, 대각선 방향에서 차이가 가장 큽니다. 상태가 n개면 √2 대신 √n이므로, 상태가 많을수록 두 norm은 크게 달라질 수 있습니다.</li>
+        <li><b>∞-norm은 최악의 상태를 봅니다.</b> 한 상태만 크게 틀려도 ∞-norm은 커집니다. L2는 여러 상태의 오차를 합쳐서 보므로, 한 상태의 큰 오차가 나머지에 묻힐 수 있습니다.</li>
+        <li><b>regression의 L2는 데이터 분포로 가중됩니다.</b> 실제 학습의 MSE는 샘플이 많은 상태를 더 중시하는 가중 L2입니다. 여기서는 두 상태를 같은 가중치로 둔 단순한 경우입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { e1: RLW.control('e1', update), e2: RLW.control('e2', update) };
+      function compute() { const e = [ctl.e1.get(), ctl.e2.get()]; return { e, n: M.vecNorms(e) }; }
+      function render(s) {
+        const { e, n } = s;
+        document.getElementById('cur').innerHTML = '‖e‖<sub>2</sub> = √(' + fmt(e[0], 2) + '² + ' + fmt(e[1], 2) + '²) = <b>' + fmt(n.l2, 3) + '</b>, &nbsp; ‖e‖<sub>∞</sub> = max(' + fmt(Math.abs(e[0]), 2) + ', ' + fmt(Math.abs(e[1]), 2) + ') = <b>' + fmt(n.inf, 3) + '</b>';
+        const worst = Math.abs(e[0]) >= Math.abs(e[1]) ? 1 : 2;
+        document.getElementById('stats').innerHTML = [stat('L2 norm ‖e‖₂', fmt(n.l2, 3), 'blue'), stat('∞-norm ‖e‖∞', fmt(n.inf, 3), 'orange'),
+          stat('비율 ‖e‖₂ / ‖e‖∞', n.inf === 0 ? '정의 안 됨 (e = 0)' : fmt(n.l2 / n.inf, 3) + ' (1 ~ √2)', ''), stat('가장 크게 틀린 상태', n.inf === 0 ? '없음' : '상태 ' + worst, 'red')].join('');
+        const el = document.getElementById('plane'); clear(el);
+        const S = 400, pad = 26; el.setAttribute('viewBox', '0 0 ' + S + ' ' + S);
+        const X = RLW.linearScale(-4.3, 4.3, pad, S - pad), Y = RLW.linearScale(-4.3, 4.3, S - pad, pad), u = X(1) - X(0);
+        for (let t = -4; t <= 4; t++) { svg('line', { x1: X(t), x2: X(t), y1: Y(-4.3), y2: Y(4.3), class: 'stroke-border', 'stroke-width': t === 0 ? 1.3 : 0.5 }, el); svg('line', { y1: Y(t), y2: Y(t), x1: X(-4.3), x2: X(4.3), class: 'stroke-border', 'stroke-width': t === 0 ? 1.3 : 0.5 }, el);
+          if (t && t % 2 === 0) { svg('text', { x: X(t), y: Y(0) + 14, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el); svg('text', { x: X(0) - 5, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: String(t) }, el); } }
+        svg('text', { x: X(4.2), y: Y(0) - 6, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: 'e₁ (상태 1)' }, el);
+        svg('text', { x: X(0) + 6, y: Y(4.1), 'font-size': 11, class: 'label-muted', text: 'e₂ (상태 2)' }, el);
+        if (n.l2 > 0) {
+          svg('circle', { cx: X(0), cy: Y(0), r: n.l2 * u, fill: 'none', class: 'stroke-blue', 'stroke-width': 2 }, el);
+          svg('rect', { x: X(-n.inf), y: Y(n.inf), width: 2 * n.inf * u, height: 2 * n.inf * u, fill: 'none', class: 'stroke-orange', 'stroke-width': 2, 'stroke-dasharray': '6 3' }, el);
+          const x1 = X(e[0]), y1 = Y(e[1]), x0 = X(0), y0 = Y(0), L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+          svg('line', { x1: x0, y1: y0, x2: x1, y2: y1, class: 'stroke-red', 'stroke-width': 2.5 }, el);
+          svg('polygon', { points: [x1, y1, x1 - 9 * ux + 4.5 * uy, y1 - 9 * uy - 4.5 * ux, x1 - 9 * ux - 4.5 * uy, y1 - 9 * uy + 4.5 * ux].map((v) => v.toFixed(1)).join(','), class: 'fill-red' }, el);
+          svg('line', { x1, y1, x2: x1, y2: Y(0), class: 'stroke-gray', 'stroke-dasharray': '2 3' }, el); svg('line', { x1, y1, x2: X(0), y2: y1, class: 'stroke-gray', 'stroke-dasharray': '2 3' }, el);
+          svg('text', { x: X(0) + n.l2 * u * 0.72 + 4, y: Y(0) - n.l2 * u * 0.72 - 4, 'font-size': 11, class: 'fill-blue halo', text: 'L2 = ' + fmt(n.l2, 2) }, el);
+          svg('text', { x: X(n.inf) - 4, y: Y(-n.inf) - 6, 'text-anchor': 'end', 'font-size': 11, class: 'fill-orange halo', text: '∞-norm = ' + fmt(n.inf, 2) }, el);
+        } else svg('circle', { cx: X(0), cy: Y(0), r: 5, class: 'fill-green' }, el);
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.p.split(',').map(Number); ctl.e1.set(a, true); ctl.e2.set(c, true); update(); }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

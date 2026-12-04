@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Infinity Norm and Missing Samples · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="상태 공간 전체의 근사 오차와 일부 관측된 학습 데이터를 비교해, 샘플의 최대 오차를 줄이는 것과 전체 상태의 ∞-norm 오차를 줄이는 것의 차이를 데이터 개수와 샘플링 위치를 바꾸며 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html" aria-current="page">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 49</div>
+      <h1>Infinity Norm and Missing Samples</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — ∞-norm은 “본 적 없는 상태”까지 책임져야 한다</h2>
+      <p>Bellman backup의 contraction은 <b>모든 상태</b>에 대한 최대 오차(∞-norm)로 성립합니다(㊻). 하지만 실제 학습은 데이터로 관측된 상태들에서만 오차를 줄일 수 있습니다. 관측된 상태에서는 오차가 작아 보여도, 데이터가 없는 좁은 영역에서 큰 오차가 남아 있을 수 있고, 학습은 그 존재를 알 수 없습니다. 연속이거나 매우 큰 상태 공간에서는 모든 상태를 관측할 수 없으므로, “샘플의 최대 오차를 줄이는 것”과 “전체 ∞-norm을 줄이는 것”은 다른 일입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Infinity Norm and Missing Samples widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">관측된 상태에서의 최대 오차 vs 모든 상태에서의 최대 오차</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">학습이 볼 수 있는 것: max<sub><var>i</var></sub> |<var>e</var>(<var>s</var><sub><var>i</var></sub>)| &nbsp;(데이터의 상태 <var>s</var><sub>1</sub>, …, <var>s</var><sub><var>n</var></sub>)</div>
+          <div class="eq eq--wrap">contraction 논증에 필요한 것: ‖<var>e</var>‖<sub>∞</sub> = max<sub><var>s</var></sub> |<var>e</var>(<var>s</var>)| &nbsp;(<b>모든</b> 상태)</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">상태 공간 [0, 1] 전체의 근사 오차 |e(s)|와 관측된 학습 데이터</div>
+        <svg class="viz" id="chart" role="img" aria-label="전체 상태의 오차 함수와 관측된 샘플, 두 종류의 최대 오차"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-red">— <span class="muted">실제 오차 |e(s)| (전체 상태)</span></span>
+          <span class="legend__item t-blue">● <span class="muted">관측된 학습 데이터</span></span>
+          <span class="legend__item t-blue">- - <span class="muted">관측 데이터의 최대 오차</span></span>
+          <span class="legend__item t-red">- - <span class="muted">전체 상태의 실제 최대 오차</span></span>
+        </div>
+        <div id="verdict" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <span class="seg" role="group" aria-label="샘플링 위치"><button type="button" data-mode="grid" aria-pressed="true">균등 격자</button><button type="button" data-mode="random" aria-pressed="false">무작위</button><button type="button" data-mode="cluster" aria-pressed="false">한쪽에 몰림 [0, 0.5]</button></span>
+        </div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="n"><span class="name">학습 데이터 개수 n</span><span class="hint">2 – 40</span></label>
+              <div class="control__row"><input type="range" id="n" min="2" max="40" step="1" value="6"><input type="number" data-for="n" step="1" aria-label="n 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="p"><span class="name">오차가 큰 영역의 위치</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="p" min="0.05" max="0.95" step="0.01" value="0.7"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="resample">🎲 다시 뽑기</button><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>관측 최대 ≤ 실제 최대.</b> 샘플의 최대 오차는 항상 전체 최대 오차보다 작거나 같습니다. 그 차이(gap)가 데이터가 보지 못한 오차입니다.</li>
+        <li><b>좁은 오차 영역은 놓치기 쉽습니다.</b> 기본값(균등 격자 6개)에서는 s ≈ 0.7 근처의 큰 오차가 격자 사이에 있어 관측되지 않습니다. n을 늘리거나 위치를 바꾸면 잡히기도 합니다.</li>
+        <li><b>데이터 분포가 치우치면 더 심합니다.</b> “한쪽에 몰림”은 policy가 상태 공간의 일부만 방문하는 상황과 비슷합니다. 방문하지 않은 영역의 오차는 아무리 학습해도 줄지 않습니다.</li>
+        <li><b>그래서 실제 학습은 L2(평균 제곱)를 줄입니다.</b> 신경망 regression은 데이터 분포로 가중된 평균 오차를 최소화하며, 이는 ∞-norm contraction 논증과 맞지 않습니다 — fitted Q-iteration/DQN에 일반적인 수렴 보장이 없는 또 하나의 이유입니다.</li>
+        <li><b>가정.</b> 오차 함수 e(s)는 설명용으로 만든 함수입니다(실제 network의 오차가 아님). 상태는 [0, 1]의 연속값이고, 실제 최대는 촘촘한 격자(2001점)로 계산합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { n: RLW.control('n', update), p: RLW.control('p', update), seed: RLW.control('seed', update) };
+      let mode = 'grid';
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); update(); }));
+      function compute() {
+        const n = ctl.n.get(), p = ctl.p.get(), seed = ctl.seed.get();
+        const xs = M.sampleStates(n, mode, seed), ae = (s) => Math.abs(M.approxErr(s, p));
+        let tmax = 0, targ = 0; for (let i = 0; i <= 2000; i++) { const s = i / 2000, v = ae(s); if (v > tmax) { tmax = v; targ = s; } }
+        const sv = xs.map(ae); const smax = Math.max(...sv), sarg = xs[sv.indexOf(smax)];
+        return { n, p, xs, sv, smax, sarg, tmax, targ, ae };
+      }
+      function render(s) {
+        const gap = s.tmax - s.smax, caught = gap < 0.05 * s.tmax;
+        document.getElementById('stats').innerHTML = [stat('관측 데이터의 최대 오차', fmt(s.smax, 3) + ' (s = ' + fmt(s.sarg, 2) + ')', 'blue'), stat('전체 상태의 실제 최대 오차', fmt(s.tmax, 3) + ' (s = ' + fmt(s.targ, 2) + ')', 'red'),
+          stat('보이지 않는 오차 (gap)', fmt(gap, 3), caught ? 'green' : 'red'), stat('데이터 개수 / 방식', s.n + '개 / ' + (mode === 'grid' ? '균등 격자' : mode === 'random' ? '무작위' : '[0, 0.5]에 몰림'), '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        RLW.xyChart(el, { width: cw, height: 260, xDomain: [0, 1], xTicks: [0, 0.25, 0.5, 0.75, 1], xFormat: (t) => fmt(t, 2), xLabel: '상태 s', yLabel: '|e(s)|', yDomain: [0, 1.15], yFormat: (v) => fmt(v, 1),
+          curves: [{ fn: s.ae, className: 'stroke-red', samples: 800 }],
+          hlines: [{ y: s.tmax, className: 'stroke-red', label: '실제 max ' + fmt(s.tmax, 2), textClass: 'fill-red' }, { y: s.smax, className: 'stroke-blue', label: '관측 max ' + fmt(s.smax, 2), textClass: 'fill-blue' }],
+          points: s.xs.map((x, i) => ({ x, y: s.sv[i], className: 'fill-blue', r: 5 })) });
+        document.getElementById('verdict').innerHTML = caught ? '이번 데이터는 오차가 큰 영역 근처를 관측했습니다. 관측 최대 오차가 실제 최대에 가깝습니다.'
+          : '데이터로 보면 최대 오차가 <b>' + fmt(s.smax, 3) + '</b>이지만, 실제로는 s ≈ ' + fmt(s.targ, 2) + '에서 <b>' + fmt(s.tmax, 3) + '</b>입니다. 학습은 이 오차를 볼 수도, 줄일 수도 없습니다.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { mode = 'grid'; document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.mode === 'grid' ? 'true' : 'false')); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

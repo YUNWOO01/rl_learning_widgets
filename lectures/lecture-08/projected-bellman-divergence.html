@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projected Bellman Iteration: Convergence and Divergence · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="상태 2개·V(w) = (w, 0.5w) 반례에서 Bellman backup(γ-contraction)과 L2 projection을 번갈아 적용하면 w′ = 1.2γw가 되어 γ > 1/1.2이면 발산함을 함수 공간 그림과 오차 그래프로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #space { max-width: 440px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html" aria-current="page">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 48</div>
+      <h1>Projected Bellman Iteration: Convergence and Divergence</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — contraction과 projection을 합치면 수축이 보장되지 않는다</h2>
+      <p>Bellman operator B는 ∞-norm에서 γ-contraction이고(㊻), least squares projection Π는 L2 norm에서 거리를 늘리지 않습니다(㊼, 닫힌 볼록집합에 대한 정확한 직교 투영일 때). 그런데 fitted value iteration은 둘을 합친 ΠB를 반복하며, <b>두 성질이 서로 다른 norm에서 성립</b>하기 때문에 ΠB가 어떤 norm에서든 수축한다는 보장이 없습니다. 아래는 상태 2개, 파라미터 1개로 이 일이 실제로 일어나는 정확한 반례입니다. 함수 공간의 점 하나는 value function 전체(두 상태의 값)입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Projected Bellman Iteration: Convergence and Divergence widget">
+      <div class="callout">이 위젯의 MDP와 근사 함수는 projection이 발산을 일으킬 수 있음을 보이기 위한 <b>보충 설명용 반례</b>입니다(강의 슬라이드의 예가 아님). 모든 계산은 정확한 값입니다.</div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title">반례 설정</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">상태 2개, 모든 reward = 0, 어느 상태에서든 다음 상태는 항상 상태 1 &nbsp;⇒&nbsp; <var>V</var>* = (0, 0)</div>
+          <div class="eq eq--wrap">근사: <var>V</var><sub><var>w</var></sub> = (<var>w</var>, 0.5<var>w</var>) = <var>w</var>·φ, φ = (1, 0.5) &nbsp;⇒&nbsp; Ω = φ 방향의 직선 (V* = (0, 0) ∈ Ω)</div>
+          <div class="eq eq--wrap">Bellman backup: <var>BV</var><sub><var>w</var></sub> = (0 + γ<var>w</var>, 0 + γ<var>w</var>) = (γ<var>w</var>, γ<var>w</var>)</div>
+          <div class="eq eq--wrap">L2 projection: <var>w</var>′ = ⟨<var>BV</var>, φ⟩ / ⟨φ, φ⟩ = (γ<var>w</var> + 0.5γ<var>w</var>) / 1.25 = <b>1.2γ<var>w</var></b> &nbsp;⇒&nbsp; <var>w</var><sub><var>k</var></sub> = (1.2γ)<sup><var>k</var></sup> <var>w</var><sub>0</sub></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">함수 공간 (V(상태 1), V(상태 2)) — 축 스케일 동일</div>
+          <svg class="viz" id="space" role="img" aria-label="함수 공간에서 V, BV, ΠBV, V*와 Ω 직선"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-blue">● <span class="muted">V<sub>k</sub> (Ω 위)</span></span>
+            <span class="legend__item t-orange">● <span class="muted">BV<sub>k</sub> (대각선 위)</span></span>
+            <span class="legend__item t-blue">○ <span class="muted">ΠBV<sub>k</sub> = V<sub>k+1</sub></span></span>
+            <span class="legend__item t-green">★ <span class="muted">V* = (0, 0)</span></span>
+            <span class="legend__item t-gray">— <span class="muted">Ω (표현 가능한 함수)</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">반복에 따른 최대 오차 ‖V<sub>k</sub> − V*‖∞ = |w<sub>k</sub>|</div>
+          <svg class="viz" id="err" role="img" aria-label="반복 횟수에 따른 최대 오차"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="stepTitle"></div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+        <p class="faint" style="margin:6px 0 0">기본값(γ = 0.9, w₀ = 1, k = 0)에서: B는 ∞-norm 오차를 γ배로 줄이고(1 → 0.9), Π는 L2 거리를 늘리지 않지만(1.273 → 1.207) ∞-norm 오차는 늘릴 수 있습니다(0.9 → 1.08). 두 단계의 norm이 다르기 때문입니다.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="w0"><span class="name">초기 w₀</span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="w0" min="-2" max="2" step="0.1" value="1"><input type="number" data-for="w0" step="0.1" aria-label="w0 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="k"><span class="name">반복 횟수 k</span><span class="hint">0 – 30</span></label>
+              <div class="control__row"><input type="range" id="k" min="0" max="30" step="1" value="0"><input type="number" data-for="k" step="1" aria-label="k 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="next">다음 반복 (V ← ΠBV)</button>
+          <button type="button" class="btn" data-g="0.9">γ = 0.9 (발산)</button>
+          <button type="button" class="btn" data-g="0.8">γ = 0.8 (수렴)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>1.2γ &gt; 1이면 발산, &lt; 1이면 수렴.</b> γ = 0.9면 매 반복 오차가 1.08배가 되어 커지고, γ = 0.8이면 0.96배로 줄어듭니다. 경계는 γ = 1/1.2 ≈ 0.833입니다.</li>
+        <li><b>V*가 Ω 안에 있어도 발산할 수 있습니다.</b> V* = (0, 0)은 w = 0으로 정확히 표현되지만, ΠB의 반복은 그쪽으로 가지 않습니다. “표현력이 충분하면 괜찮다”는 직관이 틀릴 수 있다는 예입니다.</li>
+        <li><b>그림에서 직교 투영 확인.</b> 주황 점(BV)은 항상 대각선 (u, u) 위에 있고, 점선은 Ω 직선에 수직으로 떨어집니다(축 스케일이 같아야 직각으로 보입니다). 투영된 점이 원래 V보다 원점에서 멀어지는 것이 발산입니다.</li>
+        <li><b>“항상 발산한다”가 아닙니다.</b> fitted value iteration은 일반적으로 수렴이 <b>보장되지 않을</b> 뿐이며, 많은 경우 잘 동작합니다. 이 반례는 보장이 없는 이유를 보여줄 뿐입니다.</li>
+        <li><b>target network와 replay buffer도 일반적인 수렴을 보장하지 않습니다.</b> 이들은 학습을 안정시키는 실용적 기법이지 ΠB의 수축을 만들어 주지는 않습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { gamma: RLW.control('gamma', update), w0: RLW.control('w0', update), k: RLW.control('k', update) };
+      function compute() {
+        const g = ctl.gamma.get(), w0 = ctl.w0.get(), k = ctl.k.get();
+        const ws = M.projectedBellmanRun(w0, g, Math.max(30, k + 1));
+        return { g, w0, k, ws, st: M.projectedBellmanStep(ws[k], g), rho: 1.2 * g };
+      }
+      function arrowPt(el, X, Y, a, b, cls) { svg('line', { x1: X(a[0]), y1: Y(a[1]), x2: X(b[0]), y2: Y(b[1]), class: cls, 'stroke-width': 1.5 }, el); }
+      function render(s) {
+        const st = s.st, wk = s.ws[s.k];
+        const status = Math.abs(s.rho - 1) < 1e-9 ? '경계 (오차 유지)' : s.rho > 1 ? '발산' : '수렴';
+        document.getElementById('stats').innerHTML = [stat('배율 1.2γ', fmt(s.rho, 3), s.rho > 1 + 1e-9 ? 'red' : s.rho < 1 - 1e-9 ? 'green' : ''), stat('판정', status + (s.w0 === 0 ? ' (w₀ = 0이면 이미 V*)' : ''), s.rho > 1 + 1e-9 ? 'red' : 'green'),
+          stat('현재 w<sub>' + s.k + '</sub>', fmt(wk, 4), 'blue'), stat('‖V<sub>k</sub> − V*‖∞', fmt(Math.abs(wk), 4), '')].join('');
+        // 함수 공간
+        const el = document.getElementById('space'); clear(el);
+        const S = 420, pad = 30; el.setAttribute('viewBox', '0 0 ' + S + ' ' + S);
+        const R = Math.max(1.2, 1.25 * Math.max(Math.abs(st.V[0]), Math.abs(st.BV[0]), Math.abs(st.PBV[0]), 0.5));
+        const X = RLW.linearScale(-R, R, pad, S - pad), Y = RLW.linearScale(-R, R, S - pad, pad);
+        const tk = R > 4 ? Math.ceil(R / 4) : R > 2 ? 1 : 0.5;
+        for (let t = -Math.floor(R / tk) * tk; t <= R; t += tk) { svg('line', { x1: X(t), x2: X(t), y1: Y(-R), y2: Y(R), class: 'stroke-border', 'stroke-width': Math.abs(t) < 1e-9 ? 1.3 : 0.4 }, el); svg('line', { y1: Y(t), y2: Y(t), x1: X(-R), x2: X(R), class: 'stroke-border', 'stroke-width': Math.abs(t) < 1e-9 ? 1.3 : 0.4 }, el);
+          if (Math.abs(t) > 1e-9) svg('text', { x: X(t), y: Y(0) + 13, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: fmt(t, tk < 1 ? 1 : 0) }, el); }
+        svg('line', { x1: X(-R), y1: Y(-R / 2), x2: X(R), y2: Y(R / 2), class: 'stroke-gray', 'stroke-width': 2 }, el);
+        svg('text', { x: X(-R) + 4, y: Y(-R / 2) + 16, 'font-size': 11, class: 't-strong halo', text: 'Ω: (w, 0.5w)' }, el);
+        svg('line', { x1: X(-R), y1: Y(-R), x2: X(R), y2: Y(R), class: 'stroke-orange', 'stroke-dasharray': '3 4', 'stroke-width': 1 }, el);
+        svg('text', { x: X(-R * 0.75) + 6, y: Y(-R * 0.75) - 6, 'font-size': 10, class: 'fill-orange halo', text: 'BV는 항상 (u, u)' }, el);
+        svg('text', { x: X(R) - 2, y: Y(0) - 6, 'text-anchor': 'end', 'font-size': 11, class: 'label-muted', text: 'V(상태 1)' }, el);
+        svg('text', { x: X(0) + 6, y: Y(R) + 12, 'font-size': 11, class: 'label-muted', text: 'V(상태 2)' }, el);
+        arrowPt(el, X, Y, st.V, st.BV, 'stroke-orange');
+        svg('line', { x1: X(st.BV[0]), y1: Y(st.BV[1]), x2: X(st.PBV[0]), y2: Y(st.PBV[1]), class: 'stroke-blue', 'stroke-dasharray': '5 3', 'stroke-width': 1.5 }, el);
+        svg('text', { x: X(0) + 1, y: Y(0) + 7, 'text-anchor': 'middle', 'font-size': 18, class: 'fill-green', text: '★' }, el);
+        svg('circle', { cx: X(st.V[0]), cy: Y(st.V[1]), r: 6, class: 'fill-blue' }, el);
+        svg('circle', { cx: X(st.BV[0]), cy: Y(st.BV[1]), r: 6, class: 'fill-orange' }, el);
+        svg('circle', { cx: X(st.PBV[0]), cy: Y(st.PBV[1]), r: 6, fill: 'none', class: 'stroke-blue', 'stroke-width': 2.5 }, el);
+        svg('text', { x: X(st.V[0]) - 8, y: Y(st.V[1]) + 18, 'text-anchor': 'end', 'font-size': 11, class: 'fill-blue halo', text: 'V' }, el);
+        svg('text', { x: X(st.BV[0]) - 8, y: Y(st.BV[1]) - 8, 'text-anchor': 'end', 'font-size': 11, class: 'fill-orange halo', text: 'BV' }, el);
+        svg('text', { x: X(st.PBV[0]) + 9, y: Y(st.PBV[1]) + 4, 'font-size': 11, class: 'fill-blue halo', text: 'ΠBV' }, el);
+        // 오차 그래프
+        const ee = document.getElementById('err');
+        const ks = s.ws.map((_, i) => i).slice(0, 31), errs = ks.map((i) => Math.abs(s.ws[i]));
+        RLW.xyChart(ee, { width: Math.max(300, Math.min(480, ee.clientWidth || 480)), height: 260, xDomain: [0, 30], xLabel: '반복 k', yLabel: '|w_k|', yDomain: [0, Math.max(0.5, ...errs) * 1.05], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: ks.map((i) => [i, errs[i]]), className: s.rho > 1 + 1e-9 ? 'stroke-red' : 'stroke-blue', dots: true, dotClass: s.rho > 1 + 1e-9 ? 'fill-red' : 'fill-blue' }],
+          hlines: [{ y: 0, className: 'stroke-green', label: 'V* (오차 0)', textClass: 'fill-green' }], vlines: [{ x: s.k, className: 'stroke-orange', label: 'k = ' + s.k }] });
+        document.getElementById('stepTitle').innerHTML = '반복 ' + s.k + ' → ' + (s.k + 1) + ' (γ = ' + fmt(s.g, 2) + ')';
+        const row = (n, v, cls) => { const nn = M.vecNorms(v); return '<tr><th class="' + cls + '">' + n + '</th><td class="mono">(' + fmt(v[0], 4) + ', ' + fmt(v[1], 4) + ')</td><td class="mono">' + fmt(nn.inf, 4) + '</td><td class="mono">' + fmt(nn.l2, 4) + '</td></tr>'; };
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>value function</th><th>∞-norm 오차 (V* = 0)</th><th>L2 오차</th></tr></thead><tbody>' + row('V<sub>k</sub> = (w, 0.5w)', st.V, 't-blue') + row('BV<sub>k</sub> = (γw, γw)', st.BV, 't-orange') + row('ΠBV<sub>k</sub> = V<sub>k+1</sub>', st.PBV, 't-blue') + '</tbody>';
+      }
+      function update() { render(compute()); }
+      document.getElementById('next').addEventListener('click', () => { ctl.k.set(Math.min(30, ctl.k.get() + 1), true); update(); });
+      document.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => { ctl.gamma.set(+b.dataset.g, true); update(); }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

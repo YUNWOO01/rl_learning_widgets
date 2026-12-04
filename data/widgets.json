@@ -12,7 +12,7 @@
       "number": 8,
       "id": "lecture-08",
       "title": "Lecture 8",
-      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization, overestimation bias(maximization bias, E[max] ≥ max E, 오차 전파), Double DQN, Double Q-learning(noise decorrelation, original vs Double DQN, target 동기화), actor로의 일반화, Clipped Double Q-learning, ε decay, Q ensemble, replay buffer 용량, 학습 곡선, Huber loss, gradient clipping, 여러 seed 평가"
+      "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization, overestimation bias(maximization bias, E[max] ≥ max E, 오차 전파), Double DQN, Double Q-learning(noise decorrelation, original vs Double DQN, target 동기화), actor로의 일반화, Clipped Double Q-learning, ε decay, Q ensemble, replay buffer 용량, 학습 곡선, Huber loss, gradient clipping, 여러 seed 평가, 연속 action(random search, CEM, deterministic actor, DDPG), 수렴 이론(norm, contraction, projection, 발산 반례), 알고리즘 관계도"
     }
   ],
   "widgets": [
@@ -1202,6 +1202,206 @@
         "regression",
         "target copy",
         "review"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-discrete-vs-continuous-actions",
+      "lecture": 8,
+      "order": 40,
+      "title": "Discrete vs Continuous Action Space",
+      "description": "이산 action의 max/argmax와 연속 action(v, ω)의 격자 근사를 비교하고, Bellman target inner loop에서 반복되는 max의 계산량이 차원에 따라 폭발함을 보여준다.",
+      "path": "lectures/lecture-08/discrete-vs-continuous-actions.html",
+      "concepts": [
+        "continuous action",
+        "max"
+      ],
+      "tags": [
+        "action space",
+        "grid search",
+        "curse of dimensionality"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-continuous-action-random-search",
+      "lecture": 8,
+      "order": 41,
+      "title": "Continuous Action Random Search",
+      "description": "연속 Q-function에서 무작위 후보 N개 중 최고를 max의 근사로 쓰고, 후보 수·복잡도에 따른 최적화 오차와 고차원에서 필요한 샘플 수를 보여준다.",
+      "path": "lectures/lecture-08/continuous-action-random-search.html",
+      "concepts": [
+        "continuous action",
+        "stochastic optimization"
+      ],
+      "tags": [
+        "random shooting",
+        "sampling"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-cem-optimization",
+      "lecture": 8,
+      "order": 42,
+      "title": "CEM Optimization Simulator",
+      "description": "Cross-Entropy Method를 iteration 단위로 실행해 샘플링·elite 선택·분포 갱신을 보고, gradient 기반 순차 최적화·GPU 병렬 sampling·CMA-ES와 비교한다.",
+      "path": "lectures/lecture-08/cem-optimization.html",
+      "concepts": [
+        "continuous action",
+        "stochastic optimization"
+      ],
+      "tags": [
+        "CEM",
+        "CMA-ES",
+        "QT-Opt"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-deterministic-actor-training",
+      "lecture": 8,
+      "order": 43,
+      "title": "Deterministic Actor Training",
+      "description": "고정된 critic Q(s, a)에서 deterministic actor가 chain rule gradient(∂Q/∂a · ∂μ/∂θ)로 Q를 최대화하는 gradient ascent를 단계별로 보여준다.",
+      "path": "lectures/lecture-08/deterministic-actor-training.html",
+      "concepts": [
+        "actor-critic",
+        "continuous action"
+      ],
+      "tags": [
+        "deterministic policy gradient",
+        "chain rule"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-ddpg-architecture",
+      "lecture": 8,
+      "order": 44,
+      "title": "DDPG Architecture",
+      "description": "DDPG의 online/target actor·critic과 replay buffer, noise, Bellman target, critic loss, actor objective를 단계별로 강조해 forward·gradient·target 갱신 흐름을 보여준다.",
+      "path": "lectures/lecture-08/ddpg-architecture.html",
+      "concepts": [
+        "DDPG",
+        "actor-critic",
+        "target network"
+      ],
+      "tags": [
+        "architecture",
+        "soft update",
+        "replay buffer"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-l2-vs-infinity-norm",
+      "lecture": 8,
+      "order": 45,
+      "title": "L2 Norm vs Infinity Norm",
+      "description": "두 상태의 value 오차 벡터로 L2 norm(원)과 ∞-norm(정사각형)의 차이와 순위가 뒤집히는 예를 보여준다.",
+      "path": "lectures/lecture-08/l2-vs-infinity-norm.html",
+      "concepts": [
+        "convergence",
+        "norm"
+      ],
+      "tags": [
+        "L2 norm",
+        "infinity norm"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-value-iteration-contraction",
+      "lecture": 8,
+      "order": 46,
+      "title": "Tabular Value Iteration and Contraction",
+      "description": "4×4 GridWorld에서 Bellman backup을 반복하며 V_k와 V*를 비교하고 실제 ∞-norm 오차와 contraction 상한 γ^k‖V₀ − V*‖∞를 구분한다.",
+      "path": "lectures/lecture-08/value-iteration-contraction.html",
+      "concepts": [
+        "value iteration",
+        "contraction",
+        "Bellman operator"
+      ],
+      "tags": [
+        "fixed point",
+        "infinity norm",
+        "GridWorld"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-function-approximation-projection",
+      "lecture": 8,
+      "order": 47,
+      "title": "Function Approximation and Projection",
+      "description": "세 상태의 Bellman target을 다항식으로 least squares 근사해 projection Π, 함수 집합 Ω, regression error, 잔차의 직교성을 보여주고 tabular와 비교한다.",
+      "path": "lectures/lecture-08/function-approximation-projection.html",
+      "concepts": [
+        "function approximation",
+        "projection",
+        "fitted value iteration"
+      ],
+      "tags": [
+        "least squares",
+        "Ω",
+        "Π"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-projected-bellman-divergence",
+      "lecture": 8,
+      "order": 48,
+      "title": "Projected Bellman Iteration: Convergence and Divergence",
+      "description": "상태 2개 반례에서 Bellman backup과 L2 projection을 번갈아 적용하면 w′ = 1.2γw가 되어 γ > 1/1.2이면 발산함을 함수 공간 그림과 오차 그래프로 보여준다.",
+      "path": "lectures/lecture-08/projected-bellman-divergence.html",
+      "concepts": [
+        "fitted value iteration",
+        "convergence",
+        "projection"
+      ],
+      "tags": [
+        "counterexample",
+        "divergence"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-infinity-norm-missing-samples",
+      "lecture": 8,
+      "order": 49,
+      "title": "Infinity Norm and Missing Samples",
+      "description": "전체 상태의 근사 오차와 관측된 데이터를 비교해, 샘플의 최대 오차와 전체 ∞-norm 오차의 차이를 데이터 개수·샘플링 위치에 따라 보여준다.",
+      "path": "lectures/lecture-08/infinity-norm-missing-samples.html",
+      "concepts": [
+        "convergence",
+        "function approximation"
+      ],
+      "tags": [
+        "infinity norm",
+        "coverage",
+        "sampling"
+      ],
+      "added": "2026-12-04"
+    },
+    {
+      "id": "l08-rl-algorithm-map",
+      "lecture": 8,
+      "order": 50,
+      "title": "RL Algorithm Relationship Map",
+      "description": "Value Iteration부터 Off-policy Actor-Critic까지 Lecture 7–8 알고리즘을 하나의 흐름도로 잇고 노드별 등장 배경·문제·수식·달라진 점·남은 문제를 보여준다.",
+      "path": "lectures/lecture-08/rl-algorithm-map.html",
+      "concepts": [
+        "overview",
+        "Q-learning",
+        "actor-critic"
+      ],
+      "tags": [
+        "algorithm map",
+        "DQN",
+        "DDPG",
+        "TD3"
       ],
       "added": "2026-12-04"
     }

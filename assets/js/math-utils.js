@@ -1015,6 +1015,147 @@
   function chainRegression(target, rewards, gamma) {
     return target.map((_, i) => rewards[i] + (i + 1 < target.length ? gamma * target[i + 1] : 0));
   }
+  /* ---------- Lecture 8 Ch.14–15: continuous actions & convergence ---------- */
+  /** 개념용 2D Q(v, ω): v, ω ∈ [−1, 1] */
+  function q2d(v, w) {
+    return 3 * Math.exp(-((v - 0.6) ** 2 / 0.08 + (w + 0.3) ** 2 / 0.15)) + 1.5 * Math.exp(-((v + 0.5) ** 2 / 0.05 + (w - 0.6) ** 2 / 0.05)) + 0.3 * v;
+  }
+  /** m×m 격자에서의 max (격자점 포함 −1..1) */
+  function gridMax2d(m) {
+    let best = -Infinity, bv = 0, bw = 0;
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
+      const v = m === 1 ? 0 : -1 + (2 * i) / (m - 1), w = m === 1 ? 0 : -1 + (2 * j) / (m - 1), q = q2d(v, w);
+      if (q > best) { best = q; bv = v; bw = w; }
+    }
+    return { q: best, v: bv, w: bw, evals: m * m };
+  }
+  /** 개념용 1D Q(a), a ∈ [−2, 2]. 복잡도 c(1–5): 넓은 local 봉우리 + c가 클수록 좁아지는 global 봉우리 + 잔물결 */
+  function q1d(a, c) {
+    const w = 0.6 / c;
+    return 1.6 * Math.exp(-(((a + 0.8) / 0.7) ** 2)) + 2.0 * Math.exp(-(((a - 1.1) / w) ** 2)) + 0.15 * (c - 1) * Math.sin(4 * c * a);
+  }
+  function globalMax1d(c, n = 8001) {
+    let best = -Infinity, ba = 0;
+    for (let i = 0; i < n; i++) { const a = -2 + (4 * i) / (n - 1), q = q1d(a, c); if (q > best) { best = q; ba = a; } }
+    return { a: ba, q: best };
+  }
+  function randomSearch1d(N, c, seed) {
+    const rng = makeRng(seed), cand = [];
+    for (let i = 0; i < N; i++) { const a = -2 + 4 * rng(); cand.push({ a, q: q1d(a, c) }); }
+    let b = cand[0];
+    cand.forEach((x) => { if (x.q > b.q) b = x; });
+    const g = globalMax1d(c);
+    return { cand, best: b, global: g, err: g.q - b.q };
+  }
+  function randomSearchMeanErr(N, c, trials, seed) {
+    const g = globalMax1d(c), rng = makeRng(seed);
+    let s = 0;
+    for (let t = 0; t < trials; t++) { let b = -Infinity; for (let i = 0; i < N; i++) b = Math.max(b, q1d(-2 + 4 * rng(), c)); s += g.q - b; }
+    return s / trials;
+  }
+  /** 폭 비율 p인 목표 영역에 d차원 균등 샘플이 하나 이상 들어갈 확률 50%에 필요한 N */
+  function samplesForHit(p, d, prob = 0.5) {
+    const q = Math.pow(p, d);
+    if (q >= 1) return 1;
+    return Math.ceil(Math.log(1 - prob) / Math.log(1 - q));
+  }
+  /** Cross-Entropy Method (1D, Gaussian). 표준편차 하한 minStd, action은 [−2, 2]로 clip */
+  function cemRun(fn, { N, eliteFrac, mean, std, iters, seed, minStd = 1e-3 }) {
+    const rng = makeRng(seed), out = [];
+    let mu = mean, sd = std;
+    for (let k = 0; k < iters; k++) {
+      const samples = [];
+      for (let i = 0; i < N; i++) { const a = clamp(mu + sd * randn(rng), -2, 2); samples.push({ a, q: fn(a) }); }
+      const nE = Math.max(1, Math.round(eliteFrac * N));
+      const sorted = samples.slice().sort((x, y) => y.q - x.q), elites = sorted.slice(0, nE);
+      const m = elites.reduce((s, e) => s + e.a, 0) / nE;
+      const v = elites.reduce((s, e) => s + (e.a - m) ** 2, 0) / nE;
+      out.push({ k: k + 1, mean: mu, std: sd, samples, elites, eliteMin: elites[nE - 1].q, best: sorted[0], newMean: m, newStd: Math.max(minStd, Math.sqrt(v)) });
+      mu = m; sd = Math.max(minStd, Math.sqrt(v));
+    }
+    return { iters: out, finalMean: mu, finalStd: sd };
+  }
+  /** 고정 critic Q(s, a)의 모양별 값과 dQ/da (s는 고정) */
+  function criticQ(a, shape) {
+    if (shape === 'two') {
+      const g1 = 2.5 * Math.exp(-((a - 1.2) ** 2) / 0.3), g2 = 1.8 * Math.exp(-((a + 1.2) ** 2) / 0.3);
+      return { q: g1 + g2, dq: g1 * (-2 * (a - 1.2) / 0.3) + g2 * (-2 * (a + 1.2) / 0.3) };
+    }
+    if (shape === 'flat') { const t = Math.tanh(1.5 * (a - 0.5)); return { q: 2 + t - 0.15 * a * a, dq: 1.5 * (1 - t * t) - 0.3 * a }; }
+    return { q: 3 - (a - 1) ** 2, dq: -2 * (a - 1) };
+  }
+  /** deterministic actor μ_θ(s) = θ·s 의 gradient ascent 한 step: dJ/dθ = dQ/da · ∂μ/∂θ */
+  function actorStep(theta, s, alpha, shape) {
+    const a = theta * s, c = criticQ(a, shape), dmu = s, g = c.dq * dmu;
+    return { a, q: c.q, dqda: c.dq, dmu, grad: g, thetaNew: theta + alpha * g, aNew: (theta + alpha * g) * s };
+  }
+  function vecNorms(v) { return { l2: Math.hypot(...v), inf: Math.max(...v.map(Math.abs)), l1: v.reduce((s, x) => s + Math.abs(x), 0) }; }
+  /**
+   * 4×4 GridWorld: 결정적 4방향 이동, 벽·장애물에 부딪히면 제자리. goal로 '들어가는' 전이에서 reward 1,
+   * goal은 terminal (V = 0 고정). 장애물은 상태가 아님.
+   */
+  function gridBackup(V, { n = 4, goal, obstacles, gamma }) {
+    const obs = new Set(obstacles), out = V.slice();
+    for (let s = 0; s < n * n; s++) {
+      if (s === goal || obs.has(s)) { out[s] = 0; continue; }
+      const r = Math.floor(s / n), c = s % n;
+      let best = -Infinity;
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        let nr = r + dr, nc = c + dc;
+        let ns = nr * n + nc;
+        if (nr < 0 || nr >= n || nc < 0 || nc >= n || obs.has(ns)) ns = s;
+        const q = ns === goal ? 1 : gamma * V[ns];
+        if (q > best) best = q;
+      }
+      out[s] = best;
+    }
+    return out;
+  }
+  function gridVStar(cfg) {
+    let V = Array(cfg.n * cfg.n || 16).fill(0);
+    for (let k = 0; k < 20000; k++) { const W = gridBackup(V, cfg); if (Math.max(...W.map((x, i) => Math.abs(x - V[i]))) < 1e-13) return W; V = W; }
+    return V;
+  }
+  function supDist(a, b, mask) { let m = 0; for (let i = 0; i < a.length; i++) if (!mask || mask[i]) m = Math.max(m, Math.abs(a[i] - b[i])); return m; }
+  /** 작은 선형계 Ax = b (가우스 소거, 부분 피벗) */
+  function solveLinear(A, b) {
+    const n = b.length, M2 = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M2[r][c]) > Math.abs(M2[p][c])) p = r;
+      if (Math.abs(M2[p][c]) < 1e-12) return null;
+      [M2[c], M2[p]] = [M2[p], M2[c]];
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M2[r][c] / M2[c][c]; for (let k = c; k <= n; k++) M2[r][k] -= f * M2[c][k]; }
+    }
+    return M2.map((r, i) => r[n] / r[i]);
+  }
+  /** 다항식(차수 d) least squares: 상태 xs의 target ys를 투영 → {w, fit, resid, mse} */
+  function polyFit(xs, ys, d) {
+    const P = xs.map((x) => Array.from({ length: d + 1 }, (_, j) => x ** j));
+    const A = Array.from({ length: d + 1 }, (_, i) => Array.from({ length: d + 1 }, (_, j) => P.reduce((s, r) => s + r[i] * r[j], 0)));
+    const b = Array.from({ length: d + 1 }, (_, i) => P.reduce((s, r, k) => s + r[i] * ys[k], 0));
+    const w = solveLinear(A, b);
+    const f = (x) => w.reduce((s, c, j) => s + c * x ** j, 0);
+    const fit = xs.map(f), resid = ys.map((y, i) => fit[i] - y);
+    return { w, f, fit, resid, mse: resid.reduce((s, r) => s + r * r, 0) / xs.length };
+  }
+  /** 반례: V(w) = (w, 0.5w), 두 상태 모두 다음 상태 1, reward 0 → BV = (γw, γw), Π: w′ = 1.2γw */
+  function projectedBellmanStep(w, gamma) {
+    const V = [w, 0.5 * w], BV = [gamma * w, gamma * w], phi = [1, 0.5];
+    const wNew = (BV[0] * phi[0] + BV[1] * phi[1]) / (phi[0] ** 2 + phi[1] ** 2);
+    return { V, BV, wNew, PBV: [wNew, 0.5 * wNew], errV: Math.max(Math.abs(V[0]), Math.abs(V[1])), errBV: Math.max(Math.abs(BV[0]), Math.abs(BV[1])), errPBV: Math.max(Math.abs(wNew), Math.abs(0.5 * wNew)) };
+  }
+  function projectedBellmanRun(w0, gamma, K) { const ws = [w0]; for (let k = 0; k < K; k++) ws.push(projectedBellmanStep(ws[k], gamma).wNew); return ws; }
+  /** 개념용 근사 오차 함수 e(s), s ∈ [0, 1], 좁은 spike 위치 p */
+  function approxErr(s, p) { return 0.12 * Math.sin(2 * Math.PI * 3 * s) + 0.08 * Math.cos(2 * Math.PI * 5 * s + 1) + 0.9 * Math.exp(-(((s - p) / 0.025) ** 2)); }
+  function sampleStates(n, mode, seed) {
+    const rng = makeRng(seed), out = [];
+    for (let i = 0; i < n; i++) {
+      if (mode === 'grid') out.push(n === 1 ? 0.5 : i / (n - 1));
+      else if (mode === 'cluster') out.push(0.5 * rng());
+      else out.push(rng());
+    }
+    return out.sort((a, b) => a - b);
+  }
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1062,5 +1203,7 @@
     policyTarget, oneHot, sampleWithoutReplacement, ensembleTrial, ensembleBias, bufferKept, regionOf, distinctRegions,
     expectedBatchRegions, slLossCurve, rlReturnCurve, squaredLoss, huberLoss, huberGrad, clipGradNorm, clipGradValue,
     seedCurves, summaryStats, chainRegression,
+    q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
+    vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };
 });

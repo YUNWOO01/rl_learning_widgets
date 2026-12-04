@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RL Algorithm Relationship Map · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Value Iteration부터 Fitted VI, Fitted Q-iteration, Online Q-learning, DQN, Double DQN, DDPG, Clipped Double Q, Off-policy Actor-Critic까지 하나의 흐름도로 잇고, 노드마다 등장 배경·해결 문제·핵심 수식·달라진 점·남은 문제를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #map g.node { cursor: pointer; }
+    #map g.node:focus { outline: none; }
+    #map g.node:focus rect { stroke-width: 3; }
+    .info dl { display: grid; grid-template-columns: 9em minmax(0,1fr); gap: 6px 10px; margin: 0; font-size: var(--fs-sm); }
+    .info dt { font-weight: 650; color: var(--fg-muted); }
+    .info dd { margin: 0; }
+    @media (max-width: 560px) { .info dl { grid-template-columns: minmax(0,1fr); } .info dt { margin-top: 6px; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html" aria-current="page">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 50</div>
+      <h1>RL Algorithm Relationship Map</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 흩어진 알고리즘을 하나의 계보로</h2>
+      <p>Lecture 7–8에서 본 알고리즘들은 각자 이전 방법의 한 가지 문제를 고치려고 등장했습니다. value iteration에서 출발해 함수 근사, 모델 없는 학습, online 업데이트, 안정화 기법(replay, target network), 과대평가 완화, 연속 action까지 이어지는 흐름을 한 장에 모았습니다. 각 노드를 눌러 등장 배경, 해결하려는 문제, 핵심 수식, 이전과 달라진 점, 남아 있는 문제를 확인하세요. 설명은 강의 내용을 정리한 요약이며 세부 구현은 알고리즘·논문마다 다릅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="RL Algorithm Relationship Map widget">
+      <div class="panel">
+        <div class="panel__title">Lecture 7–8 알고리즘 관계도 — 노드를 누르세요</div>
+        <svg class="viz" id="map" role="group" aria-label="강화학습 알고리즘 관계도"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">→ <span class="muted">무엇을 바꿔서 다음 알고리즘이 되었는가</span></span>
+          <span class="legend__item t-gray">⇢ <span class="muted">아이디어의 연결</span></span>
+          <span class="legend__item t-green">▭ <span class="muted">선택한 알고리즘</span></span>
+        </div>
+      </div>
+
+      <div class="panel info" aria-live="polite">
+        <div class="panel__title" id="title"></div>
+        <dl id="info"></dl>
+        <div class="btn-row" style="margin-top:10px">
+          <button type="button" class="btn" id="prev">◀ 이전 알고리즘</button>
+          <button type="button" class="btn" id="next">다음 알고리즘 ▶</button>
+          <a class="btn" id="link" href="#">관련 위젯 열기</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>대부분의 화살표는 “Bellman target을 어떻게 만들고 어떻게 맞추는가”의 변화입니다.</b> 모델 사용 여부, V vs Q, regression을 얼마나 하느냐, target을 무엇으로 평가하느냐가 달라집니다.</li>
+        <li><b>“남아 있는 문제”가 다음 노드의 “등장 배경”이 됩니다.</b> 예를 들어 DQN의 과대평가 → Double DQN, 연속 action → DDPG.</li>
+        <li><b>어느 단계에서도 일반적인 수렴 보장은 생기지 않습니다.</b> tabular value iteration만 contraction으로 수렴이 보장되고, 함수 근사가 들어간 이후(fitted VI부터)는 replay buffer·target network·clipping 같은 기법이 있어도 일반적인 수렴이 보장되지 않습니다(㊽, ㊾).</li>
+        <li><b>점선은 직접 계승이 아니라 아이디어의 연결입니다.</b> Clipped Double Q는 DDPG 위에서 만들어졌지만, “선택과 평가의 오차를 떼어 놓는다”는 Double Q-learning의 아이디어를 이어받았습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const N = {
+        vi: { x: 15, y: 38, t: 'Value Iteration', w: 'value-iteration-contraction.html', d: ['전이 확률과 보상(모델)을 알고 상태가 적을 때, 최적 가치 V*를 직접 계산.', '최적 value function V*와 greedy policy를 구하기.', 'V ← BV, &nbsp; (BV)(s) = max<sub>a</sub> [ r(s,a) + γ E<sub>s′</sub> V(s′) ]', '출발점: 모든 상태를 표(tabular)로 저장하고 모든 상태를 동시에 backup.', '모델이 필요하고, 상태가 많거나 연속이면 표를 만들 수 없음(curse of dimensionality).'] },
+        fvi: { x: 205, y: 38, t: 'Fitted Value Iteration', w: 'function-approximation-projection.html', d: ['상태 공간이 너무 커서 표 대신 함수 V<sub>φ</sub>로 근사해야 함.', '큰 상태 공간에서 value iteration 하기.', 'y<sub>i</sub> = max<sub>a</sub> [ r + γ E V<sub>φ</sub>(s′) ], &nbsp; φ ← argmin Σ<sub>i</sub> (V<sub>φ</sub>(s<sub>i</sub>) − y<sub>i</sub>)² &nbsp; (V ← ΠBV)', '표에 적는 대신 sample 상태들에서 regression(projection Π).', 'max<sub>a</sub>에 여전히 전이 모델이 필요. ΠB는 수축이 보장되지 않아 일반적인 수렴 보장이 없음.'] },
+        fqi: { x: 395, y: 38, t: 'Fitted Q-iteration', w: '../lecture-07/bellman-target-regression.html', d: ['모델 없이 (s, a, r, s′) sample만으로 학습하고 싶음.', 'model-free, off-policy 학습.', 'y<sub>i</sub> = r<sub>i</sub> + γ max<sub>a′</sub> Q<sub>φ</sub>(s′<sub>i</sub>, a′), &nbsp; φ ← argmin Σ<sub>i</sub> (Q<sub>φ</sub>(s<sub>i</sub>, a<sub>i</sub>) − y<sub>i</sub>)²', 'V 대신 Q를 학습해 max를 모델 없이 계산. 어떤 policy가 모은 데이터든 재사용 가능(off-policy).', '큰 dataset을 regression까지 반복해야 함. 수렴 보장 없음. 연속 action이면 max가 어려움.'] },
+        oq: { x: 585, y: 38, t: 'Online Q-learning', w: 'q-learning-vs-fitted-q-iteration.html', d: ['데이터를 모으면서 바로바로 학습하고 싶음.', 'regression을 끝까지 하지 않고 점진적으로 학습.', 'y = r + γ max<sub>a′</sub> Q<sub>φ</sub>(s′, a′), &nbsp; φ ← φ − α (Q<sub>φ</sub>(s, a) − y) ∇<sub>φ</sub>Q<sub>φ</sub>(s, a)', 'transition 하나마다 gradient step 한 번(target도 매번 재계산).', '연속된 sample이 서로 상관되어 있고, target이 매 step 움직여(moving target) 불안정.'] },
+        dqn: { x: 585, y: 168, t: 'DQN', w: 'dqn-architecture.html', d: ['online Q-learning을 신경망으로 하면 불안정함(Atari, 2015).', 'sample 상관과 moving target 완화.', 'y = r + γ max<sub>a′</sub> Q<sub>φ′</sub>(s′, a′), &nbsp; mini-batch ~ replay buffer, &nbsp; φ′ ← φ (N step마다)', 'replay buffer로 무작위 mini-batch(상관 완화), target network φ′로 target을 잠시 고정.', '같은 noisy Q로 max를 고르고 평가해 과대평가. 이산 action만 가능. 수렴 보장 없음.'] },
+        ddqn: { x: 395, y: 168, t: 'Double DQN', w: 'double-dqn.html', d: ['DQN의 Q 값이 실제 return보다 체계적으로 큼(maximization bias).', '과대평가 완화.', 'y = r + γ Q<sub>φ′</sub>(s′, argmax<sub>a′</sub> Q<sub>φ</sub>(s′, a′))', 'action 선택은 online φ, 평가는 target φ′로 분리. network를 추가하지 않음.', 'online과 target이 시간 차이만 있어 오차가 상관됨 → 부분적인 완화. 과소평가도 가능. 이산 action.'] },
+        ddpg: { x: 585, y: 298, t: 'DDPG', w: 'ddpg-architecture.html', d: ['로봇 제어처럼 action이 연속이면 max<sub>a</sub>를 계산하기 어려움.', '연속 action에서 Q-learning 하기.', 'y = r + γ Q<sub>φ′</sub>(s′, μ<sub>θ′</sub>(s′)), &nbsp; actor: max<sub>θ</sub> Q<sub>φ</sub>(s, μ<sub>θ</sub>(s))', 'max를 deterministic actor μ<sub>θ</sub>로 근사(학습된 argmax). online/target actor·critic 4개 network, 탐색은 noise.', '과대평가가 actor를 통해 증폭될 수 있음. hyperparameter에 민감하고 불안정.'] },
+        td3: { x: 395, y: 298, t: 'Clipped Double Q (TD3)', w: 'clipped-double-q.html', d: ['DDPG에서도 critic 과대평가 → actor가 이를 쫓아감.', 'actor-critic에서 과대평가 억제.', 'y = r + γ min<sub>i=1,2</sub> Q<sub>φ<sub>i</sub>′</sub>(s′, μ<sub>θ′</sub>(s′) + ε)', 'critic 2개를 학습하고 같은 action에 대한 두 값의 min으로 target. (TD3는 지연된 actor update, target smoothing noise도 추가)', '비관적인 추정이라 과소평가 가능. 왜 효과적인지 완전히 증명되지 않았고 수렴 보장도 없음.'] },
+        opac: { x: 205, y: 298, t: 'Off-policy Actor-Critic', w: 'generalized-double-q-architecture.html', d: ['deterministic actor를 일반적인 (stochastic) policy로 확장.', 'replay buffer를 재사용하는 일반 actor-critic.', 'y = r + γ E<sub>a′~π<sub>θ</sub></sub> [ Q<sub>φ′</sub>(s′, a′) ] (+ 알고리즘별 항), &nbsp; actor: max<sub>θ</sub> E<sub>a~π<sub>θ</sub></sub> [ Q<sub>φ</sub>(s, a) ]', 'greedy/deterministic 선택을 policy 분포로 일반화(예: SAC는 entropy 항 추가). clipped double Q·target network 등을 함께 씀.', '일반적인 수렴 보장은 여전히 없음. 데이터 분포와 policy가 크게 다르면(특히 offline) 오차가 커질 수 있음.'] },
+      };
+      const ORDER = ['vi', 'fvi', 'fqi', 'oq', 'dqn', 'ddqn', 'ddpg', 'td3', 'opac'];
+      const EDGES = [['vi', 'fvi', '함수 근사'], ['fvi', 'fqi', '모델 없이 Q'], ['fqi', 'oq', 'sample 1개, step 1번'], ['oq', 'dqn', 'replay + target net'], ['dqn', 'ddqn', '선택/평가 분리'], ['dqn', 'ddpg', '연속 action: actor'], ['ddpg', 'td3', 'critic 2개의 min'], ['ddqn', 'td3', '아이디어', true], ['td3', 'opac', '일반 policy']];
+      const BW = 165, BH = 54;
+      let sel = 'dqn';
+      function center(k) { return [N[k].x + BW / 2, N[k].y + BH / 2]; }
+      function edgePt(k, tx, ty) { const [cx, cy] = center(k), dx = tx - cx, dy = ty - cy, s = Math.min(Math.abs((BW / 2) / (dx || 1e-9)), Math.abs((BH / 2) / (dy || 1e-9))); return [cx + dx * s, cy + dy * s]; }
+      function render() {
+        const el = document.getElementById('map'); clear(el); el.setAttribute('viewBox', '0 0 765 368');
+        EDGES.forEach(([a, b, lab, dash]) => {
+          const [bx, by] = center(b), [ax, ay] = center(a); let [x1, y1] = edgePt(a, bx, by), [x2, y2] = edgePt(b, ax, ay);
+          const hot = b === sel || a === sel, cls = hot ? 'stroke-green' : 'stroke-gray';
+          svg('line', { x1, y1, x2, y2, class: cls, 'stroke-width': hot ? 2.2 : 1.4, 'stroke-dasharray': dash ? '5 4' : null }, el);
+          const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+          svg('polygon', { points: [x2, y2, x2 - 9 * ux + 4.5 * uy, y2 - 9 * uy - 4.5 * ux, x2 - 9 * ux - 4.5 * uy, y2 - 9 * uy + 4.5 * ux].map((v) => v.toFixed(1)).join(','), class: cls.replace('stroke-', 'fill-') }, el);
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, vert = Math.abs(uy) > 0.7;
+          svg('text', { x: mx + (vert ? 6 : 0), y: vert ? my + 4 : Math.min(N[a].y, N[b].y) - 6, 'text-anchor': vert ? 'start' : 'middle', 'font-size': 10.5, class: (hot ? 'fill-green' : 'label-muted') + ' halo', text: lab }, el);
+        });
+        ORDER.forEach((k, i) => {
+          const n = N[k], on = k === sel;
+          const g = svg('g', { class: 'node', tabindex: 0, role: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-label': n.t, 'data-k': k }, el);
+          svg('rect', { x: n.x, y: n.y, width: BW, height: BH, rx: 6, class: (on ? 'fill-green-bg stroke-green' : 'fill-bg stroke-gray'), 'stroke-width': on ? 2.5 : 1.3 }, g);
+          svg('text', { x: n.x + BW / 2, y: n.y + 23, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 650, class: 't-strong', text: n.t }, g);
+          svg('text', { x: n.x + BW / 2, y: n.y + 41, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: (i + 1) + ' / ' + ORDER.length }, g);
+          g.addEventListener('click', () => select(k)); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(k); } });
+        });
+        const n = N[sel], L = ['등장 배경', '해결하려는 문제', '핵심 수식', '이전 알고리즘과 달라진 부분', '남아 있는 문제'];
+        const prevK = EDGES.filter((e) => e[1] === sel && !e[3]).map((e) => N[e[0]].t);
+        document.getElementById('title').innerHTML = n.t + (prevK.length ? ' <span class="faint">(← ' + prevK.join(', ') + ')</span>' : '');
+        document.getElementById('info').innerHTML = L.map((l, i) => '<dt>' + l + '</dt><dd' + (i === 2 ? ' class="eq eq--wrap"' : '') + '>' + n.d[i] + '</dd>').join('');
+        const a = document.getElementById('link'); a.href = n.w;
+        document.getElementById('prev').disabled = ORDER.indexOf(sel) === 0; document.getElementById('next').disabled = ORDER.indexOf(sel) === ORDER.length - 1;
+      }
+      function select(k) { sel = k; render(); const g = document.querySelector('#map g[data-k="' + k + '"]'); if (g && document.activeElement && document.activeElement.closest && document.activeElement.closest('#map')) g.focus(); }
+      document.getElementById('prev').addEventListener('click', () => select(ORDER[Math.max(0, ORDER.indexOf(sel) - 1)]));
+      document.getElementById('next').addEventListener('click', () => select(ORDER[Math.min(ORDER.length - 1, ORDER.indexOf(sel) + 1)]));
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

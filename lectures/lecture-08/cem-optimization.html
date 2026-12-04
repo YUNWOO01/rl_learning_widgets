@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CEM Optimization Simulator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Cross-Entropy Method를 iteration 단위로 실행해 샘플링 → Q 평가 → elite 선택 → 평균·분산 갱신 과정을 보고, gradient 기반 순차 최적화와 GPU 병렬 sampling(wide but short) 및 CMA-ES와의 차이를 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .opt2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 680px) { .opt2 { grid-template-columns: minmax(0,1fr); } }
+    .chainbx { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+    .chainbx span.b { border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; }
+    .widebx { display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 3px; font-size: 11px; text-align: center; }
+    .widebx span { border: 1px solid var(--border); border-radius: 3px; padding: 2px 0; background: var(--c-orange-bg); }
+    table.data tr.is-cur td { background: var(--c-blue-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html" aria-current="page">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 42</div>
+      <h1>CEM Optimization Simulator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 무작위로 뽑되, 점점 똑똑하게</h2>
+      <p>무작위 샘플링(㊶)은 매번 처음부터 다시 뽑기 때문에 좋은 영역을 찾아도 그 정보를 쓰지 않습니다. <b>Cross-Entropy Method(CEM)</b>는 이전 iteration에서 좋았던 후보(elite)들의 분포로 다음 샘플링 분포를 맞춰, 탐색 범위를 좋은 영역 쪽으로 점점 좁혀 갑니다. Q를 미분할 필요가 없고 후보 평가를 병렬로 할 수 있어, 연속 action Q-learning에서 max를 근사하는 방법으로 쓰입니다(예: QT-Opt).</p>
+    </section>
+
+    <section class="widget" aria-label="CEM Optimization Simulator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Cross-Entropy Method — 샘플링 분포를 좋은 후보 쪽으로 좁혀 간다</div>
+        <ol style="margin:0;padding-left:20px;font-size:var(--fs-sm)">
+          <li>현재 분포 𝒩(μ, σ²)에서 action 후보 <var>N</var>개를 샘플링</li>
+          <li>각 후보의 <var>Q</var>(<var>s</var>, <var>a</var>) 계산</li>
+          <li>Q가 높은 상위 <var>K</var> = round(ρ<sub>elite</sub>·<var>N</var>)개를 elite로 선택</li>
+          <li>elite들의 평균과 표준편차로 μ, σ 갱신: μ ← mean(elite), σ ← std(elite)</li>
+          <li>반복</li>
+        </ol>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title" id="itTitle"></div>
+        <svg class="viz" id="chart" role="img" aria-label="Q 함수, 샘플링 분포, 샘플과 elite"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">Q(s, a) (가상 critic)</span></span>
+          <span class="legend__item t-gray">- - <span class="muted">이번 iteration의 샘플링 분포 (모양만)</span></span>
+          <span class="legend__item t-gray">● <span class="muted">샘플</span></span>
+          <span class="legend__item t-orange">● <span class="muted">elite</span></span>
+          <span class="legend__item t-green">★ <span class="muted">global max</span></span>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="prev">◀ 이전 iteration</button>
+          <button type="button" class="btn btn--primary" id="next">다음 iteration ▶</button>
+          <button type="button" class="btn" id="play">▶ Play</button>
+        </div>
+        <div class="table-wrap" style="margin-top:8px"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Sampling count N</span><span class="hint">4 – 100</span></label>
+              <div class="control__row"><input type="range" id="N" min="4" max="100" step="1" value="20"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="elite"><span class="name">Elite ratio</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="elite" min="0.05" max="0.5" step="0.05" value="0.2"><input type="number" data-for="elite" step="0.05" aria-label="elite 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="K"><span class="name">Iteration count</span><span class="hint">1 – 15</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="15" step="1" value="6"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-blue">
+              <label class="control__label" for="mu0"><span class="name">Initial mean μ<sub>0</sub></span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="mu0" min="-2" max="2" step="0.1" value="-1"><input type="number" data-for="mu0" step="0.1" aria-label="mu0 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="sd0"><span class="name">Initial std σ<sub>0</sub></span><span class="hint">0.1 – 2</span></label>
+              <div class="control__row"><input type="range" id="sd0" min="0.1" max="2" step="0.05" value="1.5"><input type="number" data-for="sd0" step="0.05" aria-label="sd0 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="c"><span class="name">Q-function 복잡도</span><span class="hint">1 – 5</span></label>
+              <div class="control__row"><input type="range" id="c" min="1" max="5" step="1" value="1"><input type="number" data-for="c" step="1" aria-label="c 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+
+      <div class="opt2">
+        <div class="panel">
+          <div class="panel__title">Gradient 기반: 좁고 깊게 (순차)</div>
+          <div class="chainbx"><span class="b">a<sub>0</sub></span>→<span class="b">∇<sub>a</sub>Q</span>→<span class="b">a<sub>1</sub></span>→<span class="b">∇<sub>a</sub>Q</span>→<span class="b">a<sub>2</sub></span>→ … →<span class="b">a<sub>T</sub></span></div>
+          <p class="faint" style="margin:6px 0 0">한 번에 한 점만 갱신. 다음 step은 이전 결과가 있어야 계산할 수 있어 병렬화가 어렵고, 많은 step이 필요할 수 있습니다. local max에 갇힐 수 있습니다.</p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">CEM 같은 sampling: 넓고 얕게 (병렬)</div>
+          <div class="widebx" id="wide"></div>
+          <p class="faint" style="margin:6px 0 0">iteration마다 N개를 <b>한꺼번에</b> GPU에서 평가(batch forward)하고, 몇 번의 iteration만 반복합니다(wide but short). 미분이 필요 없습니다.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">CEM vs CMA-ES</div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th></th><th>CEM</th><th>CMA-ES</th></tr></thead>
+          <tbody>
+            <tr><th>공통점</th><td colspan="2">Gaussian 분포에서 샘플 → 좋은 샘플 선택 → 분포 갱신을 반복하는 미분 없는(derivative-free) 확률적 최적화</td></tr>
+            <tr><th>분포 갱신</th><td>elite의 평균·분산을 다시 맞춤(refit)</td><td>순위 기반 가중 평균 + 공분산 행렬 적응 + step-size 적응</td></tr>
+            <tr><th>과거 정보</th><td>이번 iteration의 elite만 사용</td><td>evolution path로 이전 iteration의 이동 방향을 누적</td></tr>
+            <tr><th>차원 간 상관</th><td>보통 대각 분산</td><td>전체 공분산으로 방향성 있는 탐색</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>분포가 좁아지며 이동합니다.</b> 기본값에서는 넓은 초기 분포(σ<sub>0</sub> = 1.5)가 몇 iteration 만에 global max(a ≈ 1.1) 근처로 모이고 σ가 작아집니다. 표에서 μ, σ의 변화를 확인하세요.</li>
+        <li><b>초기 분포가 중요합니다.</b> σ<sub>0</sub>를 작게(예: 0.3) 하면 μ<sub>0</sub> = −1 근처의 local 봉우리(a ≈ −0.8)로 수렴해 global max를 놓칩니다. CEM도 local 방법이며 global max를 보장하지 않습니다.</li>
+        <li><b>elite ratio의 trade-off.</b> 작으면 빨리 좁아지지만 잘못된 봉우리에 일찍 갇힐 수 있고, 크면 천천히 좁아집니다. 표준편차가 0이 되지 않도록 하한 10<sup>−3</sup>을 두었습니다(구현마다 noise를 더하기도 함).</li>
+        <li><b>샘플이 적으면 흔들립니다.</b> N이 작으면 elite가 1–2개라 분포가 크게 튀거나 너무 빨리 줄어듭니다. seed를 바꿔 보세요 — 기본값에서도 seed 2는 local 봉우리로 갑니다. 복잡도를 올리면 global 봉우리가 좁아져 놓치는 경우가 더 많아집니다.</li>
+        <li><b>가정.</b> 1차원 action, 설명용 Q 함수입니다. action은 [−2, 2]로 clip합니다. 실제 고차원에서는 대각 Gaussian을 쓰는 경우가 많습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { N: RLW.control('N', onP), elite: RLW.control('elite', onP), K: RLW.control('K', onP), mu0: RLW.control('mu0', onP), sd0: RLW.control('sd0', onP), c: RLW.control('c', onP), seed: RLW.control('seed', onP) };
+      let cur = 0;
+      const player = RLW.Player({ interval: 900, button: document.getElementById('play'), onStart: () => { if (cur >= ctl.K.get() - 1) cur = 0; update(); }, onTick: () => { if (cur >= ctl.K.get() - 1) return false; cur++; update(); return cur < ctl.K.get() - 1; } });
+      function onP() { player.pause(); cur = Math.min(cur, ctl.K.get() - 1); update(); }
+      function compute() {
+        const p = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const fn = (a) => M.q1d(a, p.c);
+        const run = M.cemRun(fn, { N: p.N, eliteFrac: p.elite, mean: p.mu0, std: p.sd0, iters: p.K, seed: p.seed });
+        const g = M.globalMax1d(p.c);
+        let best = run.iters[0].best; for (let i = 0; i <= cur; i++) if (run.iters[i].best.q > best.q) best = run.iters[i].best;
+        return { p, run, g, it: run.iters[cur], best };
+      }
+      function render(s) {
+        const it = s.it, nE = it.elites.length;
+        document.getElementById('itTitle').innerHTML = 'Iteration ' + it.k + ' / ' + s.p.K + ' — 분포 𝒩(μ = ' + fmt(it.mean, 3) + ', σ = ' + fmt(it.std, 3) + '), 샘플 ' + s.p.N + '개 중 elite ' + nE + '개';
+        document.getElementById('stats').innerHTML = [stat('현재 분포 μ, σ', fmt(it.mean, 3) + ', ' + fmt(it.std, 3), 'blue'), stat('갱신 후 μ, σ', fmt(it.newMean, 3) + ', ' + fmt(it.newStd, 3), 'orange'),
+          stat('지금까지 최고 후보', 'a = ' + fmt(s.best.a, 3) + ', Q = ' + fmt(s.best.q, 3), ''), stat('global max', 'a* = ' + fmt(s.g.a, 3) + ', Q* = ' + fmt(s.g.q, 3), 'green'),
+          stat('최적화 오차', fmt(s.g.q - s.best.q, 3), s.g.q - s.best.q > 0.05 ? 'red' : 'green')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        const dens = (a) => Math.exp(-0.5 * ((a - it.mean) / it.std) ** 2);
+        const eset = new Set(it.elites);
+        RLW.xyChart(el, { width: cw, height: 260, xDomain: [-2, 2], xTicks: [-2, -1, 0, 1, 2], xLabel: 'action a', yLabel: 'Q(s, a)', yDomain: [-0.8, 2.8],
+          curves: [{ fn: (a) => M.q1d(a, s.p.c), className: 'stroke-blue', samples: 600 }, { fn: (a) => -0.8 + 1.2 * dens(a), className: 'stroke-gray', samples: 300, dashed: true }],
+          hlines: [{ y: it.eliteMin, className: 'stroke-orange', label: 'elite 기준 Q ≥ ' + fmt(it.eliteMin, 2), textClass: 'fill-orange' }],
+          vlines: [{ x: it.newMean, className: 'stroke-orange', label: '새 μ' }],
+          points: it.samples.filter((x) => !eset.has(x)).map((x) => ({ x: x.a, y: x.q, className: 'fill-gray', r: 3.5 })).concat(it.elites.map((x) => ({ x: x.a, y: x.q, className: 'fill-orange', r: 5 })),
+            [{ x: s.g.a, y: s.g.q, className: 'fill-green', ring: true, r: 7 }]) });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>iteration</th><th>μ</th><th>σ</th><th>최고 Q</th><th>elite 기준</th></tr></thead><tbody>' +
+          s.run.iters.map((r, i) => '<tr' + (i === cur ? ' class="is-cur"' : '') + '><td>' + r.k + (i > cur ? ' <span class="faint">(아직)</span>' : '') + '</td><td class="mono">' + fmt(r.mean, 3) + '</td><td class="mono">' + fmt(r.std, 3) + '</td><td class="mono">' + fmt(r.best.q, 3) + '</td><td class="mono">' + fmt(r.eliteMin, 3) + '</td></tr>').join('') + '</tbody>';
+        document.getElementById('wide').innerHTML = Array.from({ length: Math.min(16, s.p.N) }, (_, i) => '<span>Q(a' + (i + 1) + ')</span>').join('') + (s.p.N > 16 ? '<span>…</span>' : '');
+        document.getElementById('prev').disabled = cur === 0; document.getElementById('next').disabled = cur >= s.p.K - 1;
+      }
+      function update() { render(compute()); }
+      document.getElementById('prev').addEventListener('click', () => { player.pause(); cur = Math.max(0, cur - 1); update(); });
+      document.getElementById('next').addEventListener('click', () => { player.pause(); cur = Math.min(ctl.K.get() - 1, cur + 1); update(); });
+      document.getElementById('reset').addEventListener('click', () => { player.pause(); cur = 0; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

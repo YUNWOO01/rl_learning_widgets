@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DDPG Architecture · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="DDPG의 online/target actor·critic 네 network와 environment, replay buffer, exploration noise, Bellman target, critic loss, actor objective를 단계별로 강조해 forward·gradient·target 갱신 흐름과 actor/critic 목적의 차이를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #arch { width: 100%; }
+    .conv { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; font-size: var(--fs-sm); }
+    @media (max-width: 640px) { .conv { grid-template-columns: minmax(0,1fr); } .conv .mid { transform: rotate(90deg); } }
+    .conv .bx { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; }
+    .conv .ac { grid-column: 1 / -1; text-align: center; border: 2px solid var(--c-green); border-radius: var(--radius-sm); padding: 6px; }
+    .conv .mid { text-align: center; color: var(--fg-muted); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html" aria-current="page">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 44</div>
+      <h1>DDPG Architecture</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — DQN에 actor를 붙이면 DDPG</h2>
+      <p>DDPG(Deep Deterministic Policy Gradient, Lillicrap et al., 2016)는 DQN의 구성(replay buffer, target network)을 그대로 두고, 연속 action에서 어려운 max<sub>a</sub>를 <b>deterministic actor</b> μ<sub>θ</sub>(s)로 대신합니다(㊸). 그래서 network가 네 개가 됩니다: online actor·critic(학습됨)과 그 target copy 두 개. 단계 버튼으로 데이터 수집 → critic 학습 → actor 학습 → target 갱신이 각각 어떤 network와 어떤 action을 쓰는지 따라가 보세요.</p>
+    </section>
+
+    <section class="widget" aria-label="DDPG Architecture widget">
+      <div class="panel">
+        <div class="btn-row" style="margin-bottom:8px">
+          <span class="seg" role="group" aria-label="보여줄 흐름"><button type="button" data-mode="collect" aria-pressed="false">① 데이터 수집</button><button type="button" data-mode="critic" aria-pressed="true">② Critic 업데이트</button><button type="button" data-mode="actor" aria-pressed="false">③ Actor 업데이트</button><button type="button" data-mode="target" aria-pressed="false">④ Target 업데이트</button><button type="button" data-mode="all" aria-pressed="false">전체</button></span>
+          <button type="button" class="btn" id="nextMode">다음 단계 ▶</button>
+        </div>
+        <svg class="viz" id="arch" role="img" aria-label="DDPG의 네 network와 environment, replay buffer, loss의 연결 구조"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">▭ <span class="muted">online network (학습됨)</span></span>
+          <span class="legend__item t-orange">▭ <span class="muted">target network (복사로만 바뀜)</span></span>
+          <span class="legend__item t-gray">→ <span class="muted">데이터·값의 흐름 (forward)</span></span>
+          <span class="legend__item t-red">⇢ <span class="muted">gradient 흐름 (backward)</span></span>
+          <span class="legend__item t-orange">⋯▸ <span class="muted">target 갱신 방향 (online → target)</span></span>
+        </div>
+      </div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title" id="modeTitle"></div>
+        <div class="eq-block" id="modeEq"></div>
+        <p id="modeNote" style="margin:6px 0 0;font-size:var(--fs-sm)"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">두 갈래가 Actor-Critic에서 만난다</div>
+        <div class="conv">
+          <div class="bx"><b>Policy gradient</b> (REINFORCE)<br>policy π<sub>θ</sub>를 return으로 직접 학습 → 분산이 큼<br>⇒ <b>critic을 추가</b>해 return 대신 학습된 가치로 gradient 계산</div>
+          <div class="mid">⇄</div>
+          <div class="bx"><b>Q-learning</b> (DQN)<br>Q만 학습하고 max<sub>a</sub>로 행동 → 연속 action에서 max가 어려움<br>⇒ <b>actor를 추가</b>해 max<sub>a</sub> Q(s, a) ≈ Q(s, μ<sub>θ</sub>(s))</div>
+          <div class="ac"><b>Actor-Critic</b>: actor(policy)와 critic(가치)을 함께 학습 — DDPG는 Q-learning 쪽에서 출발한 off-policy actor-critic</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Critic과 actor의 목적이 다릅니다.</b> critic은 Bellman target y에 맞추는 regression(loss 최소화), actor는 critic이 매긴 Q(s, μ<sub>θ</sub>(s))를 최대화(gradient ascent)합니다.</li>
+        <li><b>어떤 action을 쓰는가.</b> critic loss의 Q<sub>φ</sub>(s, a)에는 replay buffer에 저장된 action a(과거 policy + noise가 고른 것)를 쓰고, actor 학습에는 <b>현재 actor의 출력</b> μ<sub>θ</sub>(s)를 씁니다. target y의 a′은 target actor μ<sub>θ′</sub>(s′)가 냅니다.</li>
+        <li><b>gradient는 actor update에서 critic을 “통과”하지만 critic을 바꾸지 않습니다.</b> ∇<sub>θ</sub>J = ∇<sub>a</sub>Q<sub>φ</sub>(s,a)|<sub>a=μθ(s)</sub> ∇<sub>θ</sub>μ<sub>θ</sub>(s) 계산에 critic이 쓰이지만 이 단계에서 업데이트되는 것은 θ뿐입니다.</li>
+        <li><b>target network는 gradient로 학습되지 않습니다.</b> online에서 soft update(θ′ ← τθ + (1−τ)θ′, φ′도 같음)로만 따라갑니다. 화살표 방향은 online → target입니다.</li>
+        <li><b>탐색은 noise로.</b> actor가 deterministic이므로 데이터를 모을 때 μ<sub>θ</sub>(s)에 noise(원 논문은 Ornstein-Uhlenbeck, 이후 Gaussian도 흔함)를 더합니다. 이 구조도는 원 논문의 구성을 단순화한 것이며, target network와 replay buffer가 있어도 일반적인 수렴이 보장되지는 않습니다(㊽).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const BOX = {
+        env: { x: 10, y: 14, w: 200, h: 54, t: 'Environment', s: 's → (r, s′)', c: '' },
+        noise: { x: 10, y: 124, w: 200, h: 54, t: 'Exploration noise', s: 'a = μθ(s) + 𝒩', c: '' },
+        buf: { x: 10, y: 234, w: 200, h: 54, t: 'Replay buffer', s: '(s, a, r, s′) 저장', c: '' },
+        actor: { x: 280, y: 14, w: 200, h: 54, t: 'Online actor μθ', s: 'a = μθ(s)', c: 'on' },
+        obj: { x: 280, y: 124, w: 200, h: 54, t: 'Actor objective', s: 'max Qφ(s, μθ(s))', c: '' },
+        critic: { x: 280, y: 234, w: 200, h: 54, t: 'Online critic Qφ', s: 'Qφ(s, a)', c: 'on' },
+        loss: { x: 280, y: 344, w: 200, h: 54, t: 'Critic loss', s: '(Qφ(s, a) − y)²', c: '' },
+        tactor: { x: 550, y: 14, w: 200, h: 54, t: 'Target actor μθ′', s: 'a′ = μθ′(s′)', c: 'tg' },
+        tcritic: { x: 550, y: 234, w: 200, h: 54, t: 'Target critic Qφ′', s: 'Qφ′(s′, a′)', c: 'tg' },
+        bell: { x: 550, y: 344, w: 200, h: 54, t: 'Bellman target y', s: 'r + γ Qφ′(s′, μθ′(s′))', c: '' },
+      };
+      const E = {
+        collect: [['actor', 'noise', 'f', 'μθ(s)'], ['noise', 'env', 'f', 'a'], ['env', 'buf', 'f', '(s, a, r, s′)']],
+        critic: [['buf', 'critic', 'f', 's, a (buffer의 action)'], ['buf', 'tactor', 'f', 's′', 0.2], ['tactor', 'tcritic', 'f', 'a′'], ['tcritic', 'bell', 'f', 'Qφ′(s′, a′)'], ['buf', 'bell', 'f', 'r', 0.15], ['bell', 'loss', 'f', 'y'], ['critic', 'loss', 'f', ''], ['loss', 'critic', 'g', '∇φ']],
+        actor: [['buf', 'actor', 'f', 's'], ['actor', 'critic', 'f', 'μθ(s) (현재 actor)'], ['critic', 'obj', 'f', 'Qφ(s, μθ(s))'], ['obj', 'actor', 'g', '∇θ = ∇aQ · ∇θμ']],
+        target: [['actor', 'tactor', 't', 'θ′ ← τθ + (1−τ)θ′'], ['critic', 'tcritic', 't', 'φ′ ← τφ + (1−τ)φ′']],
+      };
+      const USE = { collect: ['actor', 'noise', 'env', 'buf'], critic: ['buf', 'critic', 'tactor', 'tcritic', 'bell', 'loss'], actor: ['buf', 'actor', 'critic', 'obj'], target: ['actor', 'tactor', 'critic', 'tcritic'] };
+      const UPD = { collect: [], critic: ['critic'], actor: ['actor'], target: ['tactor', 'tcritic'] };
+      const INFO = {
+        collect: ['① 데이터 수집 — 현재 actor + noise로 행동', ['<var>a</var> = μ<sub>θ</sub>(<var>s</var>) + 𝒩, &nbsp; environment에서 (<var>r</var>, <var>s′</var>)를 받아 (<var>s</var>, <var>a</var>, <var>r</var>, <var>s′</var>)를 replay buffer에 저장'], 'deterministic actor는 같은 s에서 항상 같은 a를 내므로, 탐색을 위해 noise를 더합니다. 학습되는 network는 없습니다.'],
+        critic: ['② Critic 업데이트 — Bellman target에 regression', ['<var>y</var> = <var>r</var> + γ <var>Q</var><sub>φ′</sub>(<var>s′</var>, μ<sub>θ′</sub>(<var>s′</var>)) &nbsp; (terminal이면 <var>y</var> = <var>r</var>)', 'min<sub>φ</sub> E<sub>(s,a,r,s′)~buffer</sub> [ (<var>Q</var><sub>φ</sub>(<var>s</var>, <var>a</var>) − <var>y</var>)² ]'], 'Q<sub>φ</sub>(s, a)의 a는 <b>buffer에 저장된 action</b>입니다. a′은 target actor가 내고, y는 상수로 취급합니다(target 쪽으로 gradient가 흐르지 않음). gradient update 대상: online critic φ.'],
+        actor: ['③ Actor 업데이트 — critic의 Q를 최대화', ['max<sub>θ</sub> E<sub>s~buffer</sub> [ <var>Q</var><sub>φ</sub>(<var>s</var>, μ<sub>θ</sub>(<var>s</var>)) ]', '∇<sub>θ</sub><var>J</var> = E<sub>s</sub> [ ∇<sub><var>a</var></sub><var>Q</var><sub>φ</sub>(<var>s</var>, <var>a</var>)|<sub><var>a</var>=μ<sub>θ</sub>(<var>s</var>)</sub> ∇<sub>θ</sub>μ<sub>θ</sub>(<var>s</var>) ]'], 'buffer에서는 <b>상태 s만</b> 가져오고 action은 <b>현재 actor의 출력</b>을 씁니다. gradient는 critic을 통과하지만 φ는 고정, 업데이트 대상은 θ뿐입니다.'],
+        target: ['④ Target 업데이트 — online을 천천히 따라감', ['θ′ ← τθ + (1 − τ)θ′, &nbsp; φ′ ← τφ + (1 − τ)φ′ &nbsp; (τ ≪ 1, 예: 0.005)'], 'target network는 gradient로 학습되지 않고 online에서 복사(soft update)로만 바뀝니다. hard update(N step마다 통째 복사)를 쓰는 구현도 있습니다.'],
+      };
+      const ORDER = ['collect', 'critic', 'actor', 'target'];
+      let mode = 'critic';
+      function setMode(m) { mode = m; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false')); render(); }
+      document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+      document.getElementById('nextMode').addEventListener('click', () => setMode(ORDER[(ORDER.indexOf(mode) + 1) % 4]));
+      function edgePt(b, tx, ty) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy; const s = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9))); return [cx + dx * s, cy + dy * s]; }
+      function render() {
+        const el = document.getElementById('arch'); clear(el); el.setAttribute('viewBox', '0 0 760 410');
+        const modes = mode === 'all' ? ORDER : [mode], used = new Set(modes.flatMap((m) => USE[m])), upd = new Set(modes.flatMap((m) => UPD[m]));
+        Object.entries(BOX).forEach(([k, b]) => {
+          const on = used.has(k), cls = b.c === 'on' ? 'stroke-blue' : b.c === 'tg' ? 'stroke-orange' : 'stroke-gray';
+          const g = svg('g', { opacity: on ? 1 : 0.28, 'data-box': k }, el);
+          svg('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 5, class: (upd.has(k) ? 'fill-green-bg ' : b.c === 'on' ? 'fill-blue-bg ' : b.c === 'tg' ? 'fill-orange-bg ' : 'fill-bg ') + cls, 'stroke-width': upd.has(k) ? 3 : 1.5 }, g);
+          svg('text', { x: b.x + b.w / 2, y: b.y + 22, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 650, class: b.c === 'on' ? 'fill-blue' : b.c === 'tg' ? 'fill-orange' : 't-strong', text: b.t + (upd.has(k) ? ' ✎' : '') }, g);
+          svg('text', { x: b.x + b.w / 2, y: b.y + 41, 'text-anchor': 'middle', 'font-size': 11.5, class: 'label-muted', text: b.s }, g);
+        });
+        modes.forEach((m) => E[m].forEach(([a, z, kind, lab, pos], i) => {
+          const A = BOX[a], Z = BOX[z];
+          let [x1, y1] = edgePt(A, Z.x + Z.w / 2, Z.y + Z.h / 2), [x2, y2] = edgePt(Z, A.x + A.w / 2, A.y + A.h / 2);
+          const off = kind === 'g' ? 10 : kind === 't' ? 0 : (E[m].some(([p, q]) => p === z && q === a) ? -10 : 0);
+          const L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L, ny = (x2 - x1) / L; x1 += nx * off; y1 += ny * off; x2 += nx * off; y2 += ny * off;
+          const cls = kind === 'g' ? 'stroke-red' : kind === 't' ? 'stroke-orange' : 'stroke-gray';
+          svg('line', { x1, y1, x2, y2, class: cls, 'stroke-width': kind === 'f' ? 1.6 : 2.2, 'stroke-dasharray': kind === 'g' ? '7 4' : kind === 't' ? '2 4' : null }, el);
+          const ux = (x2 - x1) / L, uy = (y2 - y1) / L, h = 9;
+          svg('polygon', { points: [x2, y2, x2 - h * ux + 4.5 * uy, y2 - h * uy - 4.5 * ux, x2 - h * ux - 4.5 * uy, y2 - h * uy + 4.5 * ux].map((n) => n.toFixed(1)).join(','), class: cls.replace('stroke-', 'fill-') }, el);
+          if (lab && mode !== 'all') svg('text', { x: x1 + (x2 - x1) * (pos || 0.5) + nx * 12, y: y1 + (y2 - y1) * (pos || 0.5) + ny * 12 + 4, 'text-anchor': 'middle', 'font-size': 11, class: (kind === 'g' ? 'fill-red' : kind === 't' ? 'fill-orange' : 't-strong') + ' halo', text: lab }, el);
+        }));
+        if (mode === 'all') { document.getElementById('modeTitle').textContent = '전체 — 네 단계가 번갈아 반복됨'; document.getElementById('modeEq').innerHTML = '<div class="eq eq--wrap">수집 → (mini-batch마다) critic 업데이트 → actor 업데이트 → target soft update → 수집 …</div>'; document.getElementById('modeNote').innerHTML = '단계를 하나씩 눌러 각 단계에서 쓰이는 network(진하게)와 학습되는 network(초록 ✎)를 확인하세요.'; return; }
+        const [t, eqs, note] = INFO[mode];
+        document.getElementById('modeTitle').textContent = t;
+        document.getElementById('modeEq').innerHTML = eqs.map((e) => '<div class="eq eq--wrap">' + e + '</div>').join('');
+        document.getElementById('modeNote').innerHTML = note + ' <span class="faint">(학습되는 network: ' + (UPD[mode].length ? UPD[mode].map((k) => BOX[k].t).join(', ') : '없음') + ')</span>';
+      }
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

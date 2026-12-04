@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Function Approximation and Projection · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="세 상태의 Bellman target을 차수 0~2 다항식으로 least squares 근사해 projection Π와 표현 가능한 함수 집합 Ω, regression error, MSE, 잔차의 직교성을 보여주고 tabular와 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html" aria-current="page">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 47</div>
+      <h1>Function Approximation and Projection</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 신경망은 아무 함수나 표현할 수 없다</h2>
+      <p>tabular value iteration은 Bellman target을 각 상태에 그대로 적었습니다. function approximation에서는 V를 파라미터 몇 개로 표현하므로, Bellman target이 표현할 수 없는 모양이면 <b>표현 가능한 함수 집합 Ω 안에서 가장 가까운 함수</b>로 대신합니다. least squares regression이 바로 이 일을 하며, 이를 <b>projection operator Π</b>라고 부릅니다. 함수 공간에서 점 하나는 상태 하나가 아니라 <b>value function 전체</b> (V(1), V(2), V(3))입니다. 이 위젯은 세 상태의 target을 V(s) = ws + b 같은 함수로 근사해 Π를 계산합니다(7강 <a href="../lecture-07/function-approximation.html">⑨</a>는 같은 선형 근사로 일반화를 다뤘습니다).</p>
+    </section>
+
+    <section class="widget" aria-label="Function Approximation and Projection widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Fitted value iteration = Bellman backup 다음에 projection</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>V</var> ← Π <var>B</var><var>V</var>, &nbsp; Π<var>y</var> = argmin<sub><var>v</var> ∈ Ω</sub> Σ<sub><var>s</var></sub> (<var>v</var>(<var>s</var>) − <var>y</var>(<var>s</var>))² &nbsp; (least squares regression)</div>
+          <div class="eq eq--wrap" id="omega"></div>
+          <div class="eq eq--wrap" id="fitEq"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">Bellman target과 fitted value function</div>
+        <svg class="viz" id="chart" role="img" aria-label="세 상태의 Bellman target, fitted value function, regression error"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-orange">● <span class="muted">Bellman target y(s) = (BV)(s)</span></span>
+          <span class="legend__item t-blue">— <span class="muted">fitted V(s) = (Πy)(s)</span></span>
+          <span class="legend__item t-red">┆ <span class="muted">regression error V(s) − y(s)</span></span>
+        </div>
+        <div class="table-wrap" style="margin-top:8px"><table class="data" id="tbl"></table></div>
+        <p class="faint" id="orth" style="margin:6px 0 0"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Tabular vs Function approximation</div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th></th><th>Tabular (차수 2 = 상태 수만큼 자유도)</th><th>Function approximation (차수 0, 1)</th></tr></thead>
+          <tbody>
+            <tr><th>표현 가능한 함수 Ω</th><td>모든 함수 (ℝ³ 전체)</td><td>ℝ³ 안의 부분집합 (직선·평면)</td></tr>
+            <tr><th>Π</th><td>항등 사상: Πy = y, 오차 0</td><td>y를 Ω에 투영 — 일반적으로 오차가 남음</td></tr>
+            <tr><th>한 상태의 target을 바꾸면</th><td>그 상태의 V만 바뀜</td><td>파라미터 공유로 다른 상태의 V도 바뀜</td></tr>
+            <tr><th>상태가 매우 많으면</th><td>표 크기·데이터가 부족</td><td>일반화 가능 — 대신 projection 오차</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <span class="seg" role="group" aria-label="approximator 차수"><button type="button" data-deg="0" aria-pressed="false">차수 0: V = b</button><button type="button" data-deg="1" aria-pressed="true">차수 1: V = ws + b</button><button type="button" data-deg="2" aria-pressed="false">차수 2 (상태 3개 → tabular와 같음)</button></span>
+        </div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="y1"><span class="name">State 1 target</span><span class="hint">-2 – 8</span></label>
+              <div class="control__row"><input type="range" id="y1" min="-2" max="8" step="0.1" value="1"><input type="number" data-for="y1" step="0.1" aria-label="y1 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="y2"><span class="name">State 2 target</span><span class="hint">-2 – 8</span></label>
+              <div class="control__row"><input type="range" id="y2" min="-2" max="8" step="0.1" value="5"><input type="number" data-for="y2" step="0.1" aria-label="y2 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="y3"><span class="name">State 3 target</span><span class="hint">-2 – 8</span></label>
+              <div class="control__row"><input type="range" id="y3" min="-2" max="8" step="0.1" value="3"><input type="number" data-for="y3" step="0.1" aria-label="y3 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="lin">target을 직선 위로 (2, 4, 6)</button><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Π는 “가장 가까운 표현 가능한 함수”입니다.</b> 기본 예시(target 1, 5, 3)는 직선 위에 있지 않으므로, 차수 1에서는 V = s + 1 → (2, 3, 4)로 근사되고 MSE = 2가 남습니다.</li>
+        <li><b>잔차는 Ω에 수직입니다.</b> least squares 해에서 잔차 벡터 (V − y)는 Ω를 만드는 기저(1, s, …)와 내적이 0입니다(표 아래 확인). 이것이 Π가 L2 <b>직교 투영</b>이라는 뜻입니다.</li>
+        <li><b>target이 이미 Ω 안에 있으면 그대로입니다.</b> “(2, 4, 6)” 버튼을 누르면 차수 1에서도 오차가 0입니다.</li>
+        <li><b>차수 2는 tabular와 같습니다.</b> 상태 3개를 지나는 2차 함수는 항상 존재하므로 Ω = ℝ³이고 Π는 항등입니다. 상태 수보다 파라미터가 적을 때만 projection 오차가 생깁니다.</li>
+        <li><b>Π는 L2로, B는 ∞-norm으로 줄어듭니다.</b> 닫힌 볼록집합(여기서는 부분공간)에 대한 정확한 L2 직교 투영은 L2에서 거리를 늘리지 않지만(non-expansive), B의 contraction은 ∞-norm에서 성립합니다. 두 norm이 달라 ΠB가 수축한다는 보장이 없고, 실제로 발산할 수 있습니다(<a href="projected-bellman-divergence.html">㊽</a>). 상태 값 1, 2, 3과 target은 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const XS = [1, 2, 3];
+      const yc = [1, 2, 3].map((i) => RLW.control('y' + i, update));
+      let deg = 1;
+      document.querySelectorAll('[data-deg]').forEach((b) => b.addEventListener('click', () => { deg = +b.dataset.deg; document.querySelectorAll('[data-deg]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); update(); }));
+      function compute() { const y = yc.map((c) => c.get()); return { y, deg, f: M.polyFit(XS, y, deg) }; }
+      const sg = (v) => (Math.abs(v) < 5e-4 ? '' : v > 0 ? '+' : '') + fmt(v, 3);
+      function render(s) {
+        const f = s.f, w = f.w;
+        document.getElementById('omega').innerHTML = s.deg === 0 ? 'Ω = { (b, b, b) : b ∈ ℝ } — ℝ³ 안의 직선 (1차원)' : s.deg === 1 ? 'Ω = { (w·1 + b, w·2 + b, w·3 + b) } — ℝ³ 안의 평면 (2차원)' : 'Ω = { (c₀ + c₁s + c₂s²)<sub>s=1,2,3</sub> } = ℝ³ 전체 (3차원) — tabular와 같음';
+        document.getElementById('fitEq').innerHTML = 'fitted: V(s) = ' + (s.deg === 0 ? fmt(w[0], 3) : s.deg === 1 ? fmt(w[1], 3) + 's ' + (w[0] < 0 ? '− ' : '+ ') + fmt(Math.abs(w[0]), 3) : fmt(w[2], 3) + 's² ' + (w[1] < 0 ? '− ' : '+ ') + fmt(Math.abs(w[1]), 3) + 's ' + (w[0] < 0 ? '− ' : '+ ') + fmt(Math.abs(w[0]), 3)) +
+          ' &nbsp;→&nbsp; Πy = (' + f.fit.map((v) => fmt(v, 3)).join(', ') + ')';
+        document.getElementById('stats').innerHTML = [stat('Bellman target y', '(' + s.y.map((v) => fmt(v, 1)).join(', ') + ')', 'orange'), stat('projection Πy', '(' + f.fit.map((v) => fmt(v, 2)).join(', ') + ')', 'blue'),
+          stat('MSE', fmt(f.mse, 3), f.mse < 1e-9 ? 'green' : 'red'), stat('Ω의 차원 (파라미터 수)', String(s.deg + 1) + ' / 상태 3개', '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(640, el.clientWidth || 640));
+        const all = [...s.y, ...f.fit];
+        RLW.xyChart(el, { width: cw, height: 250, xDomain: [0.5, 3.5], xTicks: [1, 2, 3], xFormat: (t) => 'State ' + t, xLabel: '상태 s', yLabel: 'value', yDomain: [Math.min(-0.5, Math.floor(Math.min(...all)) - 0.5), Math.max(6, Math.ceil(Math.max(...all)) + 0.5)],
+          curves: [{ fn: f.f, className: 'stroke-blue', samples: 120 }],
+          lines: XS.map((x, i) => ({ points: [[x, s.y[i]], [x, f.fit[i]]], className: 'stroke-red', dashed: true, width: 2 })),
+          points: XS.map((x, i) => ({ x, y: s.y[i], className: 'fill-orange', r: 6, label: 'y = ' + fmt(s.y[i], 1), labelClass: 'fill-orange' })).concat(XS.map((x, i) => ({ x, y: f.fit[i], className: 'fill-blue', r: 4 }))) });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>State 1</th><th>State 2</th><th>State 3</th></tr></thead><tbody>' +
+          '<tr><th class="t-orange">Bellman target y</th>' + s.y.map((v) => '<td class="mono">' + fmt(v, 3) + '</td>').join('') + '</tr>' +
+          '<tr><th class="t-blue">fitted V = Πy</th>' + f.fit.map((v) => '<td class="mono">' + fmt(v, 3) + '</td>').join('') + '</tr>' +
+          '<tr><th class="t-red">regression error V − y</th>' + f.resid.map((v) => '<td class="mono">' + sg(v) + '</td>').join('') + '</tr></tbody>';
+        const dots = Array.from({ length: s.deg + 1 }, (_, j) => { const d = f.resid.reduce((a, r, i) => a + r * XS[i] ** j, 0); return '(V − y)·' + (j === 0 ? '1' : j === 1 ? 's' : 's²') + ' = ' + fmt(Math.abs(d) < 1e-9 ? 0 : d, 3); });
+        document.getElementById('orth').innerHTML = '직교성 확인: ' + dots.join(', ') + ' → 잔차가 Ω의 기저와 수직 (L2 직교 투영).';
+      }
+      function update() { render(compute()); }
+      document.getElementById('lin').addEventListener('click', () => { [2, 4, 6].forEach((v, i) => yc[i].set(v, true)); update(); });
+      document.getElementById('reset').addEventListener('click', () => { deg = 1; document.querySelectorAll('[data-deg]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.deg === '1' ? 'true' : 'false')); yc.forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

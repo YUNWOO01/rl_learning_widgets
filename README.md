@@ -72,6 +72,17 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Gradient Norm Clipping Simulator | `lectures/lecture-08/gradient-norm-clipping.html` |
 | 8 | Multiple Random Seeds Evaluation | `lectures/lecture-08/multiple-seeds-evaluation.html` |
 | 8 | Value Propagation Review: Regression and Target Copy | `lectures/lecture-08/value-propagation-review.html` |
+| 8 | Discrete vs Continuous Action Space | `lectures/lecture-08/discrete-vs-continuous-actions.html` |
+| 8 | Continuous Action Random Search | `lectures/lecture-08/continuous-action-random-search.html` |
+| 8 | CEM Optimization Simulator | `lectures/lecture-08/cem-optimization.html` |
+| 8 | Deterministic Actor Training | `lectures/lecture-08/deterministic-actor-training.html` |
+| 8 | DDPG Architecture | `lectures/lecture-08/ddpg-architecture.html` |
+| 8 | L2 Norm vs Infinity Norm | `lectures/lecture-08/l2-vs-infinity-norm.html` |
+| 8 | Tabular Value Iteration and Contraction | `lectures/lecture-08/value-iteration-contraction.html` |
+| 8 | Function Approximation and Projection | `lectures/lecture-08/function-approximation-projection.html` |
+| 8 | Projected Bellman Iteration: Convergence and Divergence | `lectures/lecture-08/projected-bellman-divergence.html` |
+| 8 | Infinity Norm and Missing Samples | `lectures/lecture-08/infinity-norm-missing-samples.html` |
+| 8 | RL Algorithm Relationship Map | `lectures/lecture-08/rl-algorithm-map.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -213,5 +224,13 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **㉟ 학습 곡선**: 보상 발견 확률 = p × ε, 이후 전파·개선 구간 모양은 설명용 모델입니다(실제 데이터 아님).
 - **㊱ Huber / ㊲ Gradient clipping**: gradient는 δ에 대한 미분입니다. 두 방법은 적용 위치(sample별 loss vs 전체 parameter gradient)가 다르고 수학적으로 같은 방법이 아니라고 명시했습니다. κ = 1, c = 10 같은 값은 흔한 설정일 뿐 최적값이 아니라고 적었습니다.
 - **㊳ 여러 seed**: 개념적 곡선임을 페이지 상단에 표시했습니다. 표준편차는 표본 표준편차(n − 1)입니다.
+- **Lecture 8 Chapter 14–15 (2026-12-04 추가, Widget 40–50)**: 명세 Widget 6(Bellman Fixed Point)은 7강 ③ Discount Factor and Convergence와 같은 내용이라 만들지 않고 ㊻의 배경 설명에서 링크했습니다. 명세 Widget 8·9는 7강 ⑦·⑨와 겹치지만 각각 contraction 상한, projection Π·Ω에 초점을 둔 새 위젯(㊻, ㊼)으로 만들었습니다. 수식은 HTML/CSS 표기입니다.
+- **㊶·㊷**: Q 함수는 설명용 1D 함수(복잡도가 클수록 global 봉우리가 좁아짐)입니다. 고차원 표는 좋은 영역이 차원마다 같은 비율로 독립이라는 단순화입니다. CEM은 σ 하한 10⁻³, action은 [−2, 2]로 clip합니다.
+- **㊸**: μθ(s) = θ·s, s = 1.5 고정의 1-파라미터 개념 모델이며 critic은 고정입니다. dQ/da는 해석적 미분이고 테스트에서 수치 미분과 비교합니다.
+- **㊹**: DDPG(Lillicrap et al.) 구성을 단순화한 구조도입니다. critic loss는 buffer의 action, actor objective는 현재 actor의 출력을 쓴다는 점을 단계별로 구분했습니다.
+- **㊻**: reward는 goal로 들어가는 전이에서 1, goal은 terminal(V = 0), 장애물은 상태가 아님. 매 backup에서 ‖BV − V*‖∞ ≤ γ‖V − V*‖∞를 테스트합니다.
+- **㊼·㊽**: ㊽은 명세의 정확한 반례(V(w) = (w, 0.5w), BV = (γw, γw), w′ = 1.2γw)이며 강의 슬라이드가 아닌 보충 반례라고 페이지에 표시했습니다. L2 투영의 비확장성은 닫힌 볼록집합에 대한 정확한 직교 투영일 때 성립한다고 명시했고, fitted VI가 “항상 발산”이 아니라 “일반적인 수렴 보장이 없다”고 표현했습니다.
+- **㊾**: 오차 함수 e(s)는 설명용이며 실제 최대는 2001점 격자로 계산합니다.
+- **㊿**: 노드 설명은 강의 내용을 정리한 요약입니다. Off-policy actor-critic의 예로 SAC(entropy 항)를 들었습니다.
 - `tests/e2e.mjs` 의 대시보드 위젯 수 검사는 이제 `widgets.json`에서 개수를 읽습니다(이전에는 21로 고정되어 Lecture 8 추가 후 맞지 않았음).
 

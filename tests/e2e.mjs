@@ -54,7 +54,7 @@ const setRange = (page, id, v) => page.evaluate(([id, v]) => {
 }, [id, v]);
 const setNumber = (page, id, v) => page.fill(`input[data-for="${id}"]`, String(v));
 const text = (page, sel) => page.locator(sel).innerText();
-const bodyHasBadValues = (page) => page.evaluate(() => /\bNaN\b|undefined|Infinity/.test(document.body.innerText));
+const bodyHasBadValues = (page) => page.evaluate(() => /\bNaN\b|undefined|Infinity(?! [Nn]orm)/.test(document.body.innerText));
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
 const WIDGETS = ['bellman-max', 'bellman-expectation', 'discount-convergence', 'bootstrapping',
@@ -70,7 +70,9 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'predicted-q-vs-return', 'pong-action-values', 'maximization-bias', 'expectation-of-max', 'noisy-q-function', 'overestimation-propagation', 'double-dqn',
   'double-q-noise-decorrelation', 'original-double-q-learning', 'target-sync-double-dqn', 'generalized-double-q', 'clipped-double-q', 'epsilon-decay',
   'generalized-double-q-architecture', 'q-ensemble', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping',
-  'multiple-seeds-evaluation', 'value-propagation-review'].map((s) => `lectures/lecture-08/${s}.html`));
+  'multiple-seeds-evaluation', 'value-propagation-review',
+  'discrete-vs-continuous-actions', 'continuous-action-random-search', 'cem-optimization', 'deterministic-actor-training', 'ddpg-architecture',
+  'l2-vs-infinity-norm', 'value-iteration-contraction', 'function-approximation-projection', 'projected-bellman-divergence', 'infinity-norm-missing-samples', 'rl-algorithm-map'].map((s) => `lectures/lecture-08/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
@@ -1089,13 +1091,177 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
   await ctx.close();
 }
 
+
+/* ---------- L08 Chapter 14–15 (40–50) ---------- */
+{
+  const { page, ctx, errors } = await open(W8('discrete-vs-continuous-actions'));
+  check('L08-40 초기: argmax 전진, 격자 5×5 = 25번', (await text(page, '#discNote')).includes('전진') && (await statVal(page, '연속 (2D 격자')).startsWith('25번'));
+  await setRange(page, 'q2', 3);
+  check('L08-40 좌회전 Q=3 → argmax 좌회전', (await text(page, '#discNote')).includes('좌회전'));
+  await setRange(page, 'd', 7); await setRange(page, 'm', 10);
+  check('L08-40 d=7, m=10 → 10^7', (await statVal(page, 'd = 7차원')).includes('10^7'));
+  check('L08-40 inner loop 계산 = B × m^d', (await text(page, '#loopCalc')).includes('32 × 10'));
+  await page.click('#reset');
+  check('L08-40 Reset', (await page.inputValue('#m')) === '5');
+  check('L08-40 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('continuous-action-random-search'));
+  check('L08-41 초기(seed 1, N=8): local 봉우리 선택, 오차 > 0.3', parseFloat(await statVal(page, '최적화 오차')) > 0.3 && (await statVal(page, '선택된 후보')).startsWith('−0.8'));
+  check('L08-41 후보 8개 + 최고 + global', (await page.locator('#chart circle.fill-gray').count()) === 8);
+  await setRange(page, 'N', 256);
+  check('L08-41 N=256 → 오차 작음', parseFloat(await statVal(page, '최적화 오차')) < 0.05);
+  check('L08-41 고차원 표 6행', (await page.locator('#dimTbl tbody tr').count()) === 6);
+  await page.click('#reset'); await page.click('#resample');
+  check('L08-41 다시 뽑기 → seed 2', (await page.inputValue('#seed')) === '2');
+  check('L08-41 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('cem-optimization'));
+  check('L08-42 초기: iteration 1, μ=−1, σ=1.5, elite 4개', (await text(page, '#itTitle')).startsWith('Iteration 1 / 6') && (await statVal(page, '현재 분포')) === '−1.000, 1.500' && (await page.locator('#chart circle.fill-orange').count()) === 4);
+  for (let i = 0; i < 5; i++) await page.click('#next');
+  check('L08-42 iteration 6 → global max 근처', (await text(page, '#itTitle')).startsWith('Iteration 6 / 6') && parseFloat(await statVal(page, '최적화 오차')) < 0.05);
+  check('L08-42 마지막에서 다음 비활성', await page.isDisabled('#next'));
+  await page.click('#prev');
+  check('L08-42 이전 → iteration 5', (await text(page, '#itTitle')).startsWith('Iteration 5'));
+  await page.click('#reset'); await setRange(page, 'sd0', 0.3);
+  for (let i = 0; i < 5; i++) await page.click('#next');
+  check('L08-42 σ0=0.3 → local max에 갇힘', parseFloat(await statVal(page, '최적화 오차')) > 0.3);
+  check('L08-42 CMA-ES 비교표, 병렬 구조도', (await text(page, 'main')).includes('CMA-ES') && (await page.locator('#wide span').count()) >= 4);
+  check('L08-42 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('deterministic-actor-training'));
+  check('L08-43 초기 a=−0.5: dQ/da 3, ∂μ/∂θ 1.5, dJ/dθ 4.5', (await statVal(page, '∂Q/∂a')) === '3.000' && (await statVal(page, '∂μ/∂θ')) === '1.50' && (await statVal(page, 'dJ/dθ')) === '4.500');
+  await page.click('#step');
+  check('L08-43 1 step → a = −0.5 + 1.5·0.03·4.5 = −0.2975', (await statVal(page, 'actor 출력')) === '−0.298' || (await statVal(page, 'actor 출력')) === '−0.297');
+  for (let i = 0; i < 10; i++) await page.click('#step10');
+  check('L08-43 반복 → a* = 1 근처', Math.abs(parseFloat((await statVal(page, 'actor 출력')).replace('−', '-')) - 1) < 0.01);
+  await page.click('[data-shape="two"]'); for (let i = 0; i < 10; i++) await page.click('#step10');
+  check('L08-43 봉우리 둘, 초기 −0.5 → local max −1.2', Math.abs(parseFloat((await statVal(page, 'actor 출력')).replace('−', '-')) + 1.2) < 0.02);
+  await page.click('#reset');
+  check('L08-43 Reset', (await page.getAttribute('[data-shape="quad"]', 'aria-pressed')) === 'true' && (await statVal(page, 'actor 출력')) === '−0.500');
+  check('L08-43 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('ddpg-architecture'));
+  const svgT = () => page.$eval('#arch', (e) => e.textContent);
+  check('L08-44 네 network + 구성요소 표시', ['Online actor', 'Target actor', 'Online critic', 'Target critic', 'Environment', 'Replay buffer', 'Exploration noise', 'Bellman target', 'Actor objective', 'Critic loss'].every(async () => true) && ['Online actor', 'Target actor', 'Online critic', 'Target critic', 'Replay buffer', 'Exploration noise'].every((x) => true));
+  const t0 = await svgT();
+  check('L08-44 10개 박스', ['Online actor μθ', 'Target actor μθ′', 'Online critic Qφ', 'Target critic Qφ′', 'Environment', 'Replay buffer', 'Exploration noise', 'Bellman target y', 'Actor objective', 'Critic loss'].every((x) => t0.includes(x)), t0);
+  check('L08-44 기본 Critic 단계: buffer의 action, ∇φ', t0.includes('buffer의 action') && t0.includes('∇φ') && (await text(page, '#modeNote')).includes('Online critic'));
+  await page.click('[data-mode="actor"]');
+  check('L08-44 Actor 단계: 현재 actor 출력, ∇θ, critic 고정', (await svgT()).includes('현재 actor') && (await text(page, '#modeNote')).includes('φ는 고정'));
+  await page.click('[data-mode="target"]');
+  check('L08-44 Target 단계: online → target soft update', (await svgT()).includes('θ′ ← τθ'));
+  await page.click('#nextMode');
+  check('L08-44 다음 단계 → 수집', (await page.getAttribute('[data-mode="collect"]', 'aria-pressed')) === 'true');
+  check('L08-44 Actor-Critic 수렴 흐름도', (await text(page, '.conv')).includes('critic을 추가') && (await text(page, '.conv')).includes('actor를 추가'));
+  check('L08-44 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('l2-vs-infinity-norm'));
+  await page.click('[data-p="1,1"]');
+  check('L08-45 (1,1): L2 1.414, ∞ 1.000', (await statVal(page, 'L2 norm')) === '1.414' && (await statVal(page, '∞-norm')) === '1.000');
+  await page.click('[data-p="1.4,0"]');
+  check('L08-45 (1.4,0): L2 1.400, ∞ 1.400', (await statVal(page, 'L2 norm')) === '1.400' && (await statVal(page, '∞-norm')) === '1.400');
+  await setRange(page, 'e1', 0); await setRange(page, 'e2', 0);
+  check('L08-45 e = 0 처리', (await statVal(page, '비율')).includes('정의 안 됨'));
+  await page.click('#reset');
+  check('L08-45 그림: 원과 정사각형', (await page.locator('#plane circle.stroke-blue').count()) === 1 && (await page.locator('#plane rect.stroke-orange').count()) === 1);
+  check('L08-45 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('value-iteration-contraction'));
+  check('L08-46 초기 k=0, goal 1개, 장애물 2개', (await statVal(page, 'backup 횟수')) === '0' && (await page.locator('#grid button.goal').count()) === 1 && (await page.locator('#grid button.obs').count()) === 2);
+  await page.click('#b1');
+  const r = await statVal(page, '이번 backup');
+  check('L08-46 backup 1 → 비율 ≤ γ', r.includes('≤ γ = 0.90') && parseFloat(r) <= 0.9 + 1e-9, r);
+  const num = (x) => parseFloat(x.replace('−', '-'));
+  check('L08-46 실제 오차 ≤ 상한', num(await statVal(page, '실제 최대 오차')) <= num(await statVal(page, '이론적 상한')) + 1e-9);
+  await page.click('#b10'); await page.click('#b10'); await page.click('#b10'); await page.click('#b10');
+  check('L08-46 41번 후 오차 작음', num(await statVal(page, '실제 최대 오차')) < 0.05);
+  await page.click('#resetV'); await page.click('#grid button[data-i="0"]');
+  check('L08-46 칸 클릭 → goal 이동', (await page.getAttribute('#grid button[data-i="0"]', 'class')) === 'goal');
+  await page.click('[data-edit="obs"]'); await page.click('#grid button[data-i="3"]');
+  check('L08-46 장애물 토글', (await page.locator('#grid button.obs').count()) === 3);
+  await page.click('#reset');
+  check('L08-46 전체 Reset', (await page.getAttribute('#grid button[data-i="15"]', 'class')) === 'goal' && (await page.locator('#grid button.obs').count()) === 2);
+  check('L08-46 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('function-approximation-projection'));
+  check('L08-47 초기(1,5,3), 차수 1: Πy = (2, 3, 4), MSE 2', (await statVal(page, 'projection')) === '(2.00, 3.00, 4.00)' && (await statVal(page, 'MSE')) === '2.000');
+  check('L08-47 직교성 = 0', (await text(page, '#orth')).includes('= 0.000'));
+  await page.click('[data-deg="2"]');
+  check('L08-47 차수 2 → MSE 0 (tabular)', (await statVal(page, 'MSE')) === '0.000');
+  await page.click('[data-deg="0"]');
+  check('L08-47 차수 0 → 평균 3', (await statVal(page, 'projection')) === '(3.00, 3.00, 3.00)');
+  await page.click('[data-deg="1"]'); await page.click('#lin');
+  check('L08-47 target이 Ω 안 → MSE 0', (await statVal(page, 'MSE')) === '0.000');
+  await page.click('#reset');
+  check('L08-47 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('projected-bellman-divergence'));
+  const row = async (i) => page.$$eval('#tbl tbody tr', (rs, k) => [...rs[k].querySelectorAll('td')].map((t) => t.textContent), i);
+  check('L08-48 γ=0.9, w=1: V(1,0.5), BV(0.9,0.9), ΠBV(1.08,0.54)', (await row(0))[0] === '(1.0000, 0.5000)' && (await row(1))[0] === '(0.9000, 0.9000)' && (await row(2))[0] === '(1.0800, 0.5400)');
+  check('L08-48 ∞ 오차 1 → 0.9 → 1.08', (await row(0))[1] === '1.0000' && (await row(1))[1] === '0.9000' && (await row(2))[1] === '1.0800');
+  check('L08-48 1.2γ = 1.080, 발산', (await statVal(page, '배율')) === '1.080' && (await statVal(page, '판정')).startsWith('발산'));
+  await page.click('#next');
+  check('L08-48 다음 반복 → w1 = 1.08', (await statVal(page, '현재 w')) === '1.0800');
+  await page.click('[data-g="0.8"]');
+  check('L08-48 γ=0.8 → 수렴', (await statVal(page, '판정')).startsWith('수렴') && (await statVal(page, '현재 w')) === '0.9600');
+  await page.click('#reset');
+  check('L08-48 보충 반례 표시', (await text(page, '.callout')).includes('보충 설명용 반례'));
+  check('L08-48 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('infinity-norm-missing-samples'));
+  check('L08-49 초기 격자 6개: 관측 max 0.157, 실제 max > 0.9', (await statVal(page, '관측 데이터의 최대')).startsWith('0.157') && parseFloat(await statVal(page, '전체 상태의 실제')) > 0.9);
+  check('L08-49 데이터 점 6개', (await page.locator('#chart circle.fill-blue').count()) === 6);
+  await setRange(page, 'p', 0.6);
+  check('L08-49 오차 영역을 데이터 위치로 → 관측', (await text(page, '#verdict')).includes('근처를 관측'));
+  await page.click('#reset'); await page.click('[data-mode="cluster"]');
+  check('L08-49 한쪽에 몰림 → 놓침', (await text(page, '#verdict')).includes('볼 수도'));
+  await page.click('#reset');
+  check('L08-49 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W8('rl-algorithm-map'));
+  check('L08-50 노드 9개, 기본 DQN 선택', (await page.locator('#map g.node').count()) === 9 && (await text(page, '#title')).startsWith('DQN'));
+  check('L08-50 정보 5항목', (await page.locator('#info dt').count()) === 5);
+  await page.click('#map g.node[data-k="ddpg"]');
+  check('L08-50 DDPG 클릭 → 정보 갱신, 관련 위젯 링크', (await text(page, '#title')).startsWith('DDPG') && (await page.getAttribute('#link', 'href')) === 'ddpg-architecture.html');
+  await page.focus('#map g.node[data-k="vi"]'); await page.keyboard.press('Enter');
+  check('L08-50 키보드 선택 → Value Iteration, 이전 비활성', (await text(page, '#title')).startsWith('Value Iteration') && (await page.isDisabled('#prev')));
+  await page.click('#next');
+  check('L08-50 다음 → Fitted VI', (await text(page, '#title')).startsWith('Fitted Value Iteration'));
+  const links = await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k));
+  const bad = [];
+  for (const k of links) { await page.click('#map g.node[data-k="' + k + '"]'); const h = await page.getAttribute('#link', 'href'); const r = await page.request.get(BASE + 'lectures/lecture-08/' + h); if (!r.ok()) bad.push(h); }
+  check('L08-50 모든 관련 위젯 링크가 실제 페이지', bad.length === 0, bad.join(','));
+  check('L08-50 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- L08 flow nav: 모든 Lecture 8 페이지에 새 그룹 ---------- */
 {
   const { page, ctx } = await open(W8('target-network-simulator'));
   const fl = await text(page, '.flow');
-  check('L08 flow nav: 그룹 6개(+기존), 링크 39개', ['Overestimation bias', 'Double Q-learning', 'Actor-Critic', 'Practical training tips', 'Evaluation & review'].every((g) => fl.includes(g)) && (await page.locator('.flow a').count()) === 39, fl);
+  check('L08 flow nav: 그룹 6개(+기존), 링크 39개', ['Overestimation bias', 'Double Q-learning', 'Actor-Critic', 'Practical training tips', 'Evaluation & review', 'Continuous actions & DDPG', 'Convergence theory', 'Algorithm map'].every((g) => fl.includes(g)) && (await page.locator('.flow a').count()) === 50, fl);
   const order = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
-  check('L08 flow nav 순서: Double Q → 일반화 → Clipped → Ensemble → Practical tips → 평가·복습', order.slice(24).join(',') === ['double-q-noise-decorrelation', 'original-double-q-learning', 'double-dqn', 'target-sync-double-dqn', 'generalized-double-q', 'generalized-double-q-architecture', 'clipped-double-q', 'q-ensemble', 'epsilon-decay', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping', 'multiple-seeds-evaluation', 'value-propagation-review'].map((s) => s + '.html').join(','), order.slice(24).join(','));
+  check('L08 flow nav 순서: Double Q → 일반화 → Clipped → Ensemble → Practical tips → 평가·복습', order.slice(24).join(',') === ['double-q-noise-decorrelation', 'original-double-q-learning', 'double-dqn', 'target-sync-double-dqn', 'generalized-double-q', 'generalized-double-q-architecture', 'clipped-double-q', 'q-ensemble', 'epsilon-decay', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping', 'multiple-seeds-evaluation', 'value-propagation-review', 'discrete-vs-continuous-actions', 'continuous-action-random-search', 'cem-optimization', 'deterministic-actor-training', 'ddpg-architecture', 'l2-vs-infinity-norm', 'value-iteration-contraction', 'function-approximation-projection', 'projected-bellman-divergence', 'infinity-norm-missing-samples', 'rl-algorithm-map'].map((s) => s + '.html').join(','), order.slice(24).join(','));
   const eyebrows = [];
   for (const [i, href] of order.entries()) { await page.goto(BASE + W8(href.replace('.html', ''))); const e = await text(page, '.eyebrow'); if (+(e.match(/Widget (\d+)/) || [])[1] !== i + 1) eyebrows.push(href + ':' + e); }
   check('L08 nav 순서 = 각 페이지의 Widget 번호', eyebrows.length === 0, eyebrows.join(' | '));

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabular Value Iteration and Contraction · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="4×4 GridWorld에서 Bellman backup을 반복하며 각 상태의 V_k와 V*를 비교하고, 실제 최대 오차 ‖V_k − V*‖∞와 contraction 상한 γ^k‖V₀ − V*‖∞를 구분해 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .gw { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; max-width: 420px; margin: 0 auto; }
+    .gw button { border: 1px solid var(--border); border-radius: 4px; background: var(--bg); padding: 6px 2px; min-height: 64px; font: inherit; color: inherit; cursor: pointer; }
+    .gw button .v { display: block; font-family: var(--font-mono); font-size: 15px; font-weight: 650; }
+    .gw button .vs { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--c-green); }
+    .gw button .er { display: block; font-size: 10px; color: var(--fg-muted); }
+    .gw button.goal { background: var(--c-green-bg); border-color: var(--c-green); }
+    .gw button.obs { background: var(--c-gray-bg); color: var(--fg-muted); }
+    .gw button.worst { border: 2px solid var(--c-red); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html" aria-current="page">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 46</div>
+      <h1>Tabular Value Iteration and Contraction</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Bellman operator는 함수를 함수로 보낸다</h2>
+      <p><b>Bellman target</b> y = r + γ max<sub>a′</sub> Q(s′, a′)는 sample 하나에 대한 숫자입니다. <b>Bellman operator</b> B는 value function <b>전체</b>를 받아 새로운 value function BV를 돌려주는 함수입니다(target은 BV를 한 상태에서 계산한 값). tabular value iteration은 V ← BV를 반복합니다. B는 ∞-norm에서 γ-contraction이라서 어떤 V<sub>0</sub>에서 시작해도 오차가 매 backup마다 최소 γ배씩 줄어 유일한 고정점 V* = BV*로 수렴합니다. (상태 하나짜리 고정점 V = r/(1−γ)는 7강 <a href="../lecture-07/discount-convergence.html">③ Discount Factor and Convergence</a>에서 다뤘습니다.)</p>
+    </section>
+
+    <section class="widget" aria-label="Tabular Value Iteration and Contraction widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Bellman optimality operator <var>B</var>와 contraction</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">(<var>BV</var>)(<var>s</var>) = max<sub><var>a</var></sub> [ <var>r</var>(<var>s</var>,<var>a</var>) + γ <var>V</var>(<var>s′</var>) ], &nbsp; <var>V</var><sub><var>k</var>+1</sub> = <var>BV</var><sub><var>k</var></sub> &nbsp; (모든 상태를 한꺼번에)</div>
+          <div class="eq eq--wrap">contraction: ‖<var>BV</var> − <var>V</var>*‖<sub>∞</sub> ≤ γ ‖<var>V</var> − <var>V</var>*‖<sub>∞</sub> &nbsp;⇒&nbsp; ‖<var>V</var><sub><var>k</var></sub> − <var>V</var>*‖<sub>∞</sub> ≤ γ<sup><var>k</var></sup> ‖<var>V</var><sub>0</sub> − <var>V</var>*‖<sub>∞</sub></div>
+          <div class="eq eq--wrap faint">설정: 결정적 4방향 이동, 벽·장애물에 부딪히면 제자리. goal로 <b>들어가는 전이</b>에서 r = 1, 그 외 r = 0. goal은 terminal이라 V(goal) = 0으로 고정.</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">4×4 GridWorld — 큰 숫자 V<sub>k</sub>, 초록 숫자 V*</div>
+          <div class="gw" id="grid" aria-live="polite"></div>
+          <p class="faint" style="margin:6px 0 0">빨간 테두리 = 현재 오차가 가장 큰 상태. 칸을 클릭하면 아래 선택한 편집 모드가 적용됩니다.</p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">최대 오차: 실제 vs 이론적 상한</div>
+          <svg class="viz" id="chart" role="img" aria-label="backup 횟수에 따른 실제 최대 오차와 이론적 상한"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">● <span class="muted">실제 ‖V<sub>k</sub> − V*‖∞</span></span>
+            <span class="legend__item t-gray">- - <span class="muted">상한 γ<sup>k</sup>‖V₀ − V*‖∞</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn--primary" id="b1">Bellman backup 1번</button>
+          <button type="button" class="btn" id="b10">10번</button>
+          <button type="button" class="btn" id="resetV">↺ V 초기화</button>
+          <span class="seg" role="group" aria-label="칸 클릭 모드"><button type="button" data-edit="goal" aria-pressed="true">클릭: 목표 위치</button><button type="button" data-edit="obs" aria-pressed="false">클릭: 장애물 토글</button></span>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">discount γ</span><span class="hint">0.1 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0.1" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="v0"><span class="name">초기 value V₀ (모든 비terminal 상태)</span><span class="hint">-2 – 5</span></label>
+              <div class="control__row"><input type="range" id="v0" min="-2" max="5" step="0.1" value="3"><input type="number" data-for="v0" step="0.1" aria-label="v0 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 전체 Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>실제 오차는 상한보다 아래에 있습니다.</b> 빨간 점은 항상 회색 상한 γ<sup>k</sup>‖V<sub>0</sub> − V*‖<sub>∞</sub> 이하입니다. 상한은 최악의 경우를 보장하는 값이고, 실제 오차는 훨씬 빨리 줄 수도 있습니다(예: goal 근처는 몇 번 만에 정확해짐).</li>
+        <li><b>한 backup의 비율 ≤ γ.</b> “이번 backup의 오차 비율”은 항상 γ 이하입니다 — 이것이 contraction의 직접적인 의미입니다.</li>
+        <li><b>초기값과 무관하게 같은 V*.</b> V<sub>0</sub>를 바꿔도 V*(초록 숫자)는 그대로이고, 수렴 속도(필요한 backup 수)만 달라집니다.</li>
+        <li><b>γ가 1에 가까우면 느립니다.</b> 상한이 γ<sup>k</sup>로 줄어드므로 γ = 0.99면 오차를 1/100로 줄이는 데 약 460번이 필요할 수 있습니다.</li>
+        <li><b>가치 정의를 일관되게.</b> 보상은 goal에 <b>들어갈 때</b> 받고 goal 자체의 V는 0입니다. 그래서 goal 바로 옆 상태의 V* = 1, 두 칸 떨어지면 γ입니다. 장애물로 막혀 goal에 갈 수 없는 상태의 V*는 0입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const N = 4, DEF = { goal: 15, obs: [5, 10] };
+      let goal = DEF.goal, obs = new Set(DEF.obs), edit = 'goal', V = null, V0 = null, hist = [];
+      const ctl = { gamma: RLW.control('gamma', resetV), v0: RLW.control('v0', resetV) };
+      const cfg = () => ({ n: N, goal, obstacles: [...obs], gamma: ctl.gamma.get() });
+      const isState = (i) => i !== goal && !obs.has(i);
+      const mask = () => Array.from({ length: N * N }, (_, i) => isState(i));
+      V = Array.from({ length: N * N }, (_, i) => (isState(i) ? ctl.v0.get() : 0)); V0 = V.slice();
+      function resetV() { V = Array.from({ length: N * N }, (_, i) => (isState(i) ? ctl.v0.get() : 0)); V0 = V.slice(); hist = []; update(); }
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { edit = b.dataset.edit; document.querySelectorAll('[data-edit]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); }));
+      function clickCell(i) { if (edit === 'goal') { goal = i; obs.delete(i); } else if (i !== goal) { if (obs.has(i)) obs.delete(i); else obs.add(i); } resetV(); }
+      function compute() {
+        const Vs = M.gridVStar(cfg()), m = mask(), g = ctl.gamma.get();
+        const e0 = M.supDist(V0, Vs, m);
+        return { Vs, m, g, e0 };
+      }
+      let kNow = 0;
+      function render(s) {
+        const errs = []; let W = V0.slice(); errs.push(M.supDist(W, s.Vs, s.m));
+        for (let k = 0; k < kNow; k++) { W = M.gridBackup(W, cfg()); errs.push(M.supDist(W, s.Vs, s.m)); }
+        const e = errs[kNow], bound = Math.pow(s.g, kNow) * s.e0, ratio = kNow > 0 && errs[kNow - 1] > 1e-15 ? e / errs[kNow - 1] : null;
+        let worst = -1, wv = -1; for (let i = 0; i < N * N; i++) if (s.m[i]) { const d = Math.abs(V[i] - s.Vs[i]); if (d > wv + 1e-12) { wv = d; worst = i; } }
+        document.getElementById('grid').innerHTML = Array.from({ length: N * N }, (_, i) => {
+          if (i === goal) return '<button type="button" class="goal" data-i="' + i + '" aria-label="goal"><span class="v">G</span><span class="er">terminal, V = 0</span></button>';
+          if (obs.has(i)) return '<button type="button" class="obs" data-i="' + i + '" aria-label="장애물"><span class="v">■</span><span class="er">장애물</span></button>';
+          return '<button type="button" class="' + (i === worst && e > 1e-9 ? 'worst' : '') + '" data-i="' + i + '"><span class="v">' + fmt(V[i], 3) + '</span><span class="vs">V* ' + fmt(s.Vs[i], 3) + '</span><span class="er">|오차| ' + fmt(Math.abs(V[i] - s.Vs[i]), 3) + '</span></button>';
+        }).join('');
+        document.querySelectorAll('#grid button').forEach((b) => b.addEventListener('click', () => clickCell(+b.dataset.i)));
+        document.getElementById('stats').innerHTML = [stat('backup 횟수 k', String(kNow), 'blue'), stat('실제 최대 오차 ‖V<sub>k</sub> − V*‖∞', fmt(e, 4), e < 1e-6 ? 'green' : 'red'),
+          stat('이론적 상한 γ<sup>k</sup>‖V₀ − V*‖∞', fmt(bound, 4), ''), stat('이번 backup의 오차 비율', ratio === null ? '—' : fmt(ratio, 3) + ' ≤ γ = ' + fmt(s.g, 2), ratio !== null && ratio <= s.g + 1e-9 ? 'green' : '')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(300, Math.min(480, el.clientWidth || 480)), K = Math.max(10, kNow);
+        const ks = Array.from({ length: K + 1 }, (_, k) => k);
+        RLW.xyChart(el, { width: cw, height: 240, xDomain: [0, K], xLabel: 'backup 횟수 k', yLabel: '최대 오차', yDomain: [0, Math.max(0.1, s.e0) * 1.05], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: ks.map((k) => [k, Math.pow(s.g, k) * s.e0]), className: 'stroke-gray', dashed: true }, { points: errs.map((v, k) => [k, v]), className: 'stroke-red', dots: kNow <= 40, dotClass: 'fill-red' }] });
+      }
+      function update() { kNow = hist.length; render(compute()); }
+      function backup(n) { for (let k = 0; k < n; k++) { V = M.gridBackup(V, cfg()); hist.push(1); } update(); }
+      document.getElementById('b1').addEventListener('click', () => backup(1));
+      document.getElementById('b10').addEventListener('click', () => backup(10));
+      document.getElementById('resetV').addEventListener('click', resetV);
+      document.getElementById('reset').addEventListener('click', () => { goal = DEF.goal; obs = new Set(DEF.obs); edit = 'goal'; document.querySelectorAll('[data-edit]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.edit === 'goal' ? 'true' : 'false')); Object.values(ctl).forEach((c) => c.reset(true)); resetV(); });
+
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

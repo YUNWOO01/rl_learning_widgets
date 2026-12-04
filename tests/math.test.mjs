@@ -826,3 +826,75 @@ test('L08-39: chain regression — target 복사 없이 반복하면 전파가 �
   tgt = on.slice(); on = M.chainRegression(tgt, r, g); close(on[1], 0.9); close(on[0], 0);
   tgt = on.slice(); on = M.chainRegression(tgt, r, g); close(on[0], 0.81);
 });
+
+test('L08-40/41: 연속 action — 격자 max와 random search', () => {
+  const g = M.gridMax2d(201), c = M.gridMax2d(3);
+  assert.equal(c.evals, 9); assert.ok(g.q >= c.q); assert.ok(Math.abs(g.v - 0.6) < 0.05);
+  const gm = M.globalMax1d(1); assert.ok(Math.abs(gm.a - 1.1) < 0.05);
+  const r = M.randomSearch1d(10, 2, 3); assert.equal(r.cand.length, 10); r.cand.forEach((x) => assert.ok(x.q <= r.best.q + 1e-12)); assert.ok(r.err >= -1e-9);
+  assert.ok(M.randomSearchMeanErr(64, 3, 300, 1) < M.randomSearchMeanErr(4, 3, 300, 1));
+  assert.equal(M.samplesForHit(1, 3), 1); assert.equal(M.samplesForHit(0.5, 1), 1); assert.equal(M.samplesForHit(0.1, 1), 7); assert.ok(M.samplesForHit(0.1, 6) > 600000);
+});
+
+test('L08-42: CEM — elite 평균·분산으로 갱신, global max로 수렴', () => {
+  const f = (a) => -((a - 1) ** 2);
+  const r = M.cemRun(f, { N: 30, eliteFrac: 0.2, mean: -1, std: 1, iters: 10, seed: 1 });
+  assert.equal(r.iters.length, 10); assert.equal(r.iters[0].elites.length, 6);
+  const it = r.iters[0], m = it.elites.reduce((s, e) => s + e.a, 0) / 6; close(it.newMean, m); close(r.iters[1].mean, m);
+  it.elites.forEach((e) => assert.ok(e.q >= it.eliteMin)); it.samples.forEach((x) => assert.ok(x.a >= -2 && x.a <= 2));
+  assert.ok(Math.abs(r.finalMean - 1) < 0.05); assert.ok(r.finalStd < 0.1);
+  assert.deepEqual(M.cemRun(f, { N: 10, eliteFrac: 0.3, mean: 0, std: 1, iters: 3, seed: 4 }), M.cemRun(f, { N: 10, eliteFrac: 0.3, mean: 0, std: 1, iters: 3, seed: 4 }));
+  assert.equal(M.cemRun(f, { N: 3, eliteFrac: 0.05, mean: 0, std: 1, iters: 1, seed: 1 }).iters[0].elites.length, 1);
+});
+
+test('L08-43: deterministic actor — chain rule dJ/dθ = dQ/da · ∂μ/∂θ', () => {
+  const st = M.actorStep(0, 1.5, 0.1, 'quad');
+  close(st.a, 0); close(st.dqda, 2); close(st.dmu, 1.5); close(st.grad, 3); close(st.thetaNew, 0.3); close(st.aNew, 0.45);
+  for (const sh of ['quad', 'two', 'flat']) { const h = 1e-6, a = 0.37; close(M.criticQ(a, sh).dq, (M.criticQ(a + h, sh).q - M.criticQ(a - h, sh).q) / (2 * h), 1e-5); }
+  let th = 0; for (let k = 0; k < 200; k++) th = M.actorStep(th, 1.5, 0.1, 'quad').thetaNew; close(th * 1.5, 1, 1e-6);
+  let t2 = -1.6 / 1.5; for (let k = 0; k < 300; k++) t2 = M.actorStep(t2, 1.5, 0.05, 'two').thetaNew; assert.ok(t2 * 1.5 < 0); // local max에 갇힘
+});
+
+test('L08-45: L2 vs ∞-norm', () => {
+  const n = M.vecNorms([3, -4]); close(n.l2, 5); close(n.inf, 4); close(n.l1, 7);
+  const a = M.vecNorms([1, 1]), b = M.vecNorms([1.4, 0]); assert.ok(a.l2 > b.l2 && a.inf < b.inf); // 순위가 바뀜
+});
+
+test('L08-46: GridWorld VI contraction', () => {
+  const cfg = { goal: 15, obstacles: [5], gamma: 0.9 };
+  const Vs = M.gridVStar(cfg);
+  close(Vs[14], 1); close(Vs[11], 1); close(Vs[10], 0.9); close(Vs[0], 0.9 ** 5); close(Vs[15], 0); close(Vs[5], 0);
+  let V = Array(16).fill(3); V[15] = 0; V[5] = 0;
+  const mask = Vs.map((_, i) => i !== 15 && i !== 5);
+  let e = M.supDist(V, Vs, mask);
+  for (let k = 0; k < 30; k++) { const W = M.gridBackup(V, cfg), e2 = M.supDist(W, Vs, mask); assert.ok(e2 <= 0.9 * e + 1e-12); V = W; e = e2; }
+  // 벽으로 막혀 도달 불가한 상태는 V* = 0
+  const iso = M.gridVStar({ goal: 15, obstacles: [1, 4], gamma: 0.9 }); close(iso[0], 0);
+});
+
+test('L08-47: polynomial least squares projection', () => {
+  const xs = [1, 2, 3];
+  const l = M.polyFit(xs, [1, 5, 3], 1); close(l.w[1], 1); close(l.w[0], 1); close(l.fit[1], 3); close(l.mse, 2);
+  close(l.resid.reduce((s, r) => s + r, 0), 0); // 상수항이 있으면 잔차 합 0
+  const c = M.polyFit(xs, [1, 5, 3], 0); close(c.w[0], 3);
+  const q = M.polyFit(xs, [1, 5, 3], 2); close(q.mse, 0); q.fit.forEach((v, i) => close(v, [1, 5, 3][i]));
+  const lin = M.polyFit(xs, [2, 4, 6], 1); close(lin.mse, 0); // 이미 Ω 안에 있으면 그대로
+  assert.deepEqual(M.solveLinear([[2, 0], [0, 4]], [2, 8]), [1, 2]); assert.equal(M.solveLinear([[1, 1], [1, 1]], [1, 2]), null);
+});
+
+test('L08-48: projected Bellman 반례 — w′ = 1.2γw', () => {
+  const s = M.projectedBellmanStep(1, 0.9);
+  assert.deepEqual(s.V, [1, 0.5]); close(s.BV[0], 0.9); close(s.BV[1], 0.9); close(s.wNew, 1.08); close(s.PBV[1], 0.54);
+  close(s.errV, 1); close(s.errBV, 0.9); close(s.errPBV, 1.08);
+  // BV − ΠBV ⟂ φ (직교 투영)
+  close((s.BV[0] - s.PBV[0]) * 1 + (s.BV[1] - s.PBV[1]) * 0.5, 0);
+  const d = M.projectedBellmanRun(1, 0.9, 20); close(d[20], 1.08 ** 20, 1e-9);
+  const c = M.projectedBellmanRun(1, 0.8, 20); close(c[20], 0.96 ** 20, 1e-12);
+  const e = M.projectedBellmanRun(1, 1 / 1.2, 5); close(e[5], 1, 1e-12);
+});
+
+test('L08-49: missing samples', () => {
+  const g = M.sampleStates(5, 'grid', 1); assert.deepEqual(g, [0, 0.25, 0.5, 0.75, 1]);
+  M.sampleStates(10, 'cluster', 3).forEach((s) => assert.ok(s >= 0 && s <= 0.5));
+  close(M.approxErr(0.7, 0.7), 0.12 * Math.sin(2 * Math.PI * 2.1) + 0.08 * Math.cos(2 * Math.PI * 3.5 + 1) + 0.9);
+});

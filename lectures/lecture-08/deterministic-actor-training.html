@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deterministic Actor Training · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="고정된 critic Q(s, a)에서 deterministic actor μθ(s) = θ·s가 chain rule로 구한 gradient(∂Q/∂a · ∂μ/∂θ)로 Q를 최대화하도록 gradient ascent하는 과정을 단계별로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 8</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 8 위젯 흐름"><div class="flow__label">Target network & DQN</div><ol><li><a href="q-learning-vs-fitted-q-iteration.html">① Q-learning vs FQI</a></li><li><a href="target-network-simulator.html">② Target Network</a></li><li><a href="target-network-reward-propagation.html">③ Reward 전파</a></li><li><a href="dqn-architecture.html">④ DQN 구조</a></li><li><a href="generalized-dqn-loop.html">⑤ DQN Loop</a></li></ol><div class="flow__label">Target network alternatives</div><ol><li><a href="hard-update-timeline.html">⑥ Hard update lag</a></li><li><a href="hard-vs-soft-update.html">⑦ Hard vs Soft</a></li><li><a href="polyak-ema-weights.html">⑧ EMA 가중치</a></li><li><a href="target-parameter-decay.html">⑨ 잔존 가중치</a></li><li><a href="replay-buffer-target-independence.html">⑩ Buffer와 target</a></li><li><a href="ring-buffer-target-update.html">⑪ Ring buffer</a></li></ol><div class="flow__label">Efficiency, processes & value propagation</div><ol><li><a href="three-processes.html">⑫ 세 Process</a></li><li><a href="algorithm-timeline-comparison.html">⑬ 알고리즘 타임라인</a></li><li><a href="utd-ratio-simulator.html">⑭ UTD</a></li><li><a href="value-propagation-simulator.html">⑮ 가치 전파</a></li><li><a href="neural-network-generalization.html">⑯ Generalization</a></li><li><a href="n-step-return.html">⑰ n-step return</a></li><li><a href="dqn-hyperparameters-knn.html">⑱ K·N·n</a></li></ol><div class="flow__label">Overestimation bias</div><ol><li><a href="predicted-q-vs-return.html">⑲ 예측 Q vs Return</a></li><li><a href="pong-action-values.html">⑳ Pong Q-value</a></li><li><a href="maximization-bias.html">㉑ Max 편향</a></li><li><a href="expectation-of-max.html">㉒ E[max]</a></li><li><a href="noisy-q-function.html">㉓ Noisy Q</a></li><li><a href="overestimation-propagation.html">㉔ 오차 전파</a></li></ol><div class="flow__label">Double Q-learning</div><ol><li><a href="double-q-noise-decorrelation.html">㉕ 오차 상관</a></li><li><a href="original-double-q-learning.html">㉖ Double Q 원형</a></li><li><a href="double-dqn.html">㉗ Double DQN</a></li><li><a href="target-sync-double-dqn.html">㉘ Target 동기화</a></li></ol><div class="flow__label">Actor-Critic: 일반화 · Clipping · Ensemble</div><ol><li><a href="generalized-double-q.html">㉙ Actor로 일반화</a></li><li><a href="generalized-double-q-architecture.html">㉚ Greedy → Policy</a></li><li><a href="clipped-double-q.html">㉛ Clipped Double Q</a></li><li><a href="q-ensemble.html">㉜ Q Ensemble</a></li></ol><div class="flow__label">Practical training tips</div><ol><li><a href="epsilon-decay.html">㉝ ε decay</a></li><li><a href="replay-buffer-capacity.html">㉞ Buffer 용량</a></li><li><a href="sl-vs-rl-learning-curve.html">㉟ SL vs RL 곡선</a></li><li><a href="huber-loss.html">㊱ Huber loss</a></li><li><a href="gradient-norm-clipping.html">㊲ Grad clipping</a></li></ol><div class="flow__label">Evaluation & review</div><ol><li><a href="multiple-seeds-evaluation.html">㊳ 여러 seed</a></li><li><a href="value-propagation-review.html">㊴ 가치 전파 복습</a></li></ol><div class="flow__label">Continuous actions & DDPG</div><ol><li><a href="discrete-vs-continuous-actions.html">㊵ 이산 vs 연속</a></li><li><a href="continuous-action-random-search.html">㊶ Random search</a></li><li><a href="cem-optimization.html">㊷ CEM</a></li><li><a href="deterministic-actor-training.html" aria-current="page">㊸ Actor 학습</a></li><li><a href="ddpg-architecture.html">㊹ DDPG 구조</a></li></ol><div class="flow__label">Convergence theory</div><ol><li><a href="l2-vs-infinity-norm.html">㊺ L2 vs ∞-norm</a></li><li><a href="value-iteration-contraction.html">㊻ VI contraction</a></li><li><a href="function-approximation-projection.html">㊼ Projection</a></li><li><a href="projected-bellman-divergence.html">㊽ 투영 Bellman 발산</a></li><li><a href="infinity-norm-missing-samples.html">㊾ 관측 안 된 상태</a></li></ol><div class="flow__label">Algorithm map</div><ol><li><a href="rl-algorithm-map.html">㊿ 알고리즘 관계도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 8 · Widget 43</div>
+      <h1>Deterministic Actor Training</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — max를 매번 풀지 말고, max를 내놓는 network를 배우자</h2>
+      <p>Random search나 CEM은 target을 만들 때마다 최적화를 새로 풀어야 합니다. 다른 방법은 “이 상태에서 Q를 최대로 만드는 action”을 직접 출력하는 network μ<sub>θ</sub>(s), 즉 <b>deterministic actor</b>를 학습하는 것입니다. critic Q<sub>φ</sub>(s, a)가 a에 대해 미분 가능하므로, action을 바꾸면 Q가 얼마나 오르는지(∂Q/∂a)를 actor 파라미터까지 chain rule로 전달해 gradient ascent를 할 수 있습니다. 그러면 max<sub>a</sub> Q(s, a) ≈ Q(s, μ<sub>θ</sub>(s))가 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Deterministic Actor Training widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Actor를 “Q를 최대로 만드는 action을 내는 함수”로 학습</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">개념 모델: <var>a</var> = μ<sub>θ</sub>(<var>s</var>) = θ · <var>s</var> &nbsp; (파라미터 하나, 상태 <var>s</var> = 1.5 고정)</div>
+          <div class="eq eq--wrap">목표: max<sub>θ</sub> <var>J</var>(θ) = <var>Q</var><sub>φ</sub>(<var>s</var>, μ<sub>θ</sub>(<var>s</var>)) &nbsp; (critic φ는 고정)</div>
+          <div class="eq eq--wrap">chain rule: d<var>J</var>/dθ = ∂<var>Q</var><sub>φ</sub>(<var>s</var>,<var>a</var>)/∂<var>a</var> |<sub><var>a</var>=μ<sub>θ</sub>(<var>s</var>)</sub> · ∂μ<sub>θ</sub>(<var>s</var>)/∂θ, &nbsp; θ ← θ + α · d<var>J</var>/dθ</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">고정된 critic Q<sub>φ</sub>(s, a)와 actor의 현재 action</div>
+        <svg class="viz" id="chart" role="img" aria-label="Q 함수, actor의 현재 action과 기울기, 실제 최적 action"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">critic Q<sub>φ</sub>(s, a) (고정)</span></span>
+          <span class="legend__item t-orange">● <span class="muted">actor의 현재 action μ<sub>θ</sub>(s)와 기울기 dQ/da</span></span>
+          <span class="legend__item t-gray">● <span class="muted">이전 action들</span></span>
+          <span class="legend__item t-green">★ <span class="muted">critic 기준 최적 action</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <span class="seg" role="group" aria-label="Q-function 형태"><button type="button" data-shape="quad" aria-pressed="true">봉우리 하나</button><button type="button" data-shape="two" aria-pressed="false">봉우리 둘 (local max)</button><button type="button" data-shape="flat" aria-pressed="false">평평한 구간</button></span>
+        </div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="a0"><span class="name">초기 action μ<sub>θ<sub>0</sub></sub>(s)</span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="a0" min="-2" max="2" step="0.05" value="-0.5"><input type="number" data-for="a0" step="0.05" aria-label="a0 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="alpha"><span class="name">Actor learning rate α</span><span class="hint">0.01 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="alpha" min="0.01" max="0.5" step="0.01" value="0.03"><input type="number" data-for="alpha" step="0.01" aria-label="alpha 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="step">Gradient Ascent (1 step)</button>
+          <button type="button" class="btn" id="step10">10 steps</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>chain rule 두 조각.</b> critic은 “action을 어느 쪽으로 움직이면 Q가 오르는가”(∂Q/∂a)를, actor는 “θ를 바꾸면 action이 얼마나 움직이는가”(∂μ/∂θ = s)를 알려 줍니다. 둘의 곱이 θ의 gradient입니다.</li>
+        <li><b>critic은 이 단계에서 바뀌지 않습니다.</b> actor update는 critic을 통해 gradient를 흘려보낼 뿐 φ는 고정합니다. critic은 따로 Bellman target으로 학습합니다(㊹).</li>
+        <li><b>local max에 갇힐 수 있습니다.</b> “봉우리 둘”에서는 기본 초기 action(−0.5)에서도 기울기가 왼쪽을 가리켜 작은 봉우리(a ≈ −1.2)로 올라가 멈춥니다. 초기 action을 0 이상으로 두면 큰 봉우리(a ≈ 1.2)로 갑니다. gradient ascent는 지역적인 방법입니다. “평평한 구간”에서는 기울기가 작아 이동이 느립니다.</li>
+        <li><b>learning rate가 너무 크면 지나칩니다.</b> “봉우리 둘”에서 α를 0.1 이상으로 키우면 최적 action을 넘어 진동하고 봉우리에 정착하지 못합니다.</li>
+        <li><b>개념 모델과 실제의 차이.</b> 여기서는 파라미터 하나, 상태 하나입니다. 실제 actor는 신경망이라 ∂μ/∂θ가 Jacobian이고, mini-batch의 여러 상태에 대한 gradient를 평균합니다. 또한 critic도 계속 학습되므로 actor가 쫓는 목표가 움직입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const S = 1.5;
+      const ctl = { a0: RLW.control('a0', onP), alpha: RLW.control('alpha', update) };
+      let shape = 'quad', theta = ctl.a0.get() / S, hist = [], steps = 0;
+      function onP() { theta = ctl.a0.get() / S; hist = []; steps = 0; update(); }
+      document.querySelectorAll('[data-shape]').forEach((b) => b.addEventListener('click', () => { shape = b.dataset.shape; document.querySelectorAll('[data-shape]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); onP(); }));
+      function opt() { let best = -Infinity, ba = 0; for (let i = 0; i <= 4000; i++) { const a = -2.5 + (5 * i) / 4000, q = M.criticQ(a, shape).q; if (q > best) { best = q; ba = a; } } return { a: ba, q: best }; }
+      function compute() { return { st: M.actorStep(theta, S, ctl.alpha.get(), shape), o: opt(), alpha: ctl.alpha.get() }; }
+      function step(n) { for (let i = 0; i < n; i++) { const st = M.actorStep(theta, S, ctl.alpha.get(), shape); hist.push(st.a); theta = st.thetaNew; steps++; } update(); }
+      function render(s) {
+        const st = s.st;
+        document.getElementById('cur').innerHTML = 'step ' + steps + ': d<var>J</var>/dθ = ' + fmt(st.dqda, 3) + ' × ' + fmt(st.dmu, 2) + ' = <b>' + fmt(st.grad, 3) + '</b> → θ = ' + fmt(theta, 3) + ' + ' + fmt(s.alpha, 2) + ' × ' + fmt(st.grad, 3) + ' = ' + fmt(st.thetaNew, 3) + ' (다음 action ' + fmt(st.aNew, 3) + ')';
+        document.getElementById('stats').innerHTML = [stat('actor 출력 a = μ<sub>θ</sub>(s)', fmt(st.a, 3), 'orange'), stat('현재 Q<sub>φ</sub>(s, a)', fmt(st.q, 3), 'blue'),
+          stat('∂Q/∂a (critic)', fmt(st.dqda, 3), ''), stat('∂μ/∂θ (actor)', fmt(st.dmu, 2), ''), stat('dJ/dθ (actor parameter gradient)', fmt(st.grad, 3), Math.abs(st.grad) < 1e-3 ? 'green' : ''),
+          stat('최적 action a*', fmt(s.o.a, 3) + ' (Q = ' + fmt(s.o.q, 3) + ')', 'green')].join('');
+        const el = document.getElementById('chart');
+        const cw = Math.max(320, Math.min(680, el.clientWidth || 680));
+        const t = (x) => st.q + st.dqda * (x - st.a);
+        RLW.xyChart(el, { width: cw, height: 260, xDomain: [-2.5, 2.5], xTicks: [-2, -1, 0, 1, 2], xLabel: 'action a', yLabel: 'Q(s, a)', yDomain: [-1, 3.5],
+          curves: [{ fn: (a) => M.criticQ(a, shape).q, className: 'stroke-blue', samples: 400 }],
+          lines: [{ points: [[st.a - 0.5, t(st.a - 0.5)], [st.a + 0.5, t(st.a + 0.5)]], className: 'stroke-orange', width: 2 }],
+          vlines: [{ x: s.o.a, className: 'stroke-green' }],
+          points: hist.slice(-30).map((a) => ({ x: a, y: M.criticQ(a, shape).q, className: 'fill-gray', r: 3 })).concat([{ x: st.a, y: st.q, className: 'fill-orange', r: 6, label: 'μθ(s) = ' + fmt(st.a, 2), labelClass: 'fill-orange' }, { x: s.o.a, y: s.o.q, className: 'fill-green', ring: true, r: 7 }]) });
+      }
+      function update() { render(compute()); }
+      document.getElementById('step').addEventListener('click', () => step(1));
+      document.getElementById('step10').addEventListener('click', () => step(10));
+      document.getElementById('reset').addEventListener('click', () => { shape = 'quad'; document.querySelectorAll('[data-shape]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.shape === 'quad' ? 'true' : 'false')); Object.values(ctl).forEach((c) => c.reset(true)); onP(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
