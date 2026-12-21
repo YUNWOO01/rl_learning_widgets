@@ -388,6 +388,7 @@ table.data tr.is-total td { border-top: var(--border-w) solid var(--border-stron
 .fill-red { fill: var(--c-red); }
 .fill-gray { fill: var(--c-gray); }
 .fill-blue-bg { fill: var(--c-blue-bg); }
+.fill-red-bg { fill: var(--c-red-bg); }
 .fill-green-bg { fill: var(--c-green-bg); }
 .fill-orange-bg { fill: var(--c-orange-bg); }
 .fill-gray-bg { fill: var(--c-gray-bg); }

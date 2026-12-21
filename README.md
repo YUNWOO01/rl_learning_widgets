@@ -83,6 +83,12 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 8 | Projected Bellman Iteration: Convergence and Divergence | `lectures/lecture-08/projected-bellman-divergence.html` |
 | 8 | Infinity Norm and Missing Samples | `lectures/lecture-08/infinity-norm-missing-samples.html` |
 | 8 | RL Algorithm Relationship Map | `lectures/lecture-08/rl-algorithm-map.html` |
+| 9 | GAE — Bias and Variance | `lectures/lecture-09/gae-bias-variance.html` |
+| 9 | Policy Gradient Sample Efficiency: Vanilla vs Multi-step | `lectures/lecture-09/pg-sample-efficiency.html` |
+| 9 | Data Distribution Mismatch | `lectures/lecture-09/data-distribution-mismatch.html` |
+| 9 | Gaussian Policy Divergence | `lectures/lecture-09/gaussian-policy-divergence.html` |
+| 9 | Importance Sampling | `lectures/lecture-09/importance-sampling.html` |
+| 9 | From Vanilla Policy Gradient to Importance Sampling | `lectures/lecture-09/pg-to-importance-sampling-map.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -233,4 +239,10 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **㊾**: 오차 함수 e(s)는 설명용이며 실제 최대는 2001점 격자로 계산합니다.
 - **㊿**: 노드 설명은 강의 내용을 정리한 요약입니다. Off-policy actor-critic의 예로 SAC(entropy 항)를 들었습니다.
 - `tests/e2e.mjs` 의 대시보드 위젯 수 검사는 이제 `widgets.json`에서 개수를 읽습니다(이전에는 21로 고정되어 Lecture 8 추가 후 맞지 않았음).
-
+- **Lecture 9 (2026-12-22 추가, Widget 1–6)**: 수식은 기존과 같은 HTML/CSS 표기입니다(외부 CDN 금지). 강의 슬라이드가 제공되지 않아 모든 수치는 설명용 개념 예시입니다.
+- **L09 ① GAE**: 설명용 MDP(s₀에서 good/bad 확률 0.5, 첫 reward ±1, 이후 9 step 평균 0, reward noise σ = 1, critic 오차 V̂(s₀) = V + ε, good branch +ε, bad branch −ε). advantage 추정의 bias·분산과 PG(θ = logit)의 bias·분산은 정확한 식으로 계산하고, λ = 1에서 advantage bias = −ε(상태 baseline 오차)이지만 PG bias = 0임을 테스트합니다. 히스토그램만 seed 시뮬레이션입니다.
+- **L09 ② 학습 효율**: “multi-step PG”는 보정 없이 같은 batch를 K번 쓰는 가상의 알고리즘이며, 블록 길이(수집 3, critic 1.2, actor 0.6)는 상대 비용을 보이기 위한 임의 값입니다.
+- **L09 ③ 분포 불일치**: 모든 상태에서 같은 행동 확률을 쓰는 단순화 환경입니다. 상태 분포는 T step 후 위치(오른쪽 − 왼쪽 이동 수)의 이항분포입니다.
+- **L09 ④ Gaussian 발산**: θ = (μ, log σ), surrogate Σ A log 𝒩(a; μ, σ²)의 정확한 gradient로 업데이트합니다(수치 미분과 비교 테스트). negative advantage가 있으면 surrogate가 위로 유계가 아니라 유한 step 안에 σ → 0, |μ| → ∞로 발산하므로 σ < 10⁻³ 또는 |μ| > 50에서 정지합니다.
+- **L09 ⑤ Importance sampling**: 행동 2개, f는 고정 숫자. IS 추정의 per-sample 분산은 정확한 식, 히스토그램은 1000 batch 시뮬레이션입니다. π_old = 0인 행동은 ratio를 “정의 안 됨”으로 표시하고 기댓값이 참값과 달라짐을 보여줍니다.
+- **L09 ⑥ 개념도**: 마지막 노드의 “다음 방향”(policy 변화 제한, ratio clipping 등)은 일반적으로 알려진 방향의 소개이며 특정 강의 내용을 단정하지 않습니다.

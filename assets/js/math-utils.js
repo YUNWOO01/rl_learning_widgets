@@ -1156,6 +1156,103 @@
     }
     return out.sort((a, b) => a - b);
   }
+  /* ---------- Lecture 9: policy gradient, GAE, importance sampling ---------- */
+  /**
+   * GAE 개념 MDP: s0에서 action good/bad (π(good) = p). good이면 r0 평균 +1, bad면 −1.
+   * 이후 branch(good/bad)마다 T−1 step, reward 평균 0. 모든 reward에 noise σ_r. γ, λ.
+   * critic 오차: V̂(s0) = V(s0) + ε, good branch V̂ = V + ε, bad branch V̂ = V − ε, terminal V̂ = 0.
+   * 반환: action별 advantage 추정의 기댓값·분산, policy gradient(θ = logit p)의 bias·variance.
+   */
+  function gaeAnalysis({ gamma, lambda, eps, T = 10, sigmaR = 1, p = 0.5 }) {
+    const gl = gamma * lambda;
+    const advTrue = [2 * (1 - p), -2 * p];
+    const out = { A: advTrue, mean: [], bias: [], var: [] };
+    [1, -1].forEach((sgn, ai) => {
+      const e = (l) => (l === 0 ? eps : l >= T ? 0 : sgn * eps);
+      let b = 0, v = 0;
+      for (let l = 0; l < T; l++) { b += gl ** l * (gamma * e(l + 1) - e(l)); v += gl ** (2 * l); }
+      out.bias.push(b); out.mean.push(advTrue[ai] + b); out.var.push(sigmaR * sigmaR * v);
+    });
+    const psi = [1 - p, -p], pi = [p, 1 - p];
+    const pgTrue = 2 * p * (1 - p);
+    const pgMean = pi.reduce((s, q, i) => s + q * psi[i] * out.mean[i], 0);
+    const eg2 = pi.reduce((s, q, i) => s + q * psi[i] ** 2 * (out.mean[i] ** 2 + out.var[i]), 0);
+    return { ...out, pgTrue, pgMean, pgBias: pgMean - pgTrue, pgVar: eg2 - pgMean * pgMean, psi, pi };
+  }
+  /** 위 MDP에서 action good으로 시작한 rollout N개의 MC/TD/GAE advantage 추정 (같은 noise 공유) */
+  function gaeRollouts(N, seed, { gamma, lambda, eps, T = 10, sigmaR = 1, p = 0.5 }) {
+    const rng = makeRng(seed), mc = [], td = [], gae = [];
+    const Vs0 = 2 * p - 1;
+    const Vhat = (l) => (l === 0 ? Vs0 + eps : l >= T ? 0 : eps);
+    for (let k = 0; k < N; k++) {
+      const r = []; for (let l = 0; l < T; l++) r.push((l === 0 ? 1 : 0) + sigmaR * randn(rng));
+      const d = r.map((x, l) => x + gamma * Vhat(l + 1) - Vhat(l));
+      let G = 0; for (let l = T - 1; l >= 0; l--) G = r[l] + gamma * G;
+      let a = 0; for (let l = T - 1; l >= 0; l--) a = d[l] + gamma * lambda * a;
+      mc.push(G - Vhat(0)); td.push(d[0]); gae.push(a);
+    }
+    return { mc, td, gae, trueA: 2 * (1 - p) };
+  }
+  function histogram(xs, lo, hi, bins) {
+    const c = Array(bins).fill(0), w = (hi - lo) / bins;
+    xs.forEach((x) => { const i = Math.floor((x - lo) / w); if (i >= 0 && i < bins) c[i]++; });
+    return { counts: c, lo, hi, w };
+  }
+  function meanVar(xs) { const n = xs.length, m = xs.reduce((s, x) => s + x, 0) / n; return { mean: m, var: n > 1 ? xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1) : 0 }; }
+  /** Vanilla(K = 1) vs multi-step(K회 재사용) 실행 순서와 비용 */
+  function pgSchedule({ U, K, B, H, C }) {
+    const iters = Math.ceil(U / K), events = [];
+    let actor = 0;
+    for (let it = 0; it < iters; it++) {
+      events.push({ type: 'collect', it }); events.push({ type: 'critic', it });
+      for (let k = 0; k < K && actor < U; k++) { events.push({ type: 'actor', it, k, reuse: k > 0 }); actor++; }
+    }
+    return { iters, events, collections: iters, trajectories: iters * Math.max(1, Math.round(B / H)), transitions: iters * B, criticSteps: iters * C, actorSteps: U, reusedSteps: U - iters };
+  }
+  function binomialSample(n, p, rng) { let c = 0; for (let i = 0; i < n; i++) if (rng() < p) c++; return c; }
+  /** 같은 policy(왼쪽 확률 pL)를 depth step 반복할 때 왼쪽 횟수별 상태 방문 확률 (0..depth) */
+  function stateVisitation(pL, depth) {
+    const out = []; const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return r; };
+    for (let k = 0; k <= depth; k++) out.push(C(depth, k) * pL ** k * (1 - pL) ** (depth - k));
+    return out;
+  }
+  function tvDistance(P, Q) { return 0.5 * P.reduce((s, p, i) => s + Math.abs(p - Q[i]), 0); }
+  function klDivergence(P, Q) { let s = 0; for (let i = 0; i < P.length; i++) { if (P[i] === 0) continue; if (Q[i] === 0) return Infinity; s += P[i] * Math.log(P[i] / Q[i]); } return s; }
+  /** Gaussian policy N(μ, σ²)에서 고정 샘플 (a_i, A_i)로 surrogate Σ A_i log π(a_i) 의 gradient ascent (σ는 log σ로 업데이트) */
+  function gaussLogPdf(a, mu, sigma) { return -0.5 * Math.log(2 * Math.PI) - Math.log(sigma) - ((a - mu) ** 2) / (2 * sigma * sigma); }
+  function gaussPolicyGrad(mu, sigma, samples) {
+    let gMu = 0, gLs = 0, obj = 0;
+    samples.forEach(({ a, A }) => { const z = (a - mu) / sigma; gMu += (A * (a - mu)) / (sigma * sigma); gLs += A * (z * z - 1); obj += A * gaussLogPdf(a, mu, sigma); });
+    return { gMu, gLs, obj };
+  }
+  function gaussPolicyStep(mu, sigma, samples, lr) {
+    const g = gaussPolicyGrad(mu, sigma, samples);
+    return { ...g, mu: mu + lr * g.gMu, sigma: sigma * Math.exp(lr * g.gLs) };
+  }
+  /** importance sampling: 행동 2개(L, R), old에서 N개 샘플 */
+  function isAnalysis(pOld, pNew, f) {
+    const po = [pOld, 1 - pOld], pn = [pNew, 1 - pNew];
+    const w = po.map((q, i) => (q > 0 ? pn[i] / q : pn[i] > 0 ? Infinity : 0));
+    const trueNew = pn[0] * f[0] + pn[1] * f[1], naive = po[0] * f[0] + po[1] * f[1];
+    const support = pn.every((q, i) => q === 0 || po[i] > 0);
+    const isMean = po.reduce((s, q, i) => s + (q > 0 ? q * w[i] * f[i] : 0), 0);
+    const e2 = po.reduce((s, q, i) => s + (q > 0 ? q * (w[i] * f[i]) ** 2 : 0), 0);
+    return { po, pn, w, trueNew, naive, isMean, isVarPerSample: e2 - isMean * isMean, naiveVarPerSample: po.reduce((s, q, i) => s + q * f[i] ** 2, 0) - naive * naive, support };
+  }
+  function isSampleEstimates(pOld, pNew, f, N, seed) {
+    const rng = makeRng(seed), xs = [];
+    for (let i = 0; i < N; i++) xs.push(rng() < pOld ? 0 : 1);
+    const a = isAnalysis(pOld, pNew, f);
+    const naive = xs.reduce((s, i) => s + f[i], 0) / N;
+    const is = xs.reduce((s, i) => s + a.w[i] * f[i], 0) / N;
+    const nL = xs.filter((i) => i === 0).length;
+    return { xs, nL, nR: N - nL, naive, is };
+  }
+  function isRepeated(pOld, pNew, f, N, M, seed) {
+    const rng = makeRng(seed), a = isAnalysis(pOld, pNew, f), nv = [], iv = [];
+    for (let m = 0; m < M; m++) { let s1 = 0, s2 = 0; for (let i = 0; i < N; i++) { const k = rng() < pOld ? 0 : 1; s1 += f[k]; s2 += a.w[k] * f[k]; } nv.push(s1 / N); iv.push(s2 / N); }
+    return { naive: nv, is: iv };
+  }
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1203,6 +1300,8 @@
     policyTarget, oneHot, sampleWithoutReplacement, ensembleTrial, ensembleBias, bufferKept, regionOf, distinctRegions,
     expectedBatchRegions, slLossCurve, rlReturnCurve, squaredLoss, huberLoss, huberGrad, clipGradNorm, clipGradValue,
     seedCurves, summaryStats, chainRegression,
+    gaeAnalysis, gaeRollouts, histogram, meanVar, pgSchedule, binomialSample, stateVisitation, tvDistance, klDivergence,
+    gaussLogPdf, gaussPolicyGrad, gaussPolicyStep, isAnalysis, isSampleEstimates, isRepeated,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

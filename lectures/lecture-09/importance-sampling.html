@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importance Sampling · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Old policy에서 수집한 행동 데이터에 importance ratio π_new/π_old를 곱해 new policy의 기댓값으로 보정하는 과정을 보여주고, 보정 전후 가중치와 기댓값, ratio가 클 때의 높은 분산, π_old = 0일 때 보정 불가를 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html" aria-current="page">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 5</div>
+      <h1>Importance Sampling</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 샘플은 그대로 두고, 가중치로 분포를 고친다</h2>
+      <p>old policy의 데이터를 new policy의 기댓값 추정에 쓰려면(③), 각 샘플이 new policy에서 얼마나 더(덜) 나왔을지를 반영해야 합니다. <b>importance ratio</b> w(a) = π<sub>new</sub>(a)/π<sub>old</sub>(a)를 곱하면, old에서 과대표현된 행동은 가중치가 줄고 과소표현된 행동은 늘어나 기댓값이 정확히 맞춰집니다. policy gradient에서는 f(a) = ∇log π<sub>θ</sub>(a|s)·A(s,a)로 두면 이것이 off-policy policy gradient 추정이 됩니다. 여기서는 f(L), f(R)을 숫자로 두어 원리만 봅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Importance Sampling widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Importance sampling: 다른 분포의 샘플로 기댓값 구하기</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">E<sub><var>a</var>~π<sub>new</sub></sub>[<var>f</var>(<var>a</var>)] = Σ<sub><var>a</var></sub> π<sub>new</sub>(<var>a</var>) <var>f</var>(<var>a</var>) = Σ<sub><var>a</var></sub> π<sub>old</sub>(<var>a</var>) · <b>π<sub>new</sub>(<var>a</var>)/π<sub>old</sub>(<var>a</var>)</b> · <var>f</var>(<var>a</var>) = E<sub><var>a</var>~π<sub>old</sub></sub>[ <var>w</var>(<var>a</var>) <var>f</var>(<var>a</var>) ]</div>
+          <div class="eq eq--wrap">추정: (1/<var>N</var>) Σ<sub><var>i</var></sub> <var>w</var>(<var>a</var><sub><var>i</var></sub>) <var>f</var>(<var>a</var><sub><var>i</var></sub>), &nbsp; <var>a</var><sub><var>i</var></sub> ~ π<sub>old</sub> &nbsp; (π<sub>old</sub>(<var>a</var>) &gt; 0 인 곳에서만 성립)</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="alert" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">행동별 가중치 — 보정 전후</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="histTitle"></div>
+        <svg class="viz" id="hist" role="img" aria-label="반복 실험에서 보정 전 평균과 importance sampling 추정의 분포"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green">┃ <span class="muted">참값 E<sub>new</sub>[f]</span></span>
+          <span class="legend__item t-orange">■ <span class="muted">보정 없는 평균 (old 데이터 그대로)</span></span>
+          <span class="legend__item t-blue">■ <span class="muted">importance sampling 추정</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pOld"><span class="name">Old policy: π<sub>old</sub>(L)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pOld" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="pOld" step="0.01" aria-label="pOld 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pNew"><span class="name">New policy: π<sub>new</sub>(L)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pNew" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="pNew" step="0.01" aria-label="pNew 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">batch 크기 N</span><span class="hint">5 – 500</span></label>
+              <div class="control__row"><input type="range" id="N" min="5" max="500" step="5" value="50"><input type="number" data-for="N" step="5" aria-label="N 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="fL"><span class="name">f(L): 행동 L의 값</span><span class="hint">-5 – 10</span></label>
+              <div class="control__row"><input type="range" id="fL" min="-5" max="10" step="0.5" value="1"><input type="number" data-for="fL" step="0.5" aria-label="fL 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="fR"><span class="name">f(R): 행동 R의 값</span><span class="hint">-5 – 10</span></label>
+              <div class="control__row"><input type="range" id="fR" min="-5" max="10" step="0.5" value="5"><input type="number" data-for="fR" step="0.5" aria-label="fR 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" data-ps="0.8,0.3">기본 (0.8 → 0.3)</button>
+          <button type="button" class="btn" data-ps="0.98,0.3">old가 R을 거의 안 함 (0.98)</button>
+          <button type="button" class="btn" data-ps="1,0.3">old가 R을 전혀 안 함 (1.0)</button>
+          <button type="button" class="btn" id="resample">🎲 다시 수집</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>보정하면 기댓값이 맞습니다.</b> 기본값에서 old 데이터의 단순 평균은 약 1.8이지만 new policy의 참 기댓값은 3.8입니다. ratio를 곱한 추정의 평균은 3.8에 맞습니다(반복 실험 히스토그램의 중심).</li>
+        <li><b>대가는 분산입니다.</b> old가 드물게 고른 R의 ratio는 3.5로 커서, R이 몇 번 뽑혔느냐에 따라 추정이 크게 흔들립니다. old가 R을 거의 안 하는 경우(0.98)에는 ratio가 35가 되어 분산이 폭발합니다. batch가 작을수록 더 심합니다.</li>
+        <li><b>π<sub>old</sub>(a) = 0이면 보정할 수 없습니다.</b> old가 R을 전혀 고르지 않으면 R 샘플이 없어 ratio를 곱할 대상이 없습니다. new policy가 R에 주는 확률만큼의 기댓값은 데이터로 복구할 수 없습니다(분모 0).</li>
+        <li><b>이 보정은 행동 분포에 대한 것입니다.</b> trajectory 전체를 보정하려면 상태 분포 차이(③)까지 고려해야 해서 step마다 ratio를 곱하면 분산이 더 커집니다. 그래서 실제 알고리즘들은 policy가 old에서 너무 멀어지지 않게 하는 장치를 함께 씁니다.</li>
+        <li><b>가정.</b> 행동 2개, f는 고정된 숫자인 개념 예시입니다. 반복 실험은 seed로 재현 가능한 1000개의 batch입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pOld: RLW.control('pOld', update), pNew: RLW.control('pNew', update), N: RLW.control('N', update), fL: RLW.control('fL', update), fR: RLW.control('fR', update), seed: RLW.control('seed', update) };
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const f = [v.fL, v.fR], an = M.isAnalysis(v.pOld, v.pNew, f);
+        return { ...v, f, an, one: M.isSampleEstimates(v.pOld, v.pNew, f, v.N, v.seed), rep: M.isRepeated(v.pOld, v.pNew, f, v.N, 1000, 500 + v.seed) };
+      }
+      const wfmt = (w) => (Number.isFinite(w) ? fmt(w, 3) : '정의 안 됨 (÷0)');
+      function render(s) {
+        const an = s.an, o = s.one;
+        const sdIS = Math.sqrt(Math.max(0, an.isVarPerSample) / s.N), sdNv = Math.sqrt(Math.max(0, an.naiveVarPerSample) / s.N);
+        document.getElementById('cur').innerHTML = 'w(L) = ' + fmt(an.pn[0], 2) + ' / ' + fmt(an.po[0], 2) + ' = <b>' + wfmt(an.w[0]) + '</b>, &nbsp; w(R) = ' + fmt(an.pn[1], 2) + ' / ' + fmt(an.po[1], 2) + ' = <b>' + wfmt(an.w[1]) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('참값 E<sub>new</sub>[f]', fmt(an.trueNew, 3), 'green'), stat('보정 없는 평균 (이번 batch)', fmt(o.naive, 3), Math.abs(an.naive - an.trueNew) > 1e-9 ? 'red' : ''),
+          stat('IS 추정 (이번 batch)', fmt(o.is, 3), 'blue'), stat('IS 추정의 표준편차 (batch ' + s.N + ')', fmt(sdIS, 3) + ' (보정 전 ' + fmt(sdNv, 3) + ')', sdIS > 3 * Math.max(sdNv, 1e-9) ? 'red' : ''),
+          stat('기댓값: 보정 전 / IS', fmt(an.naive, 3) + ' / ' + fmt(an.isMean, 3), an.support ? 'green' : 'red')].join('');
+        const maxW = Math.max(...an.w.filter(Number.isFinite));
+        let al = '';
+        if (!an.support) al = '⚠ <b>보정 불가</b>: π<sub>old</sub>(' + (an.po[0] === 0 ? 'L' : 'R') + ') = 0인데 π<sub>new</sub>는 그 행동에 확률을 줍니다. 그 행동의 샘플이 한 번도 없어 ratio가 정의되지 않고, IS 추정의 기댓값(' + fmt(an.isMean, 3) + ')이 참값(' + fmt(an.trueNew, 3) + ')과 다릅니다.';
+        else if (maxW > 5) al = '⚠ <b>ratio가 큼</b> (최대 ' + fmt(maxW, 1) + '): 드물게 뽑히는 샘플 하나가 추정을 크게 좌우해 분산이 큽니다. 아래 파란 분포가 넓게 퍼집니다.';
+        else al = 'ratio가 적당한 범위라 IS 추정은 편향 없이, 분산도 크지 않습니다.';
+        const alertEl = document.getElementById('alert'); alertEl.innerHTML = al; alertEl.className = 'callout' + (!an.support || maxW > 5 ? ' callout--warn' : '');
+        const rows = ['L', 'R'].map((nm, i) => { const cnt = i === 0 ? o.nL : o.nR; return '<tr><th>' + nm + '</th><td class="mono">' + fmt(an.po[i], 2) + '</td><td class="mono">' + fmt(an.pn[i], 2) + '</td><td class="mono">' + wfmt(an.w[i]) + '</td><td class="mono">' + cnt + '</td><td class="mono">' + fmt(cnt / s.N, 3) + '</td><td class="mono">' + (Number.isFinite(an.w[i]) ? fmt((cnt * an.w[i]) / s.N, 3) : '—') + '</td><td class="mono">' + fmt(an.pn[i], 3) + '</td></tr>'; }).join('');
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>행동</th><th>π<sub>old</sub></th><th>π<sub>new</sub></th><th>ratio w</th><th>batch 속 개수</th><th>보정 전 비중 (개수/N)</th><th>보정 후 비중 (개수·w/N)</th><th>목표 비중 π<sub>new</sub></th></tr></thead><tbody>' + rows + '</tbody>';
+        // 반복 실험 히스토그램
+        const all = [...s.rep.naive, ...s.rep.is].filter(Number.isFinite);
+        const lo = Math.floor(Math.min(an.trueNew - 1, ...all)), hi = Math.ceil(Math.max(an.trueNew + 1, ...all.map((x) => Math.min(x, an.trueNew + 15))));
+        const el = document.getElementById('hist'); clear(el);
+        const W = Math.max(320, Math.min(700, el.clientWidth || 700)), rowH = 80, L = 110, R = W - 10, H = 2 * rowH + 26; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const X = RLW.linearScale(lo, hi, L, R), bins = 40;
+        const rowsH = [['보정 없음', s.rep.naive, 'fill-orange'], ['IS 추정', s.rep.is, 'fill-blue']], hs = rowsH.map((r) => M.histogram(r[1], lo, hi, bins)), cmax = Math.max(...hs.flatMap((h) => h.counts), 1);
+        rowsH.forEach(([nm, xs, c], r) => { const y0 = 8 + r * rowH, h = hs[r], mv = M.meanVar(xs);
+          svg('text', { x: 4, y: y0 + rowH / 2 - 4, 'font-size': 12, class: r ? 'fill-blue' : 'fill-orange', text: nm }, el);
+          svg('text', { x: 4, y: y0 + rowH / 2 + 12, 'font-size': 10.5, class: 'label-muted', text: '평균 ' + fmt(mv.mean, 2) + ', sd ' + fmt(Math.sqrt(mv.var), 2) }, el);
+          h.counts.forEach((n, i) => { const bh = ((rowH - 14) * n) / cmax; svg('rect', { x: X(lo + i * h.w) + 0.5, y: y0 + rowH - 10 - bh, width: Math.max(1, X(lo + (i + 1) * h.w) - X(lo + i * h.w) - 1), height: bh, class: c, opacity: 0.8 }, el); });
+          svg('line', { x1: L, x2: R, y1: y0 + rowH - 10, y2: y0 + rowH - 10, class: 'stroke-border' }, el); });
+        svg('line', { x1: X(an.trueNew), x2: X(an.trueNew), y1: 4, y2: 2 * rowH + 2, class: 'stroke-green', 'stroke-width': 2 }, el);
+        const step = hi - lo > 20 ? 5 : hi - lo > 8 ? 2 : 1;
+        for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) svg('text', { x: X(t), y: H - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el);
+        document.getElementById('histTitle').textContent = '같은 설정으로 batch(N = ' + s.N + ')를 1000번 수집했을 때 추정값의 분포';
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-ps]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.ps.split(',').map(Number); ctl.pOld.set(a, true); ctl.pNew.set(c, true); update(); }));
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -898,3 +898,51 @@ test('L08-49: missing samples', () => {
   M.sampleStates(10, 'cluster', 3).forEach((s) => assert.ok(s >= 0 && s <= 0.5));
   close(M.approxErr(0.7, 0.7), 0.12 * Math.sin(2 * Math.PI * 2.1) + 0.08 * Math.cos(2 * Math.PI * 3.5 + 1) + 0.9);
 });
+
+test('L09-1: GAE — λ=1이면 state baseline 오차가 PG 기댓값에 영향 없음', () => {
+  const a1 = M.gaeAnalysis({ gamma: 0.99, lambda: 1, eps: 0.5 });
+  close(a1.bias[0], -0.5); close(a1.bias[1], -0.5); close(a1.pgBias, 0); close(a1.pgTrue, 0.5);
+  const a0 = M.gaeAnalysis({ gamma: 0.99, lambda: 0, eps: 0.5 });
+  close(a0.bias[0], (0.99 - 1) * 0.5); close(a0.bias[1], -(0.99 + 1) * 0.5); close(a0.pgBias, 0.25 * 2 * 0.99 * 0.5); close(a0.var[0], 1);
+  const z = M.gaeAnalysis({ gamma: 0.9, lambda: 0.7, eps: 0 }); close(z.pgBias, 0); z.bias.forEach((b) => close(b, 0));
+  const v = [0, 0.5, 0.9, 1].map((l) => M.gaeAnalysis({ gamma: 0.99, lambda: l, eps: 0.3 }).var[0]); for (let i = 1; i < 4; i++) assert.ok(v[i] > v[i - 1]);
+  close(M.gaeAnalysis({ gamma: 0.99, lambda: 1, eps: 0 }).var[0], Array.from({ length: 10 }, (_, l) => 0.99 ** (2 * l)).reduce((s, x) => s + x, 0));
+  const r = M.gaeRollouts(4000, 2, { gamma: 0.99, lambda: 1, eps: 0.5 }); r.mc.forEach((x, i) => close(x, r.gae[i], 1e-9));
+  assert.ok(Math.abs(M.meanVar(r.mc).mean - (1 - 0.5)) < 0.15); assert.ok(Math.abs(M.meanVar(r.td).var - 1) < 0.1);
+  const h = M.histogram([0, 0.5, 1.5, 9], 0, 2, 2); assert.deepEqual(h.counts, [2, 1]);
+});
+
+test('L09-2: vanilla vs multi-step 실행 비용', () => {
+  const v = M.pgSchedule({ U: 10, K: 1, B: 1000, H: 100, C: 5 }), m = M.pgSchedule({ U: 10, K: 5, B: 1000, H: 100, C: 5 });
+  assert.equal(v.collections, 10); assert.equal(v.transitions, 10000); assert.equal(v.trajectories, 100); assert.equal(v.criticSteps, 50); assert.equal(v.reusedSteps, 0);
+  assert.equal(m.collections, 2); assert.equal(m.transitions, 2000); assert.equal(m.reusedSteps, 8); assert.equal(m.events.filter((e) => e.type === 'actor').length, 10);
+  assert.equal(M.pgSchedule({ U: 7, K: 3, B: 100, H: 10, C: 1 }).collections, 3);
+});
+
+test('L09-3: 분포 불일치 — 행동과 상태 방문', () => {
+  close(M.tvDistance([0.8, 0.2], [0.3, 0.7]), 0.5); close(M.klDivergence([0.5, 0.5], [0.5, 0.5]), 0); assert.equal(M.klDivergence([0.5, 0.5], [1, 0]), Infinity);
+  const s = M.stateVisitation(0.8, 2); close(s[2], 0.64); close(s[1], 0.32); close(s[0], 0.04); close(s.reduce((a, b) => a + b, 0), 1);
+  assert.ok(M.tvDistance(M.stateVisitation(0.8, 3), M.stateVisitation(0.3, 3)) > M.tvDistance([0.8, 0.2], [0.3, 0.7]));
+  const c = M.binomialSample(10000, 0.3, M.makeRng(1)); assert.ok(Math.abs(c / 10000 - 0.3) < 0.02);
+});
+
+test('L09-4: Gaussian policy — 고정 샘플 surrogate gradient', () => {
+  const S = [{ a: 0, A: -5 }, { a: 0.4, A: 1 }];
+  const g = M.gaussPolicyGrad(0.2, 0.5, S);
+  close(g.gMu, (-5 * (0 - 0.2) + 1 * (0.4 - 0.2)) / 0.25); close(g.gLs, -5 * (0.16 - 1) + (0.16 - 1));
+  const h = 1e-6, o = (mu, s) => M.gaussPolicyGrad(mu, s, S).obj;
+  close(g.gMu, (o(0.2 + h, 0.5) - o(0.2 - h, 0.5)) / (2 * h), 1e-5);
+  close(g.gLs, (o(0.2, 0.5 * Math.exp(h)) - o(0.2, 0.5 * Math.exp(-h))) / (2 * h), 1e-5);
+  let mu = 0.2, s = 0.5; for (let k = 0; k < 45; k++) { const st = M.gaussPolicyStep(mu, s, S, 0.002); mu = st.mu; s = st.sigma; }
+  assert.ok(mu > 0.4 && s < 0.5); // 좋은 샘플까지 지나쳐 멀어지며 σ 축소
+  close(M.gaussLogPdf(0, 0, 1), -0.5 * Math.log(2 * Math.PI));
+});
+
+test('L09-5: importance sampling', () => {
+  const a = M.isAnalysis(0.8, 0.3, [1, 5]);
+  close(a.w[0], 0.375); close(a.w[1], 3.5); close(a.trueNew, 3.8); close(a.naive, 1.8); close(a.isMean, 3.8); assert.ok(a.support);
+  close(a.isVarPerSample, 0.8 * 0.375 ** 2 + 0.2 * 17.5 ** 2 - 3.8 ** 2);
+  const z = M.isAnalysis(1, 0.3, [1, 5]); assert.ok(!z.support); assert.equal(z.w[1], Infinity); close(z.isMean, 0.3);
+  const rep = M.isRepeated(0.8, 0.3, [1, 5], 50, 2000, 3); assert.ok(Math.abs(M.meanVar(rep.is).mean - 3.8) < 0.1); assert.ok(Math.abs(M.meanVar(rep.naive).mean - 1.8) < 0.05);
+  const e = M.isSampleEstimates(0.5, 0.5, [1, 5], 40, 1); close(e.naive, e.is); assert.equal(e.nL + e.nR, 40);
+});

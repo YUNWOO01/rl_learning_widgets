@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From Vanilla Policy Gradient to Importance Sampling · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Vanilla policy gradient의 분산·데이터 비효율 문제에서 GAE, 데이터 재사용, 분포 불일치, policy 발산을 거쳐 importance sampling과 남은 문제까지 이어지는 인과 흐름을 노드별 설명과 함께 보여주는 인터랙티브 개념도">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    #map g.node { cursor: pointer; }
+    #map g.node:focus { outline: none; }
+    #map g.node:focus rect { stroke-width: 3; }
+    .info dl { display: grid; grid-template-columns: 8em minmax(0,1fr); gap: 6px 10px; margin: 0; font-size: var(--fs-sm); }
+    .info dt { font-weight: 650; color: var(--fg-muted); }
+    .info dd { margin: 0; }
+    @media (max-width: 560px) { .info dl { grid-template-columns: minmax(0,1fr); } .info dt { margin-top: 6px; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html" aria-current="page">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 6</div>
+      <h1>From Vanilla Policy Gradient to Importance Sampling</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 문제가 다음 방법을 부른다</h2>
+      <p>Lecture 9의 위젯들은 하나의 인과 사슬로 이어집니다. vanilla policy gradient는 올바르지만 분산이 크고 데이터를 한 번만 쓰며, 데이터를 재사용하려 하면 분포가 어긋나고, 그 어긋남을 보정하는 도구가 importance sampling입니다. 노드를 순서대로 눌러 각 단계의 문제와 해결, 그리고 남는 문제를 따라가 보세요.</p>
+    </section>
+
+    <section class="widget" aria-label="From Vanilla Policy Gradient to Importance Sampling widget">
+      <div class="panel">
+        <div class="panel__title">Vanilla PG에서 importance sampling까지 — 노드를 누르세요</div>
+        <svg class="viz" id="map" role="group" aria-label="vanilla policy gradient에서 importance sampling까지의 인과 흐름도"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">→ <span class="muted">“그래서 생긴 문제 / 해결 시도”</span></span>
+          <span class="legend__item t-red">▭ <span class="muted">문제</span></span>
+          <span class="legend__item t-blue">▭ <span class="muted">방법</span></span>
+          <span class="legend__item t-green">▭ <span class="muted">선택한 노드</span></span>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="prev">◀ 이전</button>
+          <button type="button" class="btn btn--primary" id="next">흐름 따라가기 ▶</button>
+        </div>
+      </div>
+
+      <div class="panel info" aria-live="polite">
+        <div class="panel__title" id="title"></div>
+        <dl id="info"></dl>
+        <div class="btn-row" style="margin-top:10px"><a class="btn" id="link" href="#">관련 위젯 열기</a></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>두 갈래의 개선.</b> 하나는 같은 데이터에서 gradient 추정의 분산을 줄이는 것(GAE, baseline), 다른 하나는 비싼 데이터를 더 많이 쓰는 것(재사용 + importance sampling)입니다.</li>
+        <li><b>재사용의 대가는 분포 불일치입니다.</b> 보정하지 않으면 gradient가 틀리고(②의 경고), 반복할수록 policy가 데이터 밖으로 나갈 수 있습니다(④).</li>
+        <li><b>importance sampling도 공짜가 아닙니다.</b> ratio가 크면 분산이 커지고, old가 하지 않은 행동은 보정할 수 없으며, 상태 분포 차이는 행동 ratio만으로 해결되지 않습니다. 그래서 new policy가 old policy에서 크게 벗어나지 않게 제한하는 방향의 방법들이 이어집니다.</li>
+        <li><b>이 흐름도는 Lecture 9 위젯들을 정리한 요약입니다.</b> 마지막 노드의 “다음 방향”은 일반적으로 알려진 해결 방향을 소개한 것이며, 특정 강의 내용을 단정하지 않습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const N = {
+        vpg: { x: 20, y: 18, t: 'Vanilla Policy Gradient', k: 'm', w: 'pg-sample-efficiency.html', d: ['현재 policy π<sub>θ</sub>로 데이터를 모아 gradient를 한 번 계산하고 업데이트하는 on-policy 방법.', '∇<sub>θ</sub>J(θ) = E<sub>τ~π<sub>θ</sub></sub>[Σ<sub>t</sub> ∇<sub>θ</sub>log π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>) A(s<sub>t</sub>,a<sub>t</sub>)] ≈ (1/N) Σ ∇log π<sub>θ</sub> Â', '기댓값이 현재 policy의 분포에 대한 것이라 정확하지만, ① 추정 분산이 크고 ② 데이터를 한 번만 쓸 수 있음.'] },
+        var: { x: 20, y: 128, t: '문제: gradient 분산이 큼', k: 'p', w: 'gae-bias-variance.html', d: ['Monte Carlo return은 이후 모든 reward의 noise를 담아 advantage 추정이 크게 흔들림.', 'Var[Â<sup>MC</sup>] ∝ Σ γ<sup>2l</sup> σ<sub>r</sub>²', 'critic을 써서 분산을 줄이면 이번엔 critic 오차로 인한 bias가 생김 → bias–variance trade-off.'] },
+        gae: { x: 20, y: 238, t: 'GAE (λ)', k: 'm', w: 'gae-bias-variance.html', d: ['TD error를 (γλ)<sup>l</sup>로 가중합해 MC와 TD 사이를 λ로 조절하는 advantage 추정.', 'Â<sup>GAE</sup><sub>t</sub> = Σ<sub>l</sub> (γλ)<sup>l</sup> δ<sub>t+l</sub>, &nbsp; δ<sub>t</sub> = r<sub>t</sub> + γV̂(s<sub>t+1</sub>) − V̂(s<sub>t</sub>)', '분산은 줄였지만 여전히 데이터를 한 번만 쓰는 on-policy 방법 — 데이터 효율 문제는 남음.'] },
+        ineff: { x: 270, y: 18, t: '문제: 데이터 비효율', k: 'p', w: 'pg-sample-efficiency.html', d: ['업데이트 한 번마다 환경에서 새 batch를 모아야 함. 실제 로봇에서는 수집이 가장 비쌈.', '총 수집량 = (actor 업데이트 수) × (batch size)', '같은 batch로 여러 번 업데이트하고 싶어짐.'] },
+        reuse: { x: 520, y: 18, t: '데이터 재사용 (K번)', k: 'm', w: 'pg-sample-efficiency.html', d: ['old policy π<sub>θ<sub>old</sub></sub>가 모은 batch로 actor를 K번 업데이트.', '수집량 = ⌈U/K⌉ × B (약 K배 절약)', '두 번째 업데이트부터 θ ≠ θ<sub>old</sub> — 데이터 분포가 현재 policy의 것이 아님.'] },
+        mis: { x: 520, y: 128, t: '문제: 분포 불일치', k: 'p', w: 'data-distribution-mismatch.html', d: ['old policy의 데이터는 old의 행동 분포와 상태 방문 분포를 따름.', 'E<sub>π<sub>old</sub></sub>[f] ≠ E<sub>π<sub>θ</sub></sub>[f], &nbsp; d<sup>π<sub>old</sub></sup>(s) ≠ d<sup>π<sub>θ</sub></sup>(s)', '보정 없이 평균내면 올바른 policy gradient가 아님 → 반복하면 잘못된 방향으로 갈 수 있음.'] },
+        div: { x: 270, y: 238, t: '증상: policy 발산', k: 'p', w: 'gaussian-policy-divergence.html', d: ['고정된 샘플로 Σ A log π를 반복 최대화하면 negative advantage 항 때문에 policy가 샘플 밖으로 도망감.', '∂/∂μ Σ A<sub>i</sub> log 𝒩(a<sub>i</sub>; μ, σ²) = Σ A<sub>i</sub>(a<sub>i</sub> − μ)/σ² — 유계가 아닌 surrogate', '분포를 보정하고, policy가 데이터에서 너무 멀어지지 않게 해야 함.'] },
+        is: { x: 520, y: 238, t: 'Importance Sampling', k: 'm', w: 'importance-sampling.html', d: ['old 데이터에 ratio π<sub>θ</sub>(a|s)/π<sub>θ<sub>old</sub></sub>(a|s)를 곱해 현재 policy의 기댓값으로 보정.', 'E<sub>π<sub>θ</sub></sub>[f] = E<sub>π<sub>old</sub></sub>[(π<sub>θ</sub>/π<sub>old</sub>) f], &nbsp; ∇J ≈ (1/N) Σ (π<sub>θ</sub>/π<sub>θ<sub>old</sub></sub>) ∇log π<sub>θ</sub> Â', 'ratio가 크면 분산 폭발, π<sub>old</sub> = 0이면 보정 불가, 상태 분포 차이는 행동 ratio만으로 해결되지 않음.'] },
+        next: { x: 520, y: 348, t: '남은 문제 → 다음 방향', k: 'p', w: 'importance-sampling.html', d: ['importance sampling이 잘 동작하려면 π<sub>θ</sub>가 π<sub>θ<sub>old</sub></sub>에서 크게 벗어나지 않아야 함.', 'ratio ≈ 1 근처 유지 (예: 두 policy 차이를 제한하거나 ratio를 잘라내는 방식)', '이후의 방법들은 “policy를 얼마나 바꿔도 안전한가”를 다룸.'] },
+      };
+      const ORDER = ['vpg', 'var', 'gae', 'ineff', 'reuse', 'mis', 'div', 'is', 'next'];
+      const EDGES = [['vpg', 'var', '분산 큼'], ['var', 'gae', 'λ로 조절'], ['vpg', 'ineff', '데이터 1회 사용'], ['ineff', 'reuse', '재사용하자'], ['reuse', 'mis', '분포가 다름'], ['mis', 'div', '보정 없이 반복'], ['mis', 'is', '보정'], ['div', 'is', '해결 필요', true], ['is', 'next', 'ratio 분산']];
+      const BW = 200, BH = 56;
+      let sel = 'vpg';
+      const center = (k) => [N[k].x + BW / 2, N[k].y + BH / 2];
+      function edgePt(k, tx, ty) { const [cx, cy] = center(k), dx = tx - cx, dy = ty - cy, s = Math.min(Math.abs((BW / 2) / (dx || 1e-9)), Math.abs((BH / 2) / (dy || 1e-9))); return [cx + dx * s, cy + dy * s]; }
+      function render() {
+        const el = document.getElementById('map'); clear(el); el.setAttribute('viewBox', '0 0 740 420');
+        EDGES.forEach(([a, b, lab, dash]) => {
+          const [bx, by] = center(b), [ax, ay] = center(a); const [x1, y1] = edgePt(a, bx, by), [x2, y2] = edgePt(b, ax, ay);
+          const hot = a === sel || b === sel, cls = hot ? 'stroke-green' : 'stroke-gray';
+          svg('line', { x1, y1, x2, y2, class: cls, 'stroke-width': hot ? 2.2 : 1.4, 'stroke-dasharray': dash ? '5 4' : null }, el);
+          const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+          svg('polygon', { points: [x2, y2, x2 - 9 * ux + 4.5 * uy, y2 - 9 * uy - 4.5 * ux, x2 - 9 * ux - 4.5 * uy, y2 - 9 * uy + 4.5 * ux].map((v) => v.toFixed(1)).join(','), class: cls.replace('stroke-', 'fill-') }, el);
+          const vert = Math.abs(uy) > 0.7;
+          svg('text', { x: (x1 + x2) / 2 + (vert ? 6 : 0), y: vert ? (y1 + y2) / 2 + 4 : Math.min(N[a].y, N[b].y) - 6, 'text-anchor': vert ? 'start' : 'middle', 'font-size': 11, class: (hot ? 'fill-green' : 'label-muted') + ' halo', text: lab }, el);
+        });
+        ORDER.forEach((k, i) => {
+          const n = N[k], on = k === sel;
+          const g = svg('g', { class: 'node', tabindex: 0, role: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-label': n.t, 'data-k': k }, el);
+          svg('rect', { x: n.x, y: n.y, width: BW, height: BH, rx: 6, class: on ? 'fill-green-bg stroke-green' : n.k === 'p' ? 'fill-red-bg stroke-red' : 'fill-blue-bg stroke-blue', 'stroke-width': on ? 2.5 : 1.3 }, g);
+          svg('text', { x: n.x + BW / 2, y: n.y + 24, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 650, class: 't-strong', text: n.t }, g);
+          svg('text', { x: n.x + BW / 2, y: n.y + 42, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: (i + 1) + ' / ' + ORDER.length + (n.k === 'p' ? ' · 문제' : ' · 방법') }, g);
+          g.addEventListener('click', () => select(k)); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(k); } });
+        });
+        const n = N[sel], L = ['무엇인가', '핵심 수식', '그래서 다음은'];
+        document.getElementById('title').innerHTML = n.t;
+        document.getElementById('info').innerHTML = L.map((l, i) => '<dt>' + l + '</dt><dd' + (i === 1 ? ' class="eq eq--wrap"' : '') + '>' + n.d[i] + '</dd>').join('');
+        document.getElementById('link').href = n.w;
+        document.getElementById('prev').disabled = ORDER.indexOf(sel) === 0; document.getElementById('next').disabled = ORDER.indexOf(sel) === ORDER.length - 1;
+      }
+      function select(k) { sel = k; render(); }
+      document.getElementById('prev').addEventListener('click', () => select(ORDER[Math.max(0, ORDER.indexOf(sel) - 1)]));
+      document.getElementById('next').addEventListener('click', () => select(ORDER[Math.min(ORDER.length - 1, ORDER.indexOf(sel) + 1)]));
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

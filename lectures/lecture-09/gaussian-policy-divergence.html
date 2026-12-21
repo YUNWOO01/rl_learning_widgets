@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gaussian Policy Divergence · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="연속 action의 Gaussian policy에서 고정된 positive·negative advantage 샘플로 Σ A log π를 반복해서 최대화하면, 나쁜 행동의 음수 advantage가 클 때 policy가 모든 기존 샘플에서 멀어지며 발산하는 과정을 gradient step 단위로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html" aria-current="page">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 4</div>
+      <h1>Gaussian Policy Divergence</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 데이터로 계속 올리면 policy가 데이터 밖으로 도망간다</h2>
+      <p>연속 action에서 Gaussian policy를 쓰고, old policy가 모은 샘플을 분포 보정 없이 여러 번 재사용해 Σ A log π를 반복해서 최대화한다고 합시다. negative advantage 샘플 항 A<sup>−</sup> log π(a<sup>−</sup>)는 π(a<sup>−</sup>)를 <b>0으로 보낼수록</b> 커집니다. 그런데 Gaussian은 한 점의 확률을 0에 가깝게 만들려면 평균을 멀리 보내고 표준편차를 줄여야 하고, 이 surrogate는 위로 유계가 아니라서 최댓값이 없습니다. 나쁜 행동의 |A<sup>−</sup>|가 좋은 행동의 A<sup>+</sup>보다 훨씬 크면, policy는 좋은 행동까지 지나쳐 <b>모든 기존 샘플에서 멀어지며</b> σ가 줄어듭니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Gaussian Policy Divergence widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">같은 샘플로 surrogate objective를 반복해서 올린다</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">π<sub>θ</sub>(<var>a</var>) = 𝒩(<var>a</var>; μ, σ²), &nbsp; θ = (μ, log σ)</div>
+          <div class="eq eq--wrap"><var>L</var>(θ) = Σ<sub><var>i</var></sub> <var>A</var><sub><var>i</var></sub> log π<sub>θ</sub>(<var>a</var><sub><var>i</var></sub>) &nbsp; (old policy에서 뽑은 고정 샘플 (<var>a</var><sub><var>i</var></sub>, <var>A</var><sub><var>i</var></sub>), 보정 없음)</div>
+          <div class="eq eq--wrap">∂<var>L</var>/∂μ = Σ <var>A</var><sub><var>i</var></sub> (<var>a</var><sub><var>i</var></sub> − μ)/σ², &nbsp; ∂<var>L</var>/∂log σ = Σ <var>A</var><sub><var>i</var></sub> [ (<var>a</var><sub><var>i</var></sub> − μ)²/σ² − 1 ]</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">초기 policy와 업데이트된 policy — 샘플 위치는 고정</div>
+        <svg class="viz" id="pdf" role="img" aria-label="초기와 현재 Gaussian policy 분포, 고정된 샘플 위치"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-gray">- - <span class="muted">초기 policy π<sub>θ0</sub></span></span>
+          <span class="legend__item t-blue">— <span class="muted">업데이트된 policy π<sub>θ</sub></span></span>
+          <span class="legend__item t-green">┃ <span class="muted">positive advantage 샘플</span></span>
+          <span class="legend__item t-red">┃ <span class="muted">negative advantage 샘플</span></span>
+        </div>
+        <div id="verdict" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">업데이트에 따른 μ와 σ</div>
+        <svg class="viz" id="traj" role="img" aria-label="gradient step에 따른 평균과 표준편차"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">μ</span></span>
+          <span class="legend__item t-orange">— <span class="muted">σ</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="mu0"><span class="name">초기 평균 μ₀</span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="mu0" min="-2" max="2" step="0.05" value="0.2"><input type="number" data-for="mu0" step="0.05" aria-label="mu0 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="sd0"><span class="name">초기 표준편차 σ₀</span><span class="hint">0.1 – 2</span></label>
+              <div class="control__row"><input type="range" id="sd0" min="0.1" max="2" step="0.05" value="0.5"><input type="number" data-for="sd0" step="0.05" aria-label="sd0 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.0005 – 0.02</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.0005" max="0.02" step="0.0005" value="0.002"><input type="number" data-for="lr" step="0.0005" aria-label="lr 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-green">
+              <label class="control__label" for="aP"><span class="name">좋은 행동 위치 a⁺</span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="aP" min="-2" max="2" step="0.05" value="0.4"><input type="number" data-for="aP" step="0.05" aria-label="aP 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="AP"><span class="name">좋은 행동 advantage A⁺</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="AP" min="0" max="10" step="0.5" value="1"><input type="number" data-for="AP" step="0.5" aria-label="AP 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="aN"><span class="name">나쁜 행동 위치 a⁻</span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="aN" min="-2" max="2" step="0.05" value="0"><input type="number" data-for="aN" step="0.05" aria-label="aN 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="AN"><span class="name">나쁜 행동 advantage A⁻</span><span class="hint">-10 – 0</span></label>
+              <div class="control__row"><input type="range" id="AN" min="-10" max="0" step="0.5" value="-5"><input type="number" data-for="AN" step="0.5" aria-label="AN 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="step">Gradient step 1번</button>
+          <button type="button" class="btn" id="play">▶ 자동 실행</button>
+          <button type="button" class="btn" data-p="-5">나쁜 행동 우세 (A⁻ = −5)</button>
+          <button type="button" class="btn" data-p="-1">비슷함 (A⁻ = −1)</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>나쁜 행동 우세(기본값).</b> μ는 a⁻ = 0에서 멀어지는 쪽으로 움직이다가 좋은 행동 a⁺ = 0.4도 지나쳐 계속 멀어지고, σ는 줄어듭니다. 몇십 step 안에 π(a⁺)와 π(a⁻)가 모두 0에 가까워집니다 — 좋은 샘플의 확률까지 잃는 것입니다.</li>
+        <li><b>surrogate는 계속 증가합니다.</b> 상단 objective 값은 매 step 올라가지만, 실제 policy의 성능은 아무 데이터도 없는 영역으로 간 것이라 알 수 없습니다. 고정된 데이터의 Σ A log π를 올리는 것과 실제 기대 return을 올리는 것은 다릅니다.</li>
+        <li><b>균형이어도 끝은 비슷합니다.</b> A⁻ = −1처럼 비슷해도 negative 항이 있는 한 surrogate는 유계가 아니라 결국 멀어집니다. 다만 훨씬 느리게, 좋은 샘플 근처를 거쳐 갑니다. A⁻ = 0(좋은 샘플만)이면 μ는 a⁺로 가고 σ가 0으로 줄어드는 다른 형태로 과적합합니다.</li>
+        <li><b>on-policy라면?</b> 실제 policy gradient는 매 step 새 policy에서 새 샘플을 뽑으므로, policy가 이동하면 그 근처에서 다시 평가받습니다. 고정된 샘플을 반복 사용할 때만 이렇게 데이터 밖으로 도망갈 수 있습니다.</li>
+        <li><b>가정.</b> 샘플 2개의 개념 예시이며 learning rate는 작게 두었습니다. σ &lt; 10⁻³ 또는 |μ| &gt; 50이면 발산으로 보고 멈춥니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { mu0: RLW.control('mu0', resetPol), sd0: RLW.control('sd0', resetPol), lr: RLW.control('lr', pause), aP: RLW.control('aP', resetPol), AP: RLW.control('AP', resetPol), aN: RLW.control('aN', resetPol), AN: RLW.control('AN', resetPol) };
+      let mu, sd, hist, diverged;
+      const player = RLW.Player({ interval: 120, button: document.getElementById('play'), onTick: () => { step(); return !diverged && hist.length < 400; } });
+      function pause() { player.pause(); update(); }
+      function resetPol() { player.pause(); mu = ctl.mu0.get(); sd = ctl.sd0.get(); hist = [[mu, sd]]; diverged = false; update(); }
+      const samples = () => [{ a: ctl.aP.get(), A: ctl.AP.get() }, { a: ctl.aN.get(), A: ctl.AN.get() }];
+      function step() {
+        if (diverged) return;
+        const st = M.gaussPolicyStep(mu, sd, samples(), ctl.lr.get());
+        if (!Number.isFinite(st.mu) || !Number.isFinite(st.sigma) || st.sigma < 1e-3 || Math.abs(st.mu) > 50) { diverged = true; player.pause(); }
+        else { mu = st.mu; sd = st.sigma; hist.push([mu, sd]); }
+        update();
+      }
+      const pdf = (a, m, s) => Math.exp(M.gaussLogPdf(a, m, s));
+      function render() {
+        const S = samples(), g = M.gaussPolicyGrad(mu, sd, S), m0 = ctl.mu0.get(), s0 = ctl.sd0.get();
+        const rP = pdf(S[0].a, mu, sd) / pdf(S[0].a, m0, s0), rN = pdf(S[1].a, mu, sd) / pdf(S[1].a, m0, s0);
+        document.getElementById('cur').innerHTML = 'step ' + (hist.length - 1) + ': ∂L/∂μ = ' + fmt(g.gMu, 3) + ', ∂L/∂log σ = ' + fmt(g.gLs, 3) + ' → μ ← μ + lr·∂L/∂μ, σ ← σ·exp(lr·∂L/∂log σ)';
+        document.getElementById('stats').innerHTML = [stat('gradient step', String(hist.length - 1) + (diverged ? ' (발산 — 정지)' : ''), diverged ? 'red' : ''), stat('μ, σ', fmt(mu, 3) + ', ' + fmt(sd, 4), 'blue'),
+          stat('surrogate L(θ)', fmt(g.obj, 3), ''), stat('π(a⁺) / 초기', fmt(rP, 3) + '배', rP < 0.5 ? 'red' : 'green'), stat('π(a⁻) / 초기', fmt(rN, 3) + '배', 'gray')].join('');
+        const el = document.getElementById('pdf');
+        const cw = Math.max(320, Math.min(700, el.clientWidth || 700));
+        const ymax = Math.min(8, Math.max(pdf(m0, m0, s0), pdf(mu, mu, sd), 0.5) * 1.1);
+        const sc = RLW.xyChart(el, { width: cw, height: 260, xDomain: [-3, 3], xTicks: [-3, -2, -1, 0, 1, 2, 3], xLabel: 'action a', yLabel: '확률밀도', yDomain: [0, ymax], yFormat: (v) => fmt(v, 1),
+          curves: [{ fn: (a) => pdf(a, m0, s0), className: 'stroke-gray', samples: 400, dashed: true }, { fn: (a) => Math.min(ymax, pdf(a, mu, sd)), className: 'stroke-blue', samples: 600 }],
+          vlines: [{ x: S[0].a, className: 'stroke-green', label: 'a⁺ (A = ' + fmt(S[0].A, 1) + ')', textClass: 'fill-green' }, { x: S[1].a, className: 'stroke-red', label: 'a⁻ (A = ' + fmt(S[1].A, 1) + ')', textClass: 'fill-red' }] });
+        if (Math.abs(mu) > 3) svg('text', { x: mu > 0 ? sc.x(3) - 4 : sc.x(-3) + 4, y: sc.y(ymax * 0.85), 'text-anchor': mu > 0 ? 'end' : 'start', 'font-size': 12, class: 'fill-blue halo', text: (mu > 0 ? 'μ = ' + fmt(mu, 2) + ' → 화면 밖' : '← 화면 밖 μ = ' + fmt(mu, 2)) }, el);
+        const te = document.getElementById('traj');
+        const K = Math.max(10, hist.length - 1);
+        RLW.xyChart(te, { width: Math.max(320, Math.min(700, te.clientWidth || 700)), height: 200, xDomain: [0, K], xLabel: 'gradient step', yLabel: '값', yDomain: [Math.min(-1, ...hist.map((h) => h[0])), Math.max(1, ...hist.map((h) => Math.max(h[0], h[1])))], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: hist.map((h, i) => [i, h[0]]), className: 'stroke-blue', width: 2 }, { points: hist.map((h, i) => [i, h[1]]), className: 'stroke-orange', width: 2 }],
+          hlines: [{ y: S[0].a, className: 'stroke-green', label: 'a⁺', textClass: 'fill-green' }, { y: S[1].a, className: 'stroke-red', label: 'a⁻', textClass: 'fill-red' }] });
+        const far = Math.min(Math.abs(mu - S[0].a), Math.abs(mu - S[1].a)) / sd;
+        document.getElementById('verdict').innerHTML = diverged ? '<b>발산</b>: σ가 거의 0이 되거나 μ가 매우 멀리 가서 멈췄습니다. 모든 기존 샘플의 확률이 사실상 0입니다.'
+          : hist.length === 1 ? 'Gradient step 또는 자동 실행을 눌러 보세요.'
+          : far > 3 ? '현재 policy는 가장 가까운 샘플에서도 ' + fmt(far, 1) + 'σ 떨어져 있습니다 — <b>모든 기존 샘플에서 멀어졌습니다</b>. surrogate는 여전히 커지는 중입니다.'
+          : '아직 샘플 근처(가장 가까운 샘플까지 ' + fmt(far, 1) + 'σ)에 있습니다.';
+        document.getElementById('step').disabled = diverged;
+      }
+      function update() { render(); }
+      document.getElementById('step').addEventListener('click', () => { player.pause(); step(); });
+      document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { ctl.AN.set(+b.dataset.p, true); resetPol(); }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); resetPol(); });
+      mu = ctl.mu0.get(); sd = ctl.sd0.get(); hist = [[mu, sd]]; diverged = false;
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

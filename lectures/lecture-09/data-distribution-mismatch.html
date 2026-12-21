@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Distribution Mismatch · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="왼쪽·오른쪽으로 움직이는 로봇에서 old policy와 new policy의 행동 확률을 조절해, old policy로 수집한 데이터와 new policy에서 실제로 나올 데이터의 행동 분포·상태 방문 분포 차이를 막대그래프로 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .track { display: grid; grid-template-columns: repeat(var(--n), minmax(0,1fr)); gap: 3px; font-size: 11px; text-align: center; }
+    .track span { border: 1px solid var(--border); border-radius: 3px; padding: 3px 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html" aria-current="page">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 3</div>
+      <h1>Data Distribution Mismatch</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 데이터는 그것을 만든 policy의 분포를 따른다</h2>
+      <p>Policy gradient의 기댓값 E<sub>s~d<sup>π<sub>θ</sub></sup>, a~π<sub>θ</sub></sub>[∇log π<sub>θ</sub>(a|s) A]는 <b>현재 policy가 방문하는 상태</b>와 <b>현재 policy가 고르는 행동</b>에 대한 평균입니다. Old policy로 모은 데이터를 그대로 평균내면 old policy가 자주 한 행동과 자주 간 상태가 과대표현되고, new policy라면 자주 했을 행동은 과소표현됩니다. 이것이 data distribution mismatch입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Data Distribution Mismatch widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">로봇 환경</div>
+        <p style="margin:0;font-size:var(--fs-sm)">로봇이 매 step 왼쪽(L) 또는 오른쪽(R)으로 한 칸 움직입니다. 같은 policy를 모든 상태에서 쓴다고 하면, 행동 확률이 바뀌면 <b>이후에 도착하는 위치(상태)</b>의 분포도 바뀝니다. Old policy π<sub>θ<sub>old</sub></sub>로 데이터를 모은 뒤, 업데이트된 New policy π<sub>θ</sub>의 gradient에 그 데이터를 재사용하는 상황입니다.</p>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">행동 분포 π(a | s)</div>
+          <svg class="viz" id="act" role="img" aria-label="old와 new policy의 행동 확률 막대그래프"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title" id="dataTitle"></div>
+          <svg class="viz" id="data" role="img" aria-label="old policy로 수집한 데이터와 new policy에서 실제로 나올 데이터"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="stTitle"></div>
+        <svg class="viz" id="state" role="img" aria-label="T step 후 로봇 위치(상태) 방문 분포"></svg>
+        <div id="verdict" class="callout" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+      <div class="legend" style="margin-top:6px">
+        <span class="legend__item t-orange">■ <span class="muted">Old policy π<sub>θold</sub> / 실제로 수집된 데이터</span></span>
+        <span class="legend__item t-blue">■ <span class="muted">New policy π<sub>θ</sub> / new policy에서 나올 데이터</span></span>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pOld"><span class="name">Old policy: P(L)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pOld" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="pOld" step="0.01" aria-label="pOld 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pNew"><span class="name">New policy: P(L)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pNew" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="pNew" step="0.01" aria-label="pNew 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">수집한 transition 수 N</span><span class="hint">10 – 500</span></label>
+              <div class="control__row"><input type="range" id="N" min="10" max="500" step="10" value="100"><input type="number" data-for="N" step="10" aria-label="N 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="T"><span class="name">상태 분포를 볼 step 수 T</span><span class="hint">1 – 6</span></label>
+              <div class="control__row"><input type="range" id="T" min="1" max="6" step="1" value="2"><input type="number" data-for="T" step="1" aria-label="T 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="same">New = Old (재사용해도 문제없음)</button>
+          <button type="button" class="btn" id="resample">🎲 다시 수집</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>행동 분포가 다르면 데이터 비율이 틀립니다.</b> 기본값에서 old는 L을 80% 고르지만 new는 30%만 고릅니다. 수집된 데이터의 약 80%가 L인데, new policy에서는 30%여야 하므로 L이 2.7배 가까이 과대표현됩니다.</li>
+        <li><b>상태 분포도 달라집니다.</b> 행동이 다음 상태를 정하므로, policy가 바뀌면 방문하는 위치의 분포도 달라지고 step이 쌓일수록 차이가 커질 수 있습니다(T를 늘려 보세요). 행동 확률만 보정해서는 이 상태 분포 차이를 완전히 고칠 수 없습니다.</li>
+        <li><b>New = Old이면 문제없습니다.</b> 두 policy가 같으면 모든 분포가 일치합니다. vanilla PG가 매 업데이트마다 새로 수집하는 이유가 이것입니다. 업데이트 폭이 작으면 차이도 작습니다.</li>
+        <li><b>수집 데이터는 표본입니다.</b> N이 작으면 old policy의 데이터 비율도 기댓값에서 흔들립니다(다시 수집).</li>
+        <li><b>가정.</b> 모든 상태에서 같은 행동 확률을 쓰는 단순화된 환경입니다. 실제 policy는 상태마다 다른 확률을 가집니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pOld: RLW.control('pOld', update), pNew: RLW.control('pNew', update), N: RLW.control('N', update), T: RLW.control('T', update), seed: RLW.control('seed', update) };
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const nL = M.binomialSample(v.N, v.pOld, M.makeRng(v.seed));
+        const sO = M.stateVisitation(v.pOld, v.T), sN = M.stateVisitation(v.pNew, v.T);
+        return { ...v, nL, nR: v.N - nL, aO: [v.pOld, 1 - v.pOld], aN: [v.pNew, 1 - v.pNew], sO, sN };
+      }
+      function bars(el, labels, A, B, opts = {}) {
+        clear(el); const W = Math.max(280, Math.min(opts.w || 460, el.clientWidth || opts.w || 460)), H = opts.h || 200, L = 34, R = W - 6, top = 16, bot = H - 30;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const ymax = opts.ymax || Math.max(...A, ...B, 1e-9) * 1.15, Y = RLW.linearScale(0, ymax, bot, top), gw = (R - L) / labels.length, bw = Math.min(40, gw / 2.6);
+        [0, 0.5, 1].forEach((f) => { const v = ymax * f; svg('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), class: 'stroke-border', 'stroke-width': 0.5 }, el); svg('text', { x: L - 4, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: opts.fmtY ? opts.fmtY(v) : fmt(v, 2) }, el); });
+        labels.forEach((lab, i) => {
+          const cx = L + gw * i + gw / 2;
+          [[A[i], 'fill-orange', -bw - 2], [B[i], 'fill-blue', 2]].forEach(([v, c, dx]) => { svg('rect', { x: cx + dx, y: Y(v), width: bw, height: bot - Y(v), class: c, opacity: 0.85 }, el); svg('text', { x: cx + dx + bw / 2, y: Y(v) - 3, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: opts.fmtV ? opts.fmtV(v) : fmt(v, 2) }, el); });
+          if (opts.hi && opts.hi[i]) svg('rect', { x: cx - bw - 5, y: top - 6, width: 2 * bw + 10, height: bot - top + 6, fill: 'none', class: 'stroke-red', 'stroke-dasharray': '4 3' }, el);
+          svg('text', { x: cx, y: H - 12, 'text-anchor': 'middle', 'font-size': 11.5, class: 't-strong', text: lab }, el);
+        });
+      }
+      const pct = (v) => fmt(100 * v, 0) + '%';
+      function render(s) {
+        bars(document.getElementById('act'), ['L (왼쪽)', 'R (오른쪽)'], s.aO, s.aN, { ymax: 1, fmtY: pct, fmtV: pct });
+        const expN = [s.N * s.pNew, s.N * (1 - s.pNew)], got = [s.nL, s.nR];
+        bars(document.getElementById('data'), ['L 데이터', 'R 데이터'], got, expN, { fmtV: (v) => fmt(v, 0), fmtY: (v) => fmt(v, 0), hi: got.map((g, i) => Math.abs(g - expN[i]) > 0.15 * s.N) });
+        document.getElementById('dataTitle').textContent = 'Old policy로 수집한 데이터 (N = ' + s.N + ') vs New policy에서 나올 데이터 (기댓값)';
+        const T = s.T, pos = Array.from({ length: T + 1 }, (_, k) => T - 2 * k); // 왼쪽 k번 → 위치 (R−L) = T − 2k
+        const order = pos.map((p, k) => ({ p, k })).sort((a, b) => a.p - b.p);
+        bars(document.getElementById('state'), order.map((o) => (o.p > 0 ? '+' : '') + o.p), order.map((o) => s.sO[o.k]), order.map((o) => s.sN[o.k]), { w: 700, h: 210, fmtY: pct, fmtV: pct });
+        document.getElementById('stTitle').textContent = T + ' step 후 로봇 위치(상태)의 방문 분포 — 위치 = (오른쪽 이동 수) − (왼쪽 이동 수)';
+        const tvA = M.tvDistance(s.aO, s.aN), tvS = M.tvDistance(s.sO, s.sN), kl = M.klDivergence(s.aN, s.aO);
+        const over = s.pNew > 0 ? (s.nL / s.N) / s.pNew : Infinity;
+        document.getElementById('stats').innerHTML = [stat('행동 분포 차이 (TV)', fmt(tvA, 3), tvA > 0.1 ? 'red' : 'green'), stat('KL(π<sub>new</sub> ‖ π<sub>old</sub>)', Number.isFinite(kl) ? fmt(kl, 3) : '∞ (old가 0인 행동)', kl > 0.1 ? 'red' : 'green'),
+          stat(T + ' step 후 상태 분포 차이 (TV)', fmt(tvS, 3), tvS > 0.1 ? 'red' : 'green'), stat('데이터 속 L 비율 / new의 L 확률', Number.isFinite(over) ? fmt(over, 2) + '배' : '정의 안 됨 (new P(L) = 0)', Math.abs(over - 1) > 0.2 ? 'orange' : '')].join('');
+        document.getElementById('verdict').innerHTML = tvA < 1e-9 ? '두 policy가 같아 행동·상태 분포가 모두 일치합니다. 이 데이터를 그대로 재사용해도 new policy의 기댓값을 바르게 추정합니다.'
+          : '행동 분포 차이(TV ' + fmt(tvA, 2) + ')뿐 아니라 ' + T + ' step 뒤 상태 분포도 TV ' + fmt(tvS, 2) + '만큼 다릅니다. old 데이터를 그대로 평균내면 new policy가 거의 가지 않는 상태·행동이 과대표현됩니다.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('same').addEventListener('click', () => { ctl.pNew.set(ctl.pOld.get(), true); update(); });
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

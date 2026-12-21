@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GAE — Bias and Variance · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="λ, γ, critic 오차를 조절하며 Monte Carlo return, TD error, GAE advantage 추정의 분포를 여러 rollout으로 비교하고, policy gradient의 bias와 variance, λ = 1에서 상태 baseline 오차가 PG 기댓값에 영향을 주지 않는 원리를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .hrow { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 6px; align-items: center; }
+    .hrow .lab { font-size: var(--fs-sm); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html" aria-current="page">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 1</div>
+      <h1>GAE — Bias and Variance</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — advantage를 얼마나 멀리 내다보고 추정할까</h2>
+      <p>Policy gradient는 “이 action이 평균보다 얼마나 좋았나”(advantage)로 log π의 gradient에 가중치를 줍니다. advantage는 직접 알 수 없어 추정해야 하는데, Monte Carlo return은 critic에 의존하지 않아 편향이 적지만 이후 모든 reward의 noise가 쌓여 분산이 크고, 1-step TD error는 분산이 작지만 critic V̂의 오차를 그대로 받아 편향됩니다. <b>GAE</b>는 TD error들을 (γλ)<sup>l</sup>로 가중합해 λ 하나로 그 사이를 연속적으로 고릅니다.</p><p class="faint">개념 MDP: s₀에서 action good/bad를 확률 0.5씩 선택, good이면 첫 reward 평균 +1, bad면 −1. 이후 각 branch에서 9 step 더 진행하며 reward 평균은 0. 모든 reward에 표준편차 1인 noise. critic은 V̂(s₀) = V(s₀) + ε, good branch에서는 +ε, bad branch에서는 −ε만큼 틀립니다. 그래서 참 advantage는 A(good) = +1, A(bad) = −1입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="GAE — Bias and Variance widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">세 가지 advantage 추정량</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">TD error: δ<sub><var>t</var></sub> = <var>r</var><sub><var>t</var></sub> + γ <var class="acc-hat">V</var>(<var>s</var><sub><var>t</var>+1</sub>) − <var class="acc-hat">V</var>(<var>s</var><sub><var>t</var></sub>)</div>
+          <div class="eq eq--wrap">GAE: <var>Â</var><sup>GAE(γ,λ)</sup><sub><var>t</var></sub> = Σ<sub><var>l</var>≥0</sub> (γλ)<sup><var>l</var></sup> δ<sub><var>t</var>+<var>l</var></sub></div>
+          <div class="eq eq--wrap">λ = 0 → <var>Â</var> = δ<sub><var>t</var></sub> (TD, 1-step) &nbsp;|&nbsp; λ = 1 → <var>Â</var> = Σ γ<sup><var>l</var></sup><var>r</var><sub><var>t</var>+<var>l</var></sub> − <var class="acc-hat">V</var>(<var>s</var><sub><var>t</var></sub>) (Monte Carlo return − baseline)</div>
+          <div class="eq eq--wrap">policy gradient 추정: <var>ĝ</var> = ∇<sub>θ</sub> log π<sub>θ</sub>(<var>a</var>|<var>s</var>) · <var>Â</var></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title" id="histTitle"></div>
+        <svg class="viz" id="hist" role="img" aria-label="rollout별 Monte Carlo, TD, GAE advantage 추정값의 분포"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green">┆ <span class="muted">참 advantage A(s₀, good)</span></span>
+          <span class="legend__item t-gray">┆ <span class="muted">각 추정량의 표본 평균</span></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">λ에 따른 policy gradient의 bias와 표준편차 (정확한 계산)</div>
+          <svg class="viz" id="bv" role="img" aria-label="λ에 따른 policy gradient의 bias와 표준편차"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">— <span class="muted">|PG bias|</span></span>
+            <span class="legend__item t-blue">— <span class="muted">PG 표준편차 (sample 1개)</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">λ = 1에서 baseline 오차가 사라지는 이유</div>
+          <div class="eq-block">
+            <div class="eq eq--wrap"><var>Â</var> = <var>G</var> − <var class="acc-hat">V</var>(<var>s</var>) = (<var>G</var> − <var>V</var>(<var>s</var>)) − <var>e</var>(<var>s</var>) &nbsp; (<var>e</var>(<var>s</var>): 상태 s의 critic 오차)</div>
+            <div class="eq eq--wrap">E<sub><var>a</var>~π</sub>[∇ log π(<var>a</var>|<var>s</var>) · <var>e</var>(<var>s</var>)] = <var>e</var>(<var>s</var>) Σ<sub><var>a</var></sub> ∇π(<var>a</var>|<var>s</var>) = <var>e</var>(<var>s</var>) ∇ Σ<sub><var>a</var></sub> π(<var>a</var>|<var>s</var>) = <var>e</var>(<var>s</var>) ∇1 = 0</div>
+          </div>
+          <p id="baseNote" style="margin:6px 0 0;font-size:var(--fs-sm)"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="lambda"><span class="name">λ (GAE)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="lambda" min="0" max="1" step="0.01" value="0.95"><input type="number" data-for="lambda" step="0.01" aria-label="lambda 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">γ (discount)</span><span class="hint">0.5 – 0.999</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0.5" max="0.999" step="0.001" value="0.99"><input type="number" data-for="gamma" step="0.001" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">critic 추정 오차 ε</span><span class="hint">0 – 2</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="2" step="0.05" value="0.5"><input type="number" data-for="eps" step="0.05" aria-label="eps 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">rollout 수</span><span class="hint">20 – 2000</span></label>
+              <div class="control__row"><input type="range" id="N" min="20" max="2000" step="10" value="500"><input type="number" data-for="N" step="10" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" data-l="0">λ = 0 (TD)</button>
+          <button type="button" class="btn" data-l="0.95">λ = 0.95</button>
+          <button type="button" class="btn" data-l="1">λ = 1 (MC)</button>
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>λ가 클수록 분산이 커집니다.</b> λ = 0은 reward 하나의 noise만, λ = 1은 10개 reward의 noise를 모두 더하므로 분포가 넓습니다(위 히스토그램). PG 표준편차 곡선도 λ에 따라 증가합니다.</li>
+        <li><b>λ가 작을수록 critic 오차에 의한 bias가 커집니다.</b> λ = 0의 δ<sub>0</sub>은 다음 상태의 V̂를 그대로 믿으므로, branch마다 다른 critic 오차(±ε)가 good/bad의 advantage를 다르게 틀리게 만들고 PG가 편향됩니다. ε = 0이면 모든 λ에서 bias가 0입니다.</li>
+        <li><b>λ = 1에서 advantage 추정은 −ε만큼 틀리지만 PG는 편향되지 않습니다.</b> 남는 오차 e(s<sub>0</sub>)가 action과 무관한 상태 baseline이라서, ∇log π와 곱해 평균내면 0이 됩니다. “advantage 추정이 정확한가”와 “policy gradient가 편향되지 않았는가”는 다른 질문입니다.</li>
+        <li><b>실전의 λ.</b> 0.9–0.99 근처가 자주 쓰이지만, 이는 경험적 선택이지 모든 문제의 최적값이 아닙니다. 적절한 λ는 critic 품질과 horizon에 따라 다릅니다.</li>
+        <li><b>가정.</b> 결정적 전이, 길이 10, reward noise σ = 1인 설명용 MDP입니다. bias·분산 곡선은 정확한 계산, 히스토그램은 seed로 재현 가능한 시뮬레이션입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { lambda: RLW.control('lambda', update), gamma: RLW.control('gamma', update), eps: RLW.control('eps', update), N: RLW.control('N', update), seed: RLW.control('seed', update) };
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const prm = { gamma: v.gamma, lambda: v.lambda, eps: v.eps };
+        return { ...v, an: M.gaeAnalysis(prm), ro: M.gaeRollouts(v.N, v.seed, prm), curve: Array.from({ length: 51 }, (_, i) => { const l = i / 50; return [l, M.gaeAnalysis({ gamma: v.gamma, lambda: l, eps: v.eps })]; }) };
+      }
+      const sg = (v) => (Math.abs(v) < 5e-4 ? '' : v > 0 ? '+' : '') + fmt(v, 3);
+      function render(s) {
+        const an = s.an;
+        document.getElementById('stats').innerHTML = [stat('참 advantage A(s₀, good)', fmt(an.A[0], 3), 'green'),
+          stat('E[Â<sup>GAE</sup>] (good)', fmt(an.mean[0], 3) + ' (bias ' + sg(an.bias[0]) + ')', Math.abs(an.bias[0]) > 5e-3 ? 'red' : 'green'),
+          stat('Â 표준편차 (good)', fmt(Math.sqrt(an.var[0]), 3), 'blue'),
+          stat('Policy gradient bias', sg(an.pgBias) + ' (참값 ' + fmt(an.pgTrue, 3) + ')', Math.abs(an.pgBias) > 5e-4 ? 'red' : 'green'),
+          stat('Policy gradient variance', fmt(an.pgVar, 3), 'blue')].join('');
+        // 히스토그램 3개
+        const all = [...s.ro.mc, ...s.ro.td, ...s.ro.gae];
+        const lo = Math.floor(Math.min(-6, ...all.map((x) => Math.max(x, -12)))), hi = Math.ceil(Math.max(7, ...all.map((x) => Math.min(x, 13)))), bins = 40;
+        const el = document.getElementById('hist'); clear(el);
+        const W = Math.max(320, Math.min(700, el.clientWidth || 700)), rowH = 74, L = 96, R = W - 10, H = 3 * rowH + 26;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const X = RLW.linearScale(lo, hi, L, R);
+        const rows = [['Monte Carlo (λ=1)', s.ro.mc], ['TD error (λ=0)', s.ro.td], ['GAE λ=' + fmt(s.lambda, 2), s.ro.gae]];
+        const hs = rows.map((r) => M.histogram(r[1], lo, hi, bins)), cmax = Math.max(...hs.flatMap((h) => h.counts), 1);
+        rows.forEach(([name, xs], r) => {
+          const y0 = 8 + r * rowH, h = hs[r], mv = M.meanVar(xs);
+          svg('text', { x: 4, y: y0 + rowH / 2 - 4, 'font-size': 12, class: r === 2 ? 'fill-orange' : 't-strong', text: name }, el);
+          svg('text', { x: 4, y: y0 + rowH / 2 + 12, 'font-size': 10.5, class: 'label-muted', text: '평균 ' + fmt(mv.mean, 2) + ', sd ' + fmt(Math.sqrt(mv.var), 2) }, el);
+          h.counts.forEach((c, i) => { const bh = ((rowH - 14) * c) / cmax; svg('rect', { x: X(lo + i * h.w) + 0.5, y: y0 + rowH - 10 - bh, width: Math.max(1, X(lo + (i + 1) * h.w) - X(lo + i * h.w) - 1), height: bh, class: r === 2 ? 'fill-orange' : 'fill-blue', opacity: r === 2 ? 0.85 : 0.6 }, el); });
+          svg('line', { x1: X(mv.mean), x2: X(mv.mean), y1: y0, y2: y0 + rowH - 10, class: 'stroke-gray', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }, el);
+          svg('line', { x1: L, x2: R, y1: y0 + rowH - 10, y2: y0 + rowH - 10, class: 'stroke-border' }, el);
+        });
+        svg('line', { x1: X(s.ro.trueA), x2: X(s.ro.trueA), y1: 4, y2: 3 * rowH + 2, class: 'stroke-green', 'stroke-width': 2 }, el);
+        for (let t = Math.ceil(lo / 2) * 2; t <= hi; t += 2) svg('text', { x: X(t), y: H - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el);
+        document.getElementById('histTitle').textContent = 'action good으로 시작한 rollout ' + s.N + '개의 advantage 추정값 분포 (같은 reward noise를 세 추정량이 공유)';
+        const be = document.getElementById('bv');
+        const cw = Math.max(300, Math.min(460, be.clientWidth || 460)), ymax = Math.max(0.6, ...s.curve.map(([, a]) => Math.sqrt(a.pgVar))) * 1.05;
+        RLW.xyChart(be, { width: cw, height: 230, xDomain: [0, 1], xTicks: [0, 0.25, 0.5, 0.75, 1], xFormat: (t) => fmt(t, 2), xLabel: 'λ', yLabel: 'PG 크기', yDomain: [0, ymax], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: s.curve.map(([l, a]) => [l, Math.abs(a.pgBias)]), className: 'stroke-red', width: 2 }, { points: s.curve.map(([l, a]) => [l, Math.sqrt(a.pgVar)]), className: 'stroke-blue', width: 2 }],
+          vlines: [{ x: s.lambda, className: 'stroke-orange', label: 'λ = ' + fmt(s.lambda, 2), textClass: 'fill-orange' }] });
+        const contrib = an.pi.reduce((t, q, i) => t + q * an.psi[i] * (-s.eps), 0);
+        document.getElementById('baseNote').innerHTML = '현재 ε = ' + fmt(s.eps, 2) + ': 상태 baseline 오차 항의 기여 = π(good)·ψ(good)·(−ε) + π(bad)·ψ(bad)·(−ε) = 0.5·0.5·(' + sg(-s.eps) + ') + 0.5·(−0.5)·(' + sg(-s.eps) + ') = <b>' + fmt(Math.abs(contrib) < 1e-12 ? 0 : contrib, 3) + '</b>. ' +
+          (s.lambda >= 0.999 ? 'λ = 1이므로 남은 오차가 이것뿐이라 PG bias = 0입니다.' : 'λ &lt; 1이면 다음 상태들의 critic 오차(action마다 다름)도 섞여 PG bias가 생깁니다.');
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', () => { ctl.lambda.set(+b.dataset.l, true); update(); }));
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

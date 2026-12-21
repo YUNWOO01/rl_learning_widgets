@@ -13,6 +13,12 @@
       "id": "lecture-08",
       "title": "Lecture 8",
       "summary": "Moving target, fitted Q-iteration vs Q-learning, target network, DQN architecture, generalized DQN loop (K, N), hard vs soft target update (Polyak averaging), replay buffer와 target network의 독립성, 세 process 관점(UTD, 알고리즘 타임라인), value propagation, n-step return, generalization, overestimation bias(maximization bias, E[max] ≥ max E, 오차 전파), Double DQN, Double Q-learning(noise decorrelation, original vs Double DQN, target 동기화), actor로의 일반화, Clipped Double Q-learning, ε decay, Q ensemble, replay buffer 용량, 학습 곡선, Huber loss, gradient clipping, 여러 seed 평가, 연속 action(random search, CEM, deterministic actor, DDPG), 수렴 이론(norm, contraction, projection, 발산 반례), 알고리즘 관계도"
+    },
+    {
+      "number": 9,
+      "id": "lecture-09",
+      "title": "Lecture 9",
+      "summary": "Vanilla policy gradient의 한계와 개선: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, π_old = 0), 전체 흐름 개념도"
     }
   ],
   "widgets": [
@@ -1404,6 +1410,111 @@
         "TD3"
       ],
       "added": "2026-12-04"
+    },
+    {
+      "id": "l09-gae-bias-variance",
+      "lecture": 9,
+      "order": 1,
+      "title": "GAE — Bias and Variance",
+      "description": "λ, γ, critic 오차를 조절하며 MC return, TD error, GAE advantage 추정의 분포를 rollout으로 비교하고, policy gradient의 bias·variance와 λ = 1에서 상태 baseline 오차가 PG 기댓값에 영향을 주지 않는 원리를 보여준다.",
+      "path": "lectures/lecture-09/gae-bias-variance.html",
+      "concepts": [
+        "policy gradient",
+        "GAE",
+        "advantage"
+      ],
+      "tags": [
+        "bias-variance",
+        "λ",
+        "baseline"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-pg-sample-efficiency",
+      "lecture": 9,
+      "order": 2,
+      "title": "Policy Gradient Sample Efficiency: Vanilla vs Multi-step",
+      "description": "vanilla PG와 같은 batch를 K번 재사용하는 가상의 multi-step PG를 애니메이션으로 비교해 수집 횟수, trajectory, transition, critic·actor 업데이트 수를 보여주고 보정 없는 재사용이 올바른 PG가 아님을 경고한다.",
+      "path": "lectures/lecture-09/pg-sample-efficiency.html",
+      "concepts": [
+        "policy gradient",
+        "sample efficiency",
+        "on-policy"
+      ],
+      "tags": [
+        "data reuse",
+        "batch size"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-data-distribution-mismatch",
+      "lecture": 9,
+      "order": 3,
+      "title": "Data Distribution Mismatch",
+      "description": "왼쪽·오른쪽으로 움직이는 로봇에서 old/new policy의 행동 분포, 수집 데이터 분포, 상태 방문 분포의 차이를 막대그래프로 비교한다.",
+      "path": "lectures/lecture-09/data-distribution-mismatch.html",
+      "concepts": [
+        "distribution shift",
+        "off-policy"
+      ],
+      "tags": [
+        "state visitation",
+        "TV distance"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-gaussian-policy-divergence",
+      "lecture": 9,
+      "order": 4,
+      "title": "Gaussian Policy Divergence",
+      "description": "고정된 positive·negative advantage 샘플로 Σ A log π를 반복 최대화하면 Gaussian policy가 모든 기존 샘플에서 멀어지며 발산하는 과정을 gradient step 단위로 보여준다.",
+      "path": "lectures/lecture-09/gaussian-policy-divergence.html",
+      "concepts": [
+        "policy gradient",
+        "continuous action",
+        "data reuse"
+      ],
+      "tags": [
+        "Gaussian policy",
+        "divergence"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-importance-sampling",
+      "lecture": 9,
+      "order": 5,
+      "title": "Importance Sampling",
+      "description": "old policy 데이터에 ratio π_new/π_old를 곱해 new policy의 기댓값으로 보정하고, 보정 전후 가중치·기댓값, 큰 ratio의 분산, π_old = 0일 때 보정 불가를 비교한다.",
+      "path": "lectures/lecture-09/importance-sampling.html",
+      "concepts": [
+        "importance sampling",
+        "off-policy"
+      ],
+      "tags": [
+        "importance ratio",
+        "variance"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-pg-to-importance-sampling-map",
+      "lecture": 9,
+      "order": 6,
+      "title": "From Vanilla Policy Gradient to Importance Sampling",
+      "description": "vanilla PG의 분산·데이터 비효율에서 GAE, 재사용, 분포 불일치, 발산을 거쳐 importance sampling과 남은 문제까지 이어지는 인과 흐름 개념도.",
+      "path": "lectures/lecture-09/pg-to-importance-sampling-map.html",
+      "concepts": [
+        "policy gradient",
+        "overview"
+      ],
+      "tags": [
+        "concept map"
+      ],
+      "added": "2026-12-22"
     }
   ]
 }

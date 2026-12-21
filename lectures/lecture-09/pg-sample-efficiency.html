@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Policy Gradient Sample Efficiency: Vanilla vs Multi-step · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Vanilla policy gradient와 같은 batch를 K번 재사용하는 가상의 multi-step policy gradient를 나란히 애니메이션으로 실행해 데이터 수집 횟수, trajectory, transition, critic·actor 업데이트 수를 비교하고, 분포 보정 없는 재사용이 올바른 policy gradient가 아님을 경고하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .cmp { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 720px) { .cmp { grid-template-columns: minmax(0,1fr); } }
+    .cnt { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; font-size: var(--fs-sm); margin-top: 6px; }
+    .cnt div { border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; }
+    .cnt b { display: block; font-family: var(--font-mono); font-size: 16px; }
+    .cnt .env b { color: var(--c-orange); } .cnt .net b { color: var(--c-blue); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html" aria-current="page">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 2</div>
+      <h1>Policy Gradient Sample Efficiency: Vanilla vs Multi-step</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — Vanilla policy gradient는 데이터를 한 번만 쓴다</h2>
+      <p>Policy gradient ∇<sub>θ</sub>J = E<sub>τ~π<sub>θ</sub></sub>[Σ ∇log π<sub>θ</sub>(a|s) A]의 기댓값은 <b>현재 policy π<sub>θ</sub></b>가 만든 데이터에 대한 것입니다. 그래서 vanilla PG는 batch를 모아 gradient step을 한 번 하고 나면, policy가 바뀌었으므로 그 데이터를 버리고 새로 모읍니다(on-policy). 환경과의 상호작용이 비싼 로봇에서는 이것이 큰 낭비입니다. 같은 batch로 여러 번 업데이트하면 데이터 효율은 좋아지지만, 두 번째 업데이트부터는 데이터를 만든 policy와 gradient를 구하는 policy가 달라집니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Policy Gradient Sample Efficiency: Vanilla vs Multi-step widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">한 iteration의 차이</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><b>Vanilla PG</b>: π<sub>θ</sub>로 batch 수집 → critic 학습 → <var>ĝ</var> = (1/N) Σ ∇log π<sub>θ</sub>(<var>a</var>|<var>s</var>) <var>Â</var> 로 actor <b>1번</b> 업데이트 → 데이터 버림</div>
+          <div class="eq eq--wrap"><b>Multi-step (가상)</b>: π<sub>θ<sub>old</sub></sub>로 batch 수집 → critic 학습 → <b>같은 batch로 actor를 K번</b> 업데이트 (θ<sub>old</sub> → θ<sub>1</sub> → … → θ<sub>K</sub>)</div>
+        </div>
+      </div>
+
+      <div class="cmp">
+        <div class="panel">
+          <div class="panel__title">Vanilla Policy Gradient (K = 1)</div>
+          <svg class="viz" id="tlV" role="img" aria-label="vanilla policy gradient의 실행 흐름"></svg>
+          <div class="cnt" id="cntV"></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title" id="mTitle"></div>
+          <svg class="viz" id="tlM" role="img" aria-label="multi-step policy gradient의 실행 흐름"></svg>
+          <div class="cnt" id="cntM"></div>
+          <div id="warn" class="callout" style="margin-top:8px"></div>
+        </div>
+      </div>
+      <div class="legend" style="margin-top:6px">
+        <span class="legend__item t-orange">■ <span class="muted">데이터 수집 (환경과 상호작용 — 실제 로봇이면 실시간, 가장 비쌈)</span></span>
+        <span class="legend__item t-gray">■ <span class="muted">critic 학습 (신경망 계산)</span></span>
+        <span class="legend__item t-blue">■ <span class="muted">actor 업데이트 (신경망 계산)</span></span>
+        <span class="legend__item t-red">▨ <span class="muted">재사용 데이터로 한 actor 업데이트</span></span>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="B"><span class="name">Batch size (transition / 수집)</span><span class="hint">500 – 10000</span></label>
+              <div class="control__row"><input type="range" id="B" min="500" max="10000" step="500" value="2000"><input type="number" data-for="B" step="500" aria-label="B 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Episode 길이 (transition / trajectory)</span><span class="hint">50 – 1000</span></label>
+              <div class="control__row"><input type="range" id="H" min="50" max="1000" step="50" value="200"><input type="number" data-for="H" step="50" aria-label="H 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="U"><span class="name">Actor 업데이트 횟수</span><span class="hint">1 – 40</span></label>
+              <div class="control__row"><input type="range" id="U" min="1" max="40" step="1" value="12"><input type="number" data-for="U" step="1" aria-label="U 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-red">
+              <label class="control__label" for="K"><span class="name">데이터 재사용 횟수 K</span><span class="hint">1 – 20</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="20" step="1" value="4"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="C"><span class="name">iteration당 critic 학습 단계</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="C" min="1" max="100" step="1" value="20"><input type="number" data-for="C" step="1" aria-label="C 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="play">▶ Play</button>
+          <button type="button" class="btn" id="stepBtn">1 update ▶</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>같은 actor 업데이트 수에 필요한 데이터.</b> Vanilla는 업데이트마다 새로 수집하므로 U × B transition, multi-step은 ⌈U/K⌉ × B로 약 K배 적습니다. critic 학습 단계도 수집 횟수에 비례합니다.</li>
+        <li><b>비싼 것은 수집입니다.</b> 신경망 업데이트는 GPU에서 빠르지만, 데이터 수집은 환경(특히 실제 로봇)의 시간을 씁니다. 타임라인에서 주황 블록이 줄어드는 것이 multi-step의 이점입니다.</li>
+        <li><b>하지만 K &gt; 1이면 그 gradient는 올바른 policy gradient가 아닙니다.</b> 빨간 빗금 블록은 π<sub>θ<sub>old</sub></sub>의 데이터로 π<sub>θ<sub>k</sub></sub>의 gradient를 계산하는 단계입니다. 분포를 보정하지 않으면(③ 분포 불일치, ④ Gaussian 발산) 잘못된 방향으로 갈 수 있고, 이를 보정하는 것이 ⑤ importance sampling입니다.</li>
+        <li><b>“가상의” multi-step.</b> 여기서의 multi-step은 보정 없이 같은 데이터를 K번 쓰는 개념적 알고리즘입니다. 실제로 쓰이는 방법들은 importance ratio와 그 크기를 제한하는 장치를 함께 씁니다.</li>
+        <li><b>가정.</b> 블록 길이(수집 3, critic 1.2, actor 0.6 단위)는 상대적 비용을 보여주기 위한 임의의 값입니다. trajectory 수 = batch size / episode 길이(반올림)로 계산합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { B: RLW.control('B', onP), H: RLW.control('H', onP), U: RLW.control('U', onP), K: RLW.control('K', onP), C: RLW.control('C', onP) };
+      let u = 0;
+      const player = RLW.Player({ interval: 450, button: document.getElementById('play'), onStart: () => { if (u >= ctl.U.get()) u = 0; update(); }, onTick: () => { if (u >= ctl.U.get()) return false; u++; update(); return u < ctl.U.get(); } });
+      function onP() { player.pause(); u = Math.min(u, ctl.U.get()); update(); }
+      const DUR = { collect: 3, critic: 1.2, actor: 0.6 };
+      function compute() {
+        const p = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        return { p, V: M.pgSchedule({ U: p.U, K: 1, B: p.B, H: p.H, C: p.C }), Mm: M.pgSchedule({ U: p.U, K: p.K, B: p.B, H: p.H, C: p.C }) };
+      }
+      const totalT = (sch) => sch.events.reduce((t, e) => t + DUR[e.type], 0);
+      function lane(el, sch, Tmax, done) {
+        clear(el); const W = Math.max(300, Math.min(520, el.clientWidth || 520)), H = 112, L = 70, R = W - 6;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const X = RLW.linearScale(0, Tmax, L, R), Y = { collect: 10, critic: 44, actor: 78 }, names = { collect: '데이터 수집', critic: 'critic 학습', actor: 'actor 업데이트' };
+        Object.entries(Y).forEach(([k, y]) => { svg('text', { x: 2, y: y + 17, 'font-size': 11, class: 'label-muted', text: names[k] }, el); svg('line', { x1: L, x2: R, y1: y + 26, y2: y + 26, class: 'stroke-border' }, el); });
+        let t = 0, act = 0, cut = null;
+        sch.events.forEach((e) => {
+          const reached = act < done || (e.type !== 'actor' && act <= done && (cut === null));
+          if (e.type === 'actor' && act >= done && cut === null) cut = t;
+          const on = cut === null;
+          const cls = e.type === 'collect' ? 'fill-orange' : e.type === 'critic' ? 'fill-gray' : e.reuse ? 'fill-red' : 'fill-blue';
+          svg('rect', { x: X(t) + 0.5, y: Y[e.type], width: Math.max(1.5, X(t + DUR[e.type]) - X(t) - 1), height: 22, rx: 2, class: cls, opacity: on ? (e.reuse ? 0.55 : 0.9) : 0.12 }, el);
+          if (e.type === 'actor') act++;
+          t += DUR[e.type];
+        });
+        const xNow = X(cut === null ? t : cut);
+        svg('line', { x1: xNow, x2: xNow, y1: 4, y2: H - 4, class: 'stroke-green', 'stroke-width': 2 }, el);
+      }
+      function counts(sch, done, p) {
+        let it = 0, crit = 0, act = 0, reuse = 0, seenIt = new Set();
+        for (const e of sch.events) { if (e.type === 'actor') { if (act >= done) break; act++; if (e.reuse) reuse++; } if (e.type === 'collect') seenIt.add(e.it); }
+        // done update까지 진행에 필요한 수집 = 마지막 actor가 속한 iteration까지
+        const actorsEv = sch.events.filter((e) => e.type === 'actor');
+        const itNeeded = done === 0 ? 0 : actorsEv[done - 1].it + 1;
+        return { it: itNeeded, traj: itNeeded * Math.max(1, Math.round(p.B / p.H)), trans: itNeeded * p.B, crit: itNeeded * p.C, act: done, reuse };
+      }
+      function cntHtml(c) {
+        return '<div class="env">데이터 수집 횟수<b>' + c.it + '</b></div><div class="env">수집한 trajectory<b>' + c.traj.toLocaleString('en-US') + '</b></div>' +
+          '<div class="env">총 transition<b>' + c.trans.toLocaleString('en-US') + '</b></div><div class="net">critic 학습 단계<b>' + c.crit.toLocaleString('en-US') + '</b></div>' +
+          '<div class="net">actor 업데이트<b>' + c.act + '</b></div><div class="net">재사용 데이터 업데이트<b>' + c.reuse + '</b></div>';
+      }
+      function render(s) {
+        const Tmax = Math.max(totalT(s.V), totalT(s.Mm));
+        lane(document.getElementById('tlV'), s.V, Tmax, u); lane(document.getElementById('tlM'), s.Mm, Tmax, u);
+        const cv = counts(s.V, u, s.p), cm = counts(s.Mm, u, s.p);
+        document.getElementById('cntV').innerHTML = cntHtml(cv); document.getElementById('cntM').innerHTML = cntHtml(cm);
+        document.getElementById('mTitle').textContent = 'Multi-step PG (가상, K = ' + s.p.K + ')';
+        document.getElementById('warn').innerHTML = s.p.K > 1 ? '⚠ <b>분포 보정 없음</b>: 각 iteration의 2번째 업데이트부터는 θ<sub>old</sub>가 모은 데이터로 θ<sub>k</sub> ≠ θ<sub>old</sub>의 gradient를 계산합니다. 이 추정은 E<sub>π<sub>θ<sub>k</sub></sub></sub>에 대한 기댓값이 아니므로 <b>수학적으로 올바른 policy gradient가 아닙니다</b> (현재 ' + cm.reuse + '번).'
+          : 'K = 1이면 multi-step은 vanilla PG와 같습니다(재사용 없음, 올바른 on-policy gradient).';
+        document.getElementById('warn').className = 'callout' + (s.p.K > 1 ? ' callout--warn' : '');
+        const fV = s.V.transitions, fM = s.Mm.transitions;
+        document.getElementById('stats').innerHTML = [stat('진행', u + ' / ' + s.p.U + ' actor 업데이트', 'green'), stat('batch당 trajectory', Math.max(1, Math.round(s.p.B / s.p.H)) + '개 (' + s.p.B + ' ÷ ' + s.p.H + ')', 'orange'),
+          stat('전체 transition: vanilla vs multi', fV.toLocaleString('en-US') + ' vs ' + fM.toLocaleString('en-US'), 'orange'), stat('데이터 절감', fM ? fmt(fV / fM, 2) + '배 적게 수집' : '—', 'blue')].join('');
+        document.getElementById('stepBtn').disabled = u >= s.p.U;
+      }
+      function update() { render(compute()); }
+      document.getElementById('stepBtn').addEventListener('click', () => { player.pause(); u = Math.min(ctl.U.get(), u + 1); update(); });
+      document.getElementById('reset').addEventListener('click', () => { player.pause(); u = 0; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

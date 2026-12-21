@@ -72,8 +72,10 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'generalized-double-q-architecture', 'q-ensemble', 'replay-buffer-capacity', 'sl-vs-rl-learning-curve', 'huber-loss', 'gradient-norm-clipping',
   'multiple-seeds-evaluation', 'value-propagation-review',
   'discrete-vs-continuous-actions', 'continuous-action-random-search', 'cem-optimization', 'deterministic-actor-training', 'ddpg-architecture',
-  'l2-vs-infinity-norm', 'value-iteration-contraction', 'function-approximation-projection', 'projected-bellman-divergence', 'infinity-norm-missing-samples', 'rl-algorithm-map'].map((s) => `lectures/lecture-08/${s}.html`));
+  'l2-vs-infinity-norm', 'value-iteration-contraction', 'function-approximation-projection', 'projected-bellman-divergence', 'infinity-norm-missing-samples', 'rl-algorithm-map'].map((s) => `lectures/lecture-08/${s}.html`),
+  ...['gae-bias-variance', 'pg-sample-efficiency', 'data-distribution-mismatch', 'gaussian-policy-divergence', 'importance-sampling', 'pg-to-importance-sampling-map'].map((s) => `lectures/lecture-09/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
+const W9 = (slug) => `lectures/lecture-09/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -1252,6 +1254,103 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
   for (const k of links) { await page.click('#map g.node[data-k="' + k + '"]'); const h = await page.getAttribute('#link', 'href'); const r = await page.request.get(BASE + 'lectures/lecture-08/' + h); if (!r.ok()) bad.push(h); }
   check('L08-50 모든 관련 위젯 링크가 실제 페이지', bad.length === 0, bad.join(','));
   check('L08-50 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+
+/* ---------- L09 (1–6) ---------- */
+{
+  const { page, ctx, errors } = await open(W9('gae-bias-variance'));
+  const num = (x) => parseFloat(String(x).replace('−', '-'));
+  check('L09-1 초기 λ=0.95: PG bias ≠ 0', Math.abs(num(await statVal(page, 'Policy gradient bias'))) > 0.01);
+  await page.click('[data-l="1"]');
+  check('L09-1 λ=1 → PG bias 0', Math.abs(num(await statVal(page, 'Policy gradient bias'))) < 1e-3, await statVal(page, 'Policy gradient bias'));
+  check('L09-1 λ=1 → E[Â] bias −0.500', (await statVal(page, 'E[Â')).includes('bias −0.500'));
+  check('L09-1 λ=1 설명: baseline 기여 0', (await text(page, '#baseNote')).includes('PG bias = 0'));
+  const v1 = num(await statVal(page, 'Policy gradient variance'));
+  await page.click('[data-l="0"]');
+  check('L09-1 λ=0 → 분산 작고 bias 있음', num(await statVal(page, 'Policy gradient variance')) < v1 && Math.abs(num(await statVal(page, 'Policy gradient bias'))) > 0.1);
+  await setRange(page, 'eps', 0);
+  check('L09-1 ε=0 → bias 없음', Math.abs(num(await statVal(page, 'Policy gradient bias'))) < 1e-3);
+  check('L09-1 히스토그램 3행', (await page.$eval('#hist', (e) => e.textContent)).includes('Monte Carlo') && (await page.$eval('#hist', (e) => e.textContent)).includes('TD error'));
+  await page.click('#reset');
+  check('L09-1 Reset', (await page.inputValue('#lambda')) === '0.95');
+  check('L09-1 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('pg-sample-efficiency'));
+  check('L09-2 초기: 진행 0, 경고 표시(K=4)', (await statVal(page, '진행')).startsWith('0 / 12') && (await text(page, '#warn')).includes('올바른 policy gradient가 아닙니다'));
+  check('L09-2 전체 transition 24,000 vs 6,000, 4배', (await statVal(page, '전체 transition')) === '24,000 vs 6,000' && (await statVal(page, '데이터 절감')).startsWith('4.00배'));
+  for (let i = 0; i < 5; i++) await page.click('#stepBtn');
+  const cv = await text(page, '#cntV'), cm = await text(page, '#cntM');
+  check('L09-2 5 update 후: vanilla 수집 5, multi 수집 2, multi 재사용 3', /데이터 수집 횟수\s*5/.test(cv) && /데이터 수집 횟수\s*2/.test(cm) && /재사용 데이터 업데이트\s*3/.test(cm), cv + ' | ' + cm);
+  check('L09-2 trajectory = 수집 × B/H', /수집한 trajectory\s*50/.test(cv));
+  await setRange(page, 'K', 1);
+  check('L09-2 K=1 → 경고 없음', (await text(page, '#warn')).includes('vanilla PG와 같습니다'));
+  await page.click('#reset'); await page.click('#play'); await page.waitForTimeout(1100); await page.click('#play');
+  check('L09-2 Play → 진행', !(await statVal(page, '진행')).startsWith('0 /'));
+  check('L09-2 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('data-distribution-mismatch'));
+  check('L09-3 초기: TV 0.500', (await statVal(page, '행동 분포 차이')) === '0.500');
+  check('L09-3 상태 분포 TV > 행동 TV (T=2)', parseFloat(await statVal(page, '상태 분포 차이')) > 0.5);
+  await page.click('#same');
+  check('L09-3 New = Old → TV 0', (await statVal(page, '행동 분포 차이')) === '0.000' && (await text(page, '#verdict')).includes('일치'));
+  await page.click('#reset'); await setRange(page, 'pOld', 1);
+  check('L09-3 old P(L)=1 → KL ∞', (await statVal(page, 'KL')).includes('∞'));
+  await page.click('#reset'); await setRange(page, 'T', 4);
+  check('L09-3 T=4 → 상태 막대 5개 위치', (await page.$eval('#state', (e) => e.textContent)).includes('+4'));
+  await page.click('#resample');
+  check('L09-3 다시 수집 → seed 2', (await page.inputValue('#seed')) === '2');
+  check('L09-3 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('gaussian-policy-divergence'));
+  check('L09-4 초기 step 0', (await statVal(page, 'gradient step')).startsWith('0'));
+  await page.click('#step');
+  check('L09-4 1 step → μ 증가', parseFloat(await statVal(page, 'μ, σ')) > 0.2);
+  for (let i = 0; i < 70; i++) { if (await page.isDisabled('#step')) break; await page.click('#step'); }
+  check('L09-4 A⁻=−5 → 발산·정지, 모든 샘플에서 멀어짐', (await statVal(page, 'gradient step')).includes('발산') && (await text(page, '#verdict')).includes('발산'));
+  check('L09-4 π(a⁺) 감소', parseFloat(await statVal(page, 'π(a⁺)')) < 0.5);
+  await page.click('[data-p="-1"]');
+  check('L09-4 프리셋 A⁻=−1 → 초기화', (await page.inputValue('#AN')) === '-1' && (await statVal(page, 'gradient step')).startsWith('0'));
+  await page.click('#play'); await page.waitForTimeout(700); await page.click('#play');
+  check('L09-4 자동 실행 → step 증가', parseInt(await statVal(page, 'gradient step')) > 0);
+  await page.click('#reset');
+  check('L09-4 Reset', (await statVal(page, 'gradient step')).startsWith('0') && (await page.inputValue('#AN')) === '-5');
+  check('L09-4 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('importance-sampling'));
+  check('L09-5 초기: 참값 3.800, 기댓값 1.800 / 3.800, ratio 0.375·3.500', (await statVal(page, '참값')) === '3.800' && (await statVal(page, '기댓값')) === '1.800 / 3.800' && (await text(page, '#cur')).includes('0.375') && (await text(page, '#cur')).includes('3.500'));
+  check('L09-5 표 2행', (await page.locator('#tbl tbody tr').count()) === 2);
+  await page.click('[data-ps="0.98,0.3"]');
+  check('L09-5 ratio 35 → 높은 분산 경고', (await text(page, '#alert')).includes('ratio가 큼') && (await text(page, '#cur')).includes('35.000'));
+  await page.click('[data-ps="1,0.3"]');
+  check('L09-5 π_old(R)=0 → 보정 불가', (await text(page, '#alert')).includes('보정 불가') && (await text(page, '#cur')).includes('정의 안 됨'));
+  await page.click('#reset'); await setRange(page, 'pNew', 0.8);
+  check('L09-5 old = new → 보정 전 = IS', (await statVal(page, '기댓값')) === '1.800 / 1.800');
+  check('L09-5 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('pg-to-importance-sampling-map'));
+  check('L09-6 노드 9개, 시작 Vanilla PG', (await page.locator('#map g.node').count()) === 9 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient'));
+  for (let i = 0; i < 8; i++) await page.click('#next');
+  check('L09-6 흐름 끝 → 남은 문제, 다음 비활성', (await text(page, '#title')).startsWith('남은 문제') && (await page.isDisabled('#next')));
+  await page.click('#map g.node[data-k="is"]');
+  check('L09-6 IS 노드 → 관련 위젯 링크', (await page.getAttribute('#link', 'href')) === 'importance-sampling.html');
+  const bad = [];
+  for (const k of await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k))) { await page.click('#map g.node[data-k="' + k + '"]'); const hr = await page.getAttribute('#link', 'href'); const r = await page.request.get(BASE + 'lectures/lecture-09/' + hr); if (!r.ok()) bad.push(hr); }
+  check('L09-6 모든 링크가 실제 페이지', bad.length === 0, bad.join(','));
+  const fl = await text(page, '.flow');
+  check('L09 flow nav 6개 링크', (await page.locator('.flow a').count()) === 6 && fl.includes('Importance sampling'));
+  check('L09-6 에러 없음', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 
