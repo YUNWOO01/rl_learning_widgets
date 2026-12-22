@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trajectory Probability and Cancellation of Dynamics · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="1D 복도 로봇의 3-step trajectory에서 초기 상태 확률, 행동 확률, 상태 전이 확률로 old/new policy의 trajectory 확률을 계산하고, 같은 dynamics와 초기 상태 확률이 분자·분모에서 약분되어 policy 비율만 남는 과정을 단계별 애니메이션으로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 4px; }
+    .frac > span { padding: 2px 4px; white-space: nowrap; }
+    .frac > span:first-child { border-bottom: 1.5px solid currentColor; }
+    .term { display: inline-block; padding: 0 2px; border-radius: 3px; transition: opacity .3s; }
+    .term.dyn { color: var(--c-gray); }
+    .term.p0 { color: var(--c-green); }
+    .term.pol-o { color: var(--c-orange); }
+    .term.pol-n { color: var(--c-blue); }
+    .term.gone { text-decoration: line-through; opacity: 0.35; }
+    .ratio-box { overflow-x: auto; font-family: var(--font-math, serif); font-size: 15px; padding: 8px 0; }
+    .tsteps { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+    @media (max-width: 560px) { .tsteps { grid-template-columns: minmax(0,1fr); } }
+    .tsteps .panel { padding: 8px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html" aria-current="page">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 6</div>
+      <h1>Trajectory Probability and Cancellation of Dynamics</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 환경을 몰라도 trajectory의 importance ratio는 계산된다</h2>
+      <p>Off-policy policy gradient는 old policy가 만든 trajectory τ에 p<sub>θ′</sub>(τ)/p<sub>θ</sub>(τ)를 곱해 보정합니다. 그런데 trajectory 확률에는 초기 상태 분포 p(s₁)과 환경 dynamics p(s′|s,a)가 들어 있고, 실제 로봇에서는 이 값들을 모릅니다. 다행히 두 policy가 <b>같은 환경</b>에서 움직이므로 이 항들은 분자와 분모에 똑같이 나타나 약분되고, 남는 것은 policy의 행동 확률 비율뿐입니다. 이 위젯은 3-step trajectory에서 그 상쇄를 숫자로 따라갑니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Trajectory Probability and Cancellation of Dynamics widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Trajectory 확률</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>p</var><sub>θ</sub>(τ) = <span class="term p0">p(s₁)</span> Π<sub><var>t</var>=1</sub><sup><var>H</var></sup> <span class="term pol-n">π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> <span class="term dyn">p(s<sub>t+1</sub>|s<sub>t</sub>,a<sub>t</sub>)</span></div>
+          <div class="eq eq--wrap">초기 상태 확률 p(s₁)과 dynamics p(s′|s,a)는 환경의 것이라 policy가 바뀌어도 같습니다.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">1D 복도 로봇의 trajectory (H = 3) — 각 step의 행동과 결과를 골라 보세요</div>
+        <svg class="viz" id="chain" role="img" aria-label="상태, 행동, 다음 상태로 이어지는 trajectory와 각 확률"></svg>
+        <div class="tsteps" id="tsteps"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="panel__title" id="stageTitle"></div>
+        <div class="ratio-box" id="ratio" aria-live="polite"></div>
+        <div class="btn-row" style="margin-top:6px">
+          <button type="button" class="btn" id="prevStage">◀ 이전 단계</button>
+          <button type="button" class="btn btn--primary" id="nextStage">다음 단계 ▶</button>
+          <button type="button" class="btn" id="play">▶ 상쇄 애니메이션</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pOld"><span class="name">π<sub>old</sub>(L | s)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pOld" min="0.05" max="0.95" step="0.01" value="0.3"><input type="number" data-for="pOld" step="0.01" aria-label="pOld 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pNew"><span class="name">π<sub>new</sub>(L | s)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pNew" min="0.05" max="0.95" step="0.01" value="0.6"><input type="number" data-for="pNew" step="0.01" aria-label="pNew 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="slip"><span class="name">미끄러질 확률 (dynamics)</span><span class="hint">0 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="slip" min="0" max="0.5" step="0.01" value="0.2"><input type="number" data-for="slip" step="0.01" aria-label="slip 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="p0"><span class="name">초기 상태 확률 p(s₁ = 0)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0.05" max="1" step="0.01" value="0.6"><input type="number" data-for="p0" step="0.01" aria-label="p0 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ Reset</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>약분 후 남는 것은 policy뿐입니다.</b> p<sub>θ′</sub>(τ)/p<sub>θ</sub>(τ) = Π<sub>t</sub> π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>). 이 값은 network가 계산할 수 있는 log 확률의 차이로 얻을 수 있습니다.</li>
+        <li><b>dynamics 슬라이더를 움직여 보세요.</b> 미끄러질 확률이나 초기 상태 확률을 바꾸면 p<sub>old</sub>(τ), p<sub>new</sub>(τ) 자체는 바뀌지만 둘의 비율(ratio)은 전혀 변하지 않습니다.</li>
+        <li><b>단, 전제가 있습니다.</b> 같은 환경(dynamics, 초기 분포)에서 수집했고, old policy가 그 행동에 0이 아닌 확률을 주었어야 합니다(⑤의 support 조건).</li>
+        <li><b>상쇄가 분산 문제를 해결하지는 않습니다.</b> ratio는 계산할 수 있게 되었지만 H개 비율의 곱이라 길이가 길면 폭발하거나 사라집니다(⑦ causality, ⑧ weight 폭발).</li>
+        <li><b>가정.</b> 1D 복도, 모든 상태에서 같은 행동 확률, 의도한 방향의 반대로 미끄러지는 dynamics를 쓴 설명용 환경입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pOld: RLW.control('pOld', update), pNew: RLW.control('pNew', update), slip: RLW.control('slip', update), p0: RLW.control('p0', update) };
+      const DEF = [{ a: 1, slip: false }, { a: 0, slip: true }, { a: 1, slip: false }];
+      let steps = DEF.map((x) => ({ ...x })), stage = 0;
+      const STAGES = ['① 정의: 두 trajectory 확률의 비율', '② 초기 상태 확률 p(s₁)이 분자·분모에서 약분', '③ dynamics p(s′|s,a)도 분자·분모에서 약분', '④ policy 비율만 남음: Π π_new/π_old'];
+      const player = RLW.Player({ interval: 1200, button: document.getElementById('play'), onStart: () => { if (stage >= 3) stage = 0; update(); }, onTick: () => { if (stage >= 3) return false; stage++; update(); return stage < 3; } });
+      function compute() { const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()])); return { ...v, tp: M.trajectoryProbs(steps, 0, v.p0, v.pOld, v.pNew, v.slip) }; }
+      const AN = (a) => (a === 0 ? 'L' : 'R');
+      function render(s) {
+        const tp = s.tp, R = tp.rows;
+        // 체인 그림
+        const el = document.getElementById('chain'); clear(el);
+        const W = Math.max(330, Math.min(720, el.clientWidth || 720)), H = 150; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const xs = [0, 1, 2, 3].map((i) => 40 + (i * (W - 80)) / 3);
+        const states = [R[0].s].concat(R.map((r) => r.s1));
+        for (let i = 0; i < 3; i++) {
+          const r = R[i], x1 = xs[i] + 24, x2 = xs[i + 1] - 24;
+          svg('line', { x1, y1: 46, x2, y2: 46, class: 'stroke-gray', 'stroke-width': 1.5 }, el);
+          svg('polygon', { points: x2 + ',46 ' + (x2 - 8) + ',41 ' + (x2 - 8) + ',51', class: 'fill-gray' }, el);
+          const mx = (x1 + x2) / 2;
+          svg('text', { x: mx, y: 32, 'text-anchor': 'middle', 'font-size': 12, class: 't-strong', text: 'a' + (i + 1) + ' = ' + AN(r.a) + (r.slip ? ' (미끄러짐)' : '') }, el);
+          svg('text', { x: mx, y: 74, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange', text: 'π_old = ' + fmt(r.po, 2) }, el);
+          svg('text', { x: mx, y: 90, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-blue', text: 'π_new = ' + fmt(r.pn, 2) }, el);
+          svg('text', { x: mx, y: 106, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'p(s′|s,a) = ' + fmt(r.pt, 2) }, el);
+        }
+        states.forEach((st, i) => { svg('circle', { cx: xs[i], cy: 46, r: 22, class: 'fill-bg', stroke: 'currentColor', 'stroke-opacity': 0.5 }, el); svg('text', { x: xs[i], y: 51, 'text-anchor': 'middle', 'font-size': 13, class: 't-strong', text: 's' + (i + 1) + '=' + st }, el); });
+        svg('text', { x: xs[0], y: 132, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-green', text: 'p(s₁) = ' + fmt(s.p0, 2) }, el);
+        document.getElementById('tsteps').innerHTML = R.map((r, i) => '<div class="panel"><b>step ' + (i + 1) + '</b> (s = ' + r.s + ')<div class="btn-row" style="margin-top:4px"><span class="seg"><button type="button" data-st="' + i + '" data-a="0" aria-pressed="' + (r.a === 0) + '">L</button><button type="button" data-st="' + i + '" data-a="1" aria-pressed="' + (r.a === 1) + '">R</button></span><label class="toggle"><input type="checkbox" data-slip="' + i + '"' + (r.slip ? ' checked' : '') + '> 미끄러짐</label></div></div>').join('');
+        document.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { steps[+b.dataset.st].a = +b.dataset.a; update(); }));
+        document.querySelectorAll('[data-slip]').forEach((c) => c.addEventListener('change', () => { steps[+c.dataset.slip].slip = c.checked; update(); }));
+        document.getElementById('stats').innerHTML = [stat('p<sub>old</sub>(τ)', fmt(tp.pOld, 5), 'orange'), stat('p<sub>new</sub>(τ)', fmt(tp.pNew, 5), 'blue'),
+          stat('p<sub>new</sub>(τ) / p<sub>old</sub>(τ)', fmt(tp.ratioDirect, 4), ''), stat('Π π<sub>new</sub>/π<sub>old</sub> (policy만)', fmt(tp.ratio, 4), 'green'),
+          stat('dynamics 곱 p(s₁)·Π p(s′|s,a)', fmt(tp.dyn, 4), 'gray')].join('');
+        // 약분 애니메이션
+        const g0 = stage >= 1 ? ' gone' : '', gd = stage >= 2 ? ' gone' : '';
+        const row = (key, cls) => '<span class="term p0' + g0 + '">' + fmt(s.p0, 2) + '</span>' + R.map((r) => ' · <span class="term ' + cls + '">' + fmt(key === 'n' ? r.pn : r.po, 2) + '</span> · <span class="term dyn' + gd + '">' + fmt(r.pt, 2) + '</span>').join('');
+        let html = '<span class="frac"><span>' + row('n', 'pol-n') + '</span><span>' + row('o', 'pol-o') + '</span></span>';
+        if (stage >= 3) html = '<span class="frac"><span>' + R.map((r) => '<span class="term pol-n">' + fmt(r.pn, 2) + '</span>').join(' · ') + '</span><span>' + R.map((r) => '<span class="term pol-o">' + fmt(r.po, 2) + '</span>').join(' · ') + '</span></span> = ' + R.map((r) => fmt(r.w, 3)).join(' × ') + ' = <b>' + fmt(tp.ratio, 4) + '</b>';
+        else html = 'p<sub>new</sub>(τ) / p<sub>old</sub>(τ) = ' + html + (stage === 0 ? ' = ' + fmt(tp.ratioDirect, 4) : '');
+        document.getElementById('ratio').innerHTML = html;
+        document.getElementById('stageTitle').textContent = STAGES[stage];
+        document.getElementById('prevStage').disabled = stage === 0; document.getElementById('nextStage').disabled = stage === 3;
+      }
+      function update() { render(compute()); }
+      document.getElementById('prevStage').addEventListener('click', () => { player.pause(); stage = Math.max(0, stage - 1); update(); });
+      document.getElementById('nextStage').addEventListener('click', () => { player.pause(); stage = Math.min(3, stage + 1); update(); });
+      document.getElementById('reset').addEventListener('click', () => { player.pause(); stage = 0; steps = DEF.map((x) => ({ ...x })); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

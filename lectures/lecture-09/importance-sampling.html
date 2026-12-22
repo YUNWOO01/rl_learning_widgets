@@ -35,7 +35,7 @@
 
   <main class="page">
     <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
-    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html" aria-current="page">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html">⑥ 전체 흐름</a></li></ol></nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html" aria-current="page">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
 
     <header class="widget-header">
       <div class="eyebrow">Lecture 9 · Widget 5</div>
@@ -49,11 +49,24 @@
 
     <section class="widget" aria-label="Importance Sampling widget">
       <div class="panel panel--subtle">
-        <div class="panel__title">Importance sampling: 다른 분포의 샘플로 기댓값 구하기</div>
+        <div class="panel__title">로봇이 왼쪽(L) 또는 오른쪽(R)으로 움직이고, 행동마다 보상 r(a)를 받는다</div>
         <div class="eq-block">
           <div class="eq eq--wrap">E<sub><var>a</var>~π<sub>new</sub></sub>[<var>f</var>(<var>a</var>)] = Σ<sub><var>a</var></sub> π<sub>new</sub>(<var>a</var>) <var>f</var>(<var>a</var>) = Σ<sub><var>a</var></sub> π<sub>old</sub>(<var>a</var>) · <b>π<sub>new</sub>(<var>a</var>)/π<sub>old</sub>(<var>a</var>)</b> · <var>f</var>(<var>a</var>) = E<sub><var>a</var>~π<sub>old</sub></sub>[ <var>w</var>(<var>a</var>) <var>f</var>(<var>a</var>) ]</div>
           <div class="eq eq--wrap">추정: (1/<var>N</var>) Σ<sub><var>i</var></sub> <var>w</var>(<var>a</var><sub><var>i</var></sub>) <var>f</var>(<var>a</var><sub><var>i</var></sub>), &nbsp; <var>a</var><sub><var>i</var></sub> ~ π<sub>old</sub> &nbsp; (π<sub>old</sub>(<var>a</var>) &gt; 0 인 곳에서만 성립)</div>
           <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">로봇의 행동 분포 — Old vs New policy</div>
+          <svg class="viz" id="dist" role="img" aria-label="old와 new policy의 행동 확률 막대그래프"></svg>
+          <div class="legend" style="margin-top:4px"><span class="legend__item t-orange">■ <span class="muted">π<sub>old</sub> (데이터를 모은 policy)</span></span><span class="legend__item t-blue">■ <span class="muted">π<sub>new</sub> (평가하려는 policy)</span></span></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">행동별 보상과 기여</div>
+          <svg class="viz" id="contrib" role="img" aria-label="행동별 보상과 old, new policy에서의 기대 보상 기여"></svg>
+          <p class="faint" style="margin:6px 0 0">막대 = π(a) · r(a). 두 막대의 합이 각 policy의 기대 보상입니다.</p>
         </div>
       </div>
 
@@ -93,11 +106,11 @@
         </div>
         <div class="row2" style="margin-top:10px">
           <div class="control accent-gray">
-              <label class="control__label" for="fL"><span class="name">f(L): 행동 L의 값</span><span class="hint">-5 – 10</span></label>
+              <label class="control__label" for="fL"><span class="name">보상 r(L)</span><span class="hint">-5 – 10</span></label>
               <div class="control__row"><input type="range" id="fL" min="-5" max="10" step="0.5" value="1"><input type="number" data-for="fL" step="0.5" aria-label="fL 값"></div>
             </div>
           <div class="control accent-gray">
-              <label class="control__label" for="fR"><span class="name">f(R): 행동 R의 값</span><span class="hint">-5 – 10</span></label>
+              <label class="control__label" for="fR"><span class="name">보상 r(R)</span><span class="hint">-5 – 10</span></label>
               <div class="control__row"><input type="range" id="fR" min="-5" max="10" step="0.5" value="5"><input type="number" data-for="fR" step="0.5" aria-label="fR 값"></div>
             </div>
           <div class="control accent-gray">
@@ -157,8 +170,8 @@
         const an = s.an, o = s.one;
         const sdIS = Math.sqrt(Math.max(0, an.isVarPerSample) / s.N), sdNv = Math.sqrt(Math.max(0, an.naiveVarPerSample) / s.N);
         document.getElementById('cur').innerHTML = 'w(L) = ' + fmt(an.pn[0], 2) + ' / ' + fmt(an.po[0], 2) + ' = <b>' + wfmt(an.w[0]) + '</b>, &nbsp; w(R) = ' + fmt(an.pn[1], 2) + ' / ' + fmt(an.po[1], 2) + ' = <b>' + wfmt(an.w[1]) + '</b>';
-        document.getElementById('stats').innerHTML = [stat('참값 E<sub>new</sub>[f]', fmt(an.trueNew, 3), 'green'), stat('보정 없는 평균 (이번 batch)', fmt(o.naive, 3), Math.abs(an.naive - an.trueNew) > 1e-9 ? 'red' : ''),
-          stat('IS 추정 (이번 batch)', fmt(o.is, 3), 'blue'), stat('IS 추정의 표준편차 (batch ' + s.N + ')', fmt(sdIS, 3) + ' (보정 전 ' + fmt(sdNv, 3) + ')', sdIS > 3 * Math.max(sdNv, 1e-9) ? 'red' : ''),
+        document.getElementById('stats').innerHTML = [stat('참값 E<sub>new</sub>[f]', fmt(an.trueNew, 3), 'green'), stat('보정 없는 평균 (이번 batch)', fmt(o.naive, 3) + ' (오차 ' + (o.naive - an.trueNew >= 0 ? '+' : '') + fmt(o.naive - an.trueNew, 3) + ')', Math.abs(an.naive - an.trueNew) > 1e-9 ? 'red' : ''),
+          stat('IS 추정 (이번 batch)', fmt(o.is, 3) + ' (오차 ' + (o.is - an.trueNew >= 0 ? '+' : '') + fmt(o.is - an.trueNew, 3) + ')', 'blue'), stat('IS 추정의 표준편차 (batch ' + s.N + ')', fmt(sdIS, 3) + ' (보정 전 ' + fmt(sdNv, 3) + ')', sdIS > 3 * Math.max(sdNv, 1e-9) ? 'red' : ''),
           stat('기댓값: 보정 전 / IS', fmt(an.naive, 3) + ' / ' + fmt(an.isMean, 3), an.support ? 'green' : 'red')].join('');
         const maxW = Math.max(...an.w.filter(Number.isFinite));
         let al = '';
@@ -185,7 +198,20 @@
         for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) svg('text', { x: X(t), y: H - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el);
         document.getElementById('histTitle').textContent = '같은 설정으로 batch(N = ' + s.N + ')를 1000번 수집했을 때 추정값의 분포';
       }
-      function update() { render(compute()); }
+      function bars2(el, labels, A, B, fmtV, ymin, ymax) {
+        clear(el); const W = Math.max(280, Math.min(460, el.clientWidth || 460)), H = 190, L = 36, R = W - 6, top = 14, bot = H - 26;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const Y = RLW.linearScale(ymin, ymax, bot, top), gw = (R - L) / labels.length, bw = Math.min(40, gw / 2.6);
+        [ymin, (ymin + ymax) / 2, ymax].forEach((v) => { svg('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), class: 'stroke-border', 'stroke-width': v === 0 ? 1.2 : 0.5 }, el); svg('text', { x: L - 4, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: fmt(v, 1) }, el); });
+        labels.forEach((lab, i) => { const cx = L + gw * i + gw / 2;
+          [[A[i], 'fill-orange', -bw - 2], [B[i], 'fill-blue', 2]].forEach(([v, c, dx]) => { const y0 = Y(Math.max(0, Math.min(v, ymax))), y1 = Y(Math.min(0, Math.max(v, ymin))); svg('rect', { x: cx + dx, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), class: c, opacity: 0.85 }, el); svg('text', { x: cx + dx + bw / 2, y: (v >= 0 ? Y(v) - 3 : Y(v) + 12), 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmtV(v) }, el); });
+          svg('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': 11.5, class: 't-strong', text: lab }, el); });
+      }
+      function update() { const s = compute(); render(s);
+        bars2(document.getElementById('dist'), ['L (왼쪽)', 'R (오른쪽)'], s.an.po, s.an.pn, (v) => fmt(100 * v, 0) + '%', 0, 1);
+        const cO = s.an.po.map((q, i) => q * s.f[i]), cN = s.an.pn.map((q, i) => q * s.f[i]);
+        const lo = Math.min(0, ...cO, ...cN), hi = Math.max(0.5, ...cO, ...cN) * 1.1;
+        bars2(document.getElementById('contrib'), ['L: r = ' + fmt(s.f[0], 1), 'R: r = ' + fmt(s.f[1], 1)], cO, cN, (v) => fmt(v, 2), lo, hi); }
       document.querySelectorAll('[data-ps]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.ps.split(',').map(Number); ctl.pOld.set(a, true); ctl.pNew.set(c, true); update(); }));
       document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
       document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });

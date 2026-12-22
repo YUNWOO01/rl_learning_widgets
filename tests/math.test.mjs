@@ -946,3 +946,49 @@ test('L09-5: importance sampling', () => {
   const rep = M.isRepeated(0.8, 0.3, [1, 5], 50, 2000, 3); assert.ok(Math.abs(M.meanVar(rep.is).mean - 3.8) < 0.1); assert.ok(Math.abs(M.meanVar(rep.naive).mean - 1.8) < 0.05);
   const e = M.isSampleEstimates(0.5, 0.5, [1, 5], 40, 1); close(e.naive, e.is); assert.equal(e.nL + e.nR, 40);
 });
+
+test('L09-6: trajectory ratio — dynamics와 p(s0) 상쇄', () => {
+  const steps = [{ a: 1, slip: false }, { a: 0, slip: true }, { a: 1, slip: false }];
+  const a = M.trajectoryProbs(steps, 0, 0.6, 0.3, 0.6, 0.2), b = M.trajectoryProbs(steps, 0, 0.6, 0.3, 0.6, 0.45);
+  close(a.ratio, (0.4 / 0.7) * (0.6 / 0.3) * (0.4 / 0.7)); close(a.ratioDirect, a.ratio); close(b.ratio, a.ratio); // dynamics가 바뀌어도 ratio 불변
+  assert.ok(Math.abs(a.pOld - b.pOld) > 1e-6); close(a.pOld, 0.6 * 0.7 * 0.8 * 0.3 * 0.2 * 0.7 * 0.8);
+  assert.deepEqual(a.rows.map((r) => r.s1), [1, 2, 3]); assert.equal(a.sT, 3);
+});
+
+test('L09-7: causality 분해', () => {
+  const w = [2, 0.5, 1.5, 1, 0.8, 1.2], r = [1, 0, 2, 1, 0, 3];
+  const c = M.causalTerms(w, r, 3, 5);
+  close(c.past, 2 * 0.5 * 1.5); close(c.fut, 1 * 0.8); close(c.term, 1.5 * 0.8 * 0); close(c.removedPast, 1);
+  close(c.rtgNoFut, 2 + 1 + 0 + 3); close(c.rtgFull, 2 + 1 * 1 + 0 + 3 * 1 * 0.8 * 1.2); close(c.rtgAll, 7);
+  const d = M.causalTerms(w, r, 3, 3); close(d.fut, 1); close(d.term, 1.5 * 2);
+});
+
+test('L09-8: weight explosion — E[W] = 1, Var = E[w²]^H − 1', () => {
+  const m = M.weightMoments(0.5, 0.7, 10); close(m.mean, 1); close(m.var, 1.16 ** 10 - 1); assert.ok(m.medianLog < 0);
+  const same = M.weightMoments(0.4, 0.4, 30); close(same.var, 0); close(same.medianLog, 0);
+  assert.ok(!M.weightMoments(1, 0.5, 3).support);
+  const s = M.sampleTrajWeights(0.5, 0.7, 5, 20000, 3); assert.ok(Math.abs(s.mean - 1) < 0.03); assert.ok(Math.abs(s.var - (1.16 ** 5 - 1)) < 0.1);
+  const big = M.sampleTrajWeights(0.5, 0.9, 40, 500, 2); assert.ok(big.ess < 50 && big.maxShare > 0.1);
+});
+
+test('L09-9: 2D grid 상태 분포', () => {
+  const env = { n: 6, goal: 35, obstacles: [2, 8, 14, 20, 3, 9, 15, 21], H: 20 };
+  const pol = M.gridPolicy(0.4, 0.4); close(pol.reduce((a, b) => a + b, 0), 1); close(pol[2], 0.1);
+  const g = M.gridMarginals(pol, env); g.marg.forEach((p, t) => { const tot = p.reduce((a, b) => a + b, 0) + g.rew.slice(0, t).reduce((a, b) => a + b, 0); close(tot, 1, 1e-9); });
+  close(M.gridApproxJ(pol, g.marg, env), g.J, 1e-12); // 같은 policy면 근사 = 정확
+  const pn = M.gridPolicy(0.5, 0.3), gn = M.gridMarginals(pn, env), eps = 0.5 * M.l1(pol, pn);
+  for (let t = 0; t <= env.H; t++) assert.ok(M.l1(g.marg[t], gn.marg[t]) <= 2 * (1 - (1 - eps) ** t) + 1e-9);
+  const ro = M.gridRollouts(pol, env, 3, 1); assert.equal(ro.length, 3); ro.forEach((p) => p.forEach((s) => assert.ok(!env.obstacles.includes(s))));
+  const n = M.gridPolicy(0.8, 0.8); close(n[0], 0.5); close(n[2], 0);
+});
+
+test('L09-10: surrogate objective', () => {
+  close(M.banditJ(1.5, 1e-9, 1.5, 0.5), 1, 1e-6); close(M.gaussKL(0, 1, 0, 1), 0); close(M.gaussKL(0, 1, 1, 1), 0.5);
+  const S = M.banditSamples(0, 1, 1.5, 0.5, 30, 2); close(S.reduce((s, x) => s + x.A, 0), 0);
+  const g = M.surrogate(0, 1, 0, 1, S); close(g.L, 0); close(g.rmin, 1); close(g.rmax, 1);
+  const h = 1e-6; close(g.gMu, (M.surrogate(h, 1, 0, 1, S).L - M.surrogate(-h, 1, 0, 1, S).L) / (2 * h), 1e-5);
+  // θ = θ_old에서 surrogate gradient = (1/N) Σ ∇log π · A (vanilla PG 추정)
+  close(g.gMu, S.reduce((s, x) => s + x.A * x.a, 0) / 30);
+  // MC 확인: banditJ
+  let acc = 0; const rng = M.makeRng(5); for (let i = 0; i < 40000; i++) acc += M.banditR(0.3 + 0.8 * M.randn(rng), 1.5, 0.5); assert.ok(Math.abs(acc / 40000 - M.banditJ(0.3, 0.8, 1.5, 0.5)) < 0.01);
+});

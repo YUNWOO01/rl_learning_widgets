@@ -18,7 +18,7 @@
       "number": 9,
       "id": "lecture-09",
       "title": "Lecture 9",
-      "summary": "Vanilla policy gradient의 한계와 개선: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, π_old = 0), 전체 흐름 개념도"
+      "summary": "Vanilla policy gradient의 한계와 개선: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 2D 상태 분포 mismatch, surrogate objective, TRPO/PPO까지의 개념도"
     }
   ],
   "widgets": [
@@ -1488,7 +1488,7 @@
       "lecture": 9,
       "order": 5,
       "title": "Importance Sampling",
-      "description": "old policy 데이터에 ratio π_new/π_old를 곱해 new policy의 기댓값으로 보정하고, 보정 전후 가중치·기댓값, 큰 ratio의 분산, π_old = 0일 때 보정 불가를 비교한다.",
+      "description": "왼쪽·오른쪽 로봇에서 old/new policy의 행동 분포와 행동별 보상으로 importance weight를 계산하고, 보정 전후 기대 보상, 유한 샘플의 추정 오차·분산, 큰 ratio와 support 부족(π_old = 0)의 문제를 비교한다.",
       "path": "lectures/lecture-09/importance-sampling.html",
       "concepts": [
         "importance sampling",
@@ -1501,18 +1501,109 @@
       "added": "2026-12-22"
     },
     {
-      "id": "l09-pg-to-importance-sampling-map",
+      "id": "l09-trajectory-ratio-dynamics",
       "lecture": 9,
       "order": 6,
-      "title": "From Vanilla Policy Gradient to Importance Sampling",
-      "description": "vanilla PG의 분산·데이터 비효율에서 GAE, 재사용, 분포 불일치, 발산을 거쳐 importance sampling과 남은 문제까지 이어지는 인과 흐름 개념도.",
+      "title": "Trajectory Probability and Cancellation of Dynamics",
+      "description": "3-step trajectory에서 초기 상태·행동·전이 확률로 old/new trajectory 확률을 계산하고, dynamics와 초기 상태 확률이 약분되어 policy 비율만 남는 과정을 애니메이션으로 보여준다.",
+      "path": "lectures/lecture-09/trajectory-ratio-dynamics.html",
+      "concepts": [
+        "importance sampling",
+        "trajectory"
+      ],
+      "tags": [
+        "dynamics",
+        "likelihood ratio"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-causality-importance-weights",
+      "lecture": 9,
+      "order": 7,
+      "title": "Causality and Importance Weights",
+      "description": "8-step trajectory에서 시점 t와 미래 reward 시점 k를 골라 과거 reward 제거, 현재까지의 곱과 미래 보정의 분리, 미래 보정 제거 시 old policy advantage를 쓰게 되는 이유를 보여준다.",
+      "path": "lectures/lecture-09/causality-importance-weights.html",
+      "concepts": [
+        "importance sampling",
+        "causality",
+        "off-policy policy gradient"
+      ],
+      "tags": [
+        "reward-to-go",
+        "importance weight"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-importance-weight-explosion",
+      "lecture": 9,
+      "order": 8,
+      "title": "Importance Weight Explosion and Vanishing",
+      "description": "행동 ratio와 trajectory 길이 H에 따른 weight 곱의 폭발·소멸, 여러 trajectory의 weight 분포, 소수 샘플의 지배, 평균·분산·ESS를 linear/log scale로 보여준다.",
+      "path": "lectures/lecture-09/importance-weight-explosion.html",
+      "concepts": [
+        "importance sampling",
+        "variance"
+      ],
+      "tags": [
+        "weight explosion",
+        "ESS"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-state-distribution-mismatch-2d",
+      "lecture": 9,
+      "order": 9,
+      "title": "State Distribution Mismatch in a 2D Robot World",
+      "description": "장애물을 돌아 목표로 가는 2D 로봇에서 old/new policy의 rollout·상태 방문 heatmap, 상태 ratio vs 행동 ratio, 상태 보정 없는 근사의 오차와 2εt 조건을 보여준다.",
+      "path": "lectures/lecture-09/state-distribution-mismatch-2d.html",
+      "concepts": [
+        "distribution shift",
+        "importance sampling"
+      ],
+      "tags": [
+        "state visitation",
+        "total variation"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-surrogate-objective",
+      "lecture": 9,
+      "order": 10,
+      "title": "Multi-step Policy Gradient and the Surrogate Objective",
+      "description": "old policy 데이터로 ratio surrogate를 K번 최적화하며 log 확률, ratio, advantage, 실제 기대 보상 vs surrogate, KL, Gaussian policy 이동을 비교해 과도한 업데이트의 문제를 보여준다 (clipping 없음).",
+      "path": "lectures/lecture-09/surrogate-objective.html",
+      "concepts": [
+        "surrogate objective",
+        "policy gradient",
+        "off-policy"
+      ],
+      "tags": [
+        "KL divergence",
+        "ratio",
+        "TRPO",
+        "PPO"
+      ],
+      "added": "2026-12-22"
+    },
+    {
+      "id": "l09-pg-to-importance-sampling-map",
+      "lecture": 9,
+      "order": 11,
+      "title": "From Vanilla Policy Gradient to TRPO/PPO: Concept Map",
+      "description": "vanilla PG의 분산·데이터 비효율에서 재사용, 분포 불일치, importance sampling, weight 폭발, 두 가지 근사, surrogate objective를 거쳐 TRPO/PPO로 이어지는 인과 흐름 개념도.",
       "path": "lectures/lecture-09/pg-to-importance-sampling-map.html",
       "concepts": [
         "policy gradient",
         "overview"
       ],
       "tags": [
-        "concept map"
+        "concept map",
+        "TRPO",
+        "PPO"
       ],
       "added": "2026-12-22"
     }

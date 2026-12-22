@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importance Weight Explosion and Vanishing · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="행동별 importance ratio와 trajectory 길이 H를 조절해 ratio의 누적 곱이 지수적으로 폭발하거나 사라지는 현상, 여러 trajectory의 weight 분포, 소수 샘플이 전체를 지배하는 현상과 평균·분산을 linear/log scale로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html" aria-current="page">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 8</div>
+      <h1>Importance Weight Explosion and Vanishing</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 평균은 1인데 대부분은 0, 가끔 엄청 크다</h2>
+      <p>⑥에서 trajectory의 importance ratio는 행동 비율의 곱 Π w<sub>t</sub>로 계산된다는 것을 봤습니다. 각 w<sub>t</sub>의 평균은 1이므로 곱의 평균도 1이지만, 곱은 길이 H에 대해 <b>지수적으로</b> 퍼집니다. 1보다 큰 ratio가 여러 번 연속되는 드문 trajectory는 엄청난 weight를 받고, 나머지 대부분은 0에 가까워집니다(weight vanishing). 그 결과 gradient가 소수의 trajectory에 지배되어 분산이 폭발합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Importance Weight Explosion and Vanishing widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">trajectory weight는 H개 ratio의 곱</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>W</var>(τ) = Π<sub><var>t</var>=1</sub><sup><var>H</var></sup> <var>w</var><sub><var>t</var></sub>, &nbsp; <var>w</var><sub><var>t</var></sub> = π<sub>new</sub>(a<sub><var>t</var></sub>)/π<sub>old</sub>(a<sub><var>t</var></sub>), &nbsp; a<sub><var>t</var></sub> ~ π<sub>old</sub></div>
+          <div class="eq eq--wrap">E[<var>W</var>] = (E[<var>w</var>])<sup><var>H</var></sup> = 1, &nbsp; Var[<var>W</var>] = (E[<var>w</var>²])<sup><var>H</var></sup> − 1, &nbsp; 전형적인 값(중앙값) ≈ exp(<var>H</var> · E[log <var>w</var>]) = exp(−<var>H</var> · KL(π<sub>old</sub> ‖ π<sub>new</sub>))</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel">
+        <div class="btn-row" style="margin-bottom:6px">
+          <span class="seg" role="group" aria-label="y축 눈금"><button type="button" data-sc="lin" aria-pressed="false">Linear scale</button><button type="button" data-sc="log" aria-pressed="true">Log scale</button></span>
+        </div>
+        <div class="panel__title" id="wTitle"></div>
+        <svg class="viz" id="wbars" role="img" aria-label="trajectory별 importance weight (큰 순서)"></svg>
+        <p class="faint" id="domNote" style="margin:6px 0 0"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">H에 따른 분산(폭발)과 중앙값(소멸) — log₁₀ 눈금, 정확한 계산</div>
+        <svg class="viz" id="hc" role="img" aria-label="trajectory 길이에 따른 weight 분산과 중앙값"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-red">— <span class="muted">log₁₀ Var[W] (폭발)</span></span>
+          <span class="legend__item t-blue">— <span class="muted">log₁₀ 중앙값 W (소멸)</span></span>
+          <span class="legend__item t-green">- - <span class="muted">평균 E[W] = 1 (log₁₀ = 0)</span></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pOld"><span class="name">π<sub>old</sub>(L)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pOld" min="0.05" max="0.95" step="0.01" value="0.5"><input type="number" data-for="pOld" step="0.01" aria-label="pOld 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pNew"><span class="name">π<sub>new</sub>(L)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pNew" min="0.05" max="0.95" step="0.01" value="0.7"><input type="number" data-for="pNew" step="0.01" aria-label="pNew 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="H"><span class="name">trajectory 길이 H</span><span class="hint">1 – 60</span></label>
+              <div class="control__row"><input type="range" id="H" min="1" max="60" step="1" value="20"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="M"><span class="name">trajectory 수</span><span class="hint">20 – 1000</span></label>
+              <div class="control__row"><input type="range" id="M" min="20" max="1000" step="10" value="200"><input type="number" data-for="M" step="10" aria-label="M 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">random seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" data-pr="0.5,0.55">비슷한 policy (ratio 1.1 / 0.9)</button>
+          <button type="button" class="btn" data-pr="0.5,0.7">기본 (1.4 / 0.6)</button>
+          <button type="button" class="btn" data-pr="0.5,0.9">많이 다름 (1.8 / 0.2)</button>
+          <button type="button" class="btn" id="resample">🎲 다시 뽑기</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>평균은 정확히 1입니다.</b> support가 있으면 E[W] = 1이라 추정은 편향되지 않습니다. 문제는 분산 (E[w²])<sup>H</sup> − 1이 H에 대해 지수적으로 커진다는 것입니다(E[w²] ≥ 1, 두 policy가 같을 때만 1).</li>
+        <li><b>전형적인 trajectory의 weight는 0으로 갑니다.</b> 중앙값은 exp(−H·KL(π<sub>old</sub>‖π<sub>new</sub>))로 줄어듭니다. 평균 1은 극소수의 거대한 weight가 떠받치는 것입니다.</li>
+        <li><b>일부 샘플이 지배합니다.</b> “가장 큰 weight의 비중”과 effective sample size(ESS)를 보세요. 기본값(H = 20)에서도 trajectory 몇 개가 전체 weight의 대부분을 차지해, 나머지 데이터는 사실상 버려집니다. Linear scale로 바꾸면 막대 대부분이 바닥에 붙어 보입니다.</li>
+        <li><b>해결 방향.</b> policy를 비슷하게 유지하거나(비슷한 policy 버튼), causality로 곱의 길이를 줄이거나(⑦), 곱 자체를 근사로 없애는 것(⑨, ⑩)입니다.</li>
+        <li><b>가정.</b> 행동 2개, 모든 step에서 같은 행동 확률. 분산 곡선은 정확한 식, 막대는 seed로 재현 가능한 샘플입니다. ESS = (Σ W)² / Σ W².</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pOld: RLW.control('pOld', update), pNew: RLW.control('pNew', update), H: RLW.control('H', update), M: RLW.control('M', update), seed: RLW.control('seed', update) };
+      let scale = 'log';
+      document.querySelectorAll('[data-sc]').forEach((b) => b.addEventListener('click', () => { scale = b.dataset.sc; document.querySelectorAll('[data-sc]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); update(); }));
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        return { ...v, mo: M.weightMoments(v.pOld, v.pNew, v.H), sm: M.sampleTrajWeights(v.pOld, v.pNew, v.H, v.M, v.seed), wL: v.pNew / v.pOld, wR: (1 - v.pNew) / (1 - v.pOld) };
+      }
+      const sci = (x) => (x === 0 ? '0' : Math.abs(Math.log10(Math.abs(x))) >= 4 ? x.toExponential(2).replace('e+', '×10^').replace('e-', '×10^-') : fmt(x, 3));
+      function render(s) {
+        const mo = s.mo, sm = s.sm, sorted = sm.w.slice().sort((a, b) => b - a);
+        const med = sorted[Math.floor(sorted.length / 2)];
+        document.getElementById('cur').innerHTML = 'w(L) = ' + fmt(s.pNew, 2) + '/' + fmt(s.pOld, 2) + ' = <b>' + fmt(s.wL, 3) + '</b>, w(R) = ' + fmt(1 - s.pNew, 2) + '/' + fmt(1 - s.pOld, 2) + ' = <b>' + fmt(s.wR, 3) + '</b>, &nbsp; E[w²] = ' + fmt(mo.e2step, 4) + ' → Var[W] = ' + fmt(mo.e2step, 4) + '<sup>' + s.H + '</sup> − 1';
+        const top10 = sorted.slice(0, Math.max(1, Math.round(sorted.length * 0.1))).reduce((a, b) => a + b, 0) / Math.max(1e-300, sm.w.reduce((a, b) => a + b, 0));
+        document.getElementById('stats').innerHTML = [stat('E[W] (정확)', '1', 'green'), stat('Var[W] (정확)', sci(mo.var), mo.var > 10 ? 'red' : ''),
+          stat('샘플 평균 / 분산', fmt(sm.mean, 3) + ' / ' + sci(sm.var), ''), stat('중앙값 W', sci(med) + ' (이론 ' + sci(Math.exp(mo.medianLog)) + ')', med < 0.2 ? 'blue' : ''),
+          stat('최대 weight의 비중', fmt(100 * sm.maxShare, 1) + '%', sm.maxShare > 0.2 ? 'red' : ''), stat('ESS / trajectory 수', fmt(sm.ess, 1) + ' / ' + s.M, sm.ess < 0.1 * s.M ? 'red' : 'green')].join('');
+        // 막대
+        const el = document.getElementById('wbars'); clear(el);
+        const W = Math.max(320, Math.min(700, el.clientWidth || 700)), H = 230, L = 54, R = W - 8, top = 12, bot = H - 26; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const pos = sorted.filter((x) => x > 0), lmax = Math.log10(Math.max(...pos, 1)), lmin = Math.min(-1, Math.floor(Math.log10(Math.min(...pos, 1))));
+        const Y = scale === 'log' ? (x) => (x <= 0 ? bot : bot - ((Math.log10(x) - lmin) / (lmax - lmin || 1)) * (bot - top)) : (x) => bot - (x / Math.max(...sorted, 1e-300)) * (bot - top);
+        const bw = (R - L) / sorted.length;
+        sorted.forEach((x, i) => { const y = Y(x); svg('rect', { x: L + i * bw, y, width: Math.max(0.6, bw - (bw > 3 ? 1 : 0)), height: Math.max(0, bot - y), class: i < Math.max(1, Math.round(sorted.length * 0.1)) ? 'fill-red' : 'fill-blue', opacity: 0.85 }, el); });
+        if (scale === 'log') for (let e = Math.ceil(lmin); e <= Math.floor(lmax); e += Math.max(1, Math.round((lmax - lmin) / 5))) { svg('line', { x1: L, x2: R, y1: Y(10 ** e), y2: Y(10 ** e), class: 'stroke-border', 'stroke-width': e === 0 ? 1.2 : 0.4 }, el); svg('text', { x: L - 4, y: Y(10 ** e) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: '10^' + e }, el); }
+        else { const mx = Math.max(...sorted); [0, 0.5, 1].forEach((f) => { svg('line', { x1: L, x2: R, y1: Y(mx * f), y2: Y(mx * f), class: 'stroke-border', 'stroke-width': 0.4 }, el); svg('text', { x: L - 4, y: Y(mx * f) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: sci(mx * f) }, el); }); if (mx > 1) svg('line', { x1: L, x2: R, y1: Y(1), y2: Y(1), class: 'stroke-green', 'stroke-dasharray': '4 3' }, el); }
+        svg('text', { x: (L + R) / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'trajectory (weight가 큰 순서) — 빨강: 상위 10%' }, el);
+        document.getElementById('wTitle').textContent = 'trajectory ' + s.M + '개의 importance weight W(τ) (H = ' + s.H + ', ' + (scale === 'log' ? 'log' : 'linear') + ' scale)';
+        document.getElementById('domNote').innerHTML = '상위 10% trajectory가 전체 weight 합의 <b>' + fmt(100 * top10, 1) + '%</b>를 차지합니다. 가장 큰 하나는 ' + fmt(100 * sm.maxShare, 1) + '%.';
+        // H 곡선
+        const he = document.getElementById('hc'), Hs = Array.from({ length: 60 }, (_, i) => i + 1);
+        const lv = Hs.map((h) => { const m = M.weightMoments(s.pOld, s.pNew, h); return [h, m.var > 0 ? Math.log10(m.var) : -6, m.medianLog / Math.LN10]; });
+        RLW.xyChart(he, { width: Math.max(320, Math.min(700, he.clientWidth || 700)), height: 220, xDomain: [1, 60], xLabel: 'trajectory 길이 H', yLabel: 'log₁₀', yDomain: [Math.max(-6, Math.min(-1, ...lv.map((x) => x[2]))), Math.max(1, ...lv.map((x) => x[1]))], yFormat: (v) => fmt(v, 0),
+          lines: [{ points: lv.map((x) => [x[0], Math.max(-6, x[1])]), className: 'stroke-red', width: 2 }, { points: lv.map((x) => [x[0], x[2]]), className: 'stroke-blue', width: 2 }],
+          hlines: [{ y: 0, className: 'stroke-green' }], vlines: [{ x: s.H, className: 'stroke-gray', label: 'H = ' + s.H }] });
+      }
+      function update() { render(compute()); }
+      document.querySelectorAll('[data-pr]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.pr.split(',').map(Number); ctl.pOld.set(a, true); ctl.pNew.set(c, true); update(); }));
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { scale = 'log'; document.querySelectorAll('[data-sc]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.sc === 'log' ? 'true' : 'false')); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

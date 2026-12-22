@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>State Distribution Mismatch in a 2D Robot World · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="장애물을 돌아 목표로 가는 2D grid 로봇에서 old/new policy의 rollout과 상태 방문 heatmap을 비교하고, 상태 분포 ratio와 행동 ratio, 상태 보정을 뺀 근사의 오차와 두 policy가 비슷할 때 오차가 작아지는 조건(2εt)을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .maps { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 640px) { .maps { grid-template-columns: minmax(0,1fr); } }
+    .maps svg { width: 100%; max-width: 330px; display: block; margin: 0 auto; }
+    .maps svg rect.cell { cursor: pointer; }
+    .maps svg text, .maps svg polyline, .maps svg rect.sel { pointer-events: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html" aria-current="page">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 9</div>
+      <h1>State Distribution Mismatch in a 2D Robot World</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 행동 ratio만 보정하면 상태 분포 차이가 남는다</h2>
+      <p>⑦의 causality를 써도 시점 t의 gradient에는 Π<sub>1..t</sub> w (현재까지의 곱)가 남습니다. 이 곱은 사실 두 부분, <b>상태 분포 ratio</b> p<sub>θ′</sub>(s<sub>t</sub>)/p<sub>θ</sub>(s<sub>t</sub>)와 <b>행동 ratio</b> π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)로 나눌 수 있습니다. 상태 분포 ratio는 계산이 어렵고 분산도 커서, 이를 1로 두고 old policy의 상태에서 new policy의 행동만 보정하는 근사를 씁니다. 장애물을 돌아 목표로 가는 로봇에서 이 근사가 얼마나 틀리는지, 언제 작아지는지 확인합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="State Distribution Mismatch in a 2D Robot World widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Policy가 바뀌면 방문하는 상태 분포도 바뀐다</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>J</var>(θ′) = Σ<sub><var>t</var></sub> E<sub>s<sub>t</sub>~<b>p<sub>θ′</sub>(s<sub>t</sub>)</b></sub> E<sub>a<sub>t</sub>~π<sub>θ′</sub></sub>[<var>r</var>(s<sub>t</sub>, a<sub>t</sub>)] &nbsp;≈&nbsp; Σ<sub><var>t</var></sub> E<sub>s<sub>t</sub>~<b>p<sub>θ</sub>(s<sub>t</sub>)</b></sub> E<sub>a<sub>t</sub>~π<sub>θ′</sub></sub>[<var>r</var>(s<sub>t</sub>, a<sub>t</sub>)] &nbsp; (상태 분포 ratio p<sub>θ′</sub>(s)/p<sub>θ</sub>(s)를 1로 근사)</div>
+          <div class="eq eq--wrap">조건: 모든 상태에서 TV(π<sub>θ′</sub>(·|s), π<sub>θ</sub>(·|s)) ≤ ε 이면 Σ<sub>s</sub> |p<sub>θ′</sub>(s<sub>t</sub>) − p<sub>θ</sub>(s<sub>t</sub>)| ≤ 2(1 − (1 − ε)<sup>t</sup>) ≤ 2ε<var>t</var></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="maps">
+        <div class="panel"><div class="panel__title t-orange">Old policy π<sub>θ</sub> — 방문 빈도와 rollout</div><svg id="mapO" role="img" aria-label="old policy 상태 방문 heatmap과 rollout"></svg></div>
+        <div class="panel"><div class="panel__title t-blue">New policy π<sub>θ′</sub> — 방문 빈도와 rollout</div><svg id="mapN" role="img" aria-label="new policy 상태 방문 heatmap과 rollout"></svg></div>
+      </div>
+      <p class="faint" style="margin:4px 0 0">진할수록 자주 방문. S = 시작, G = 목표, ■ = 장애물. 칸을 클릭하면 그 상태의 ratio를 아래에서 비교합니다.</p>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title" id="cellTitle"></div>
+          <div class="table-wrap"><table class="data" id="ratioTbl"></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">시점별 상태 분포 차이 vs 이론 상한</div>
+          <svg class="viz" id="tv" role="img" aria-label="시점별 상태 분포 L1 거리와 상한"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">● <span class="muted">실제 Σ|p′(s<sub>t</sub>) − p(s<sub>t</sub>)|</span></span>
+            <span class="legend__item t-gray">— <span class="muted">2(1 − (1−ε)<sup>t</sup>)</span></span>
+            <span class="legend__item t-gray">- - <span class="muted">2εt</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="oR"><span class="name">Old: P(→)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="oR" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="oR" step="0.01" aria-label="oR 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="oU"><span class="name">Old: P(↑)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="oU" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="oU" step="0.01" aria-label="oU 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="nR"><span class="name">New: P(→)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="nR" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="nR" step="0.01" aria-label="nR 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="nU"><span class="name">New: P(↑)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="nU" min="0" max="1" step="0.01" value="0.4"><input type="number" data-for="nU" step="0.01" aria-label="nU 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">episode 길이 H</span><span class="hint">5 – 40</span></label>
+              <div class="control__row"><input type="range" id="H" min="5" max="40" step="1" value="20"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">rollout seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <p class="faint" style="margin:6px 0 0">남은 확률은 ←, ↓에 반씩. P(→) + P(↑) &gt; 1이면 둘을 비율대로 줄입니다.</p>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="close">New ≈ Old (±0.03)</button>
+          <button type="button" class="btn" id="resample">🎲 다른 rollout</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>행동 확률이 바뀌면 방문 경로가 바뀝니다.</b> 기본값에서 old policy는 위쪽을 선호해 왼쪽 벽을 따라 올라가 위쪽 가장자리에 머물고, new policy는 오른쪽과 위로 고르게 움직여 목표 근처를 훨씬 많이 방문합니다. heatmap의 진한 영역이 달라지는 것이 상태 분포 mismatch입니다.</li>
+        <li><b>상태 ratio와 행동 ratio는 다릅니다.</b> 이 환경의 policy는 상태와 무관해 행동 ratio는 어느 칸에서나 같지만, 상태 ratio는 칸마다 크게 다르고 0이나 ∞에 가까운 칸도 있습니다(클릭해 비교).</li>
+        <li><b>근사 오차.</b> 상태 보정을 빼면 new policy의 행동을 old policy가 방문한 상태에서만 평가하게 됩니다. 기본값에서 실제 J(θ′) ≈ 0.547이지만 근사 J̃(θ′) ≈ 0.107로, 목표 근처에 가 보지 못한 old의 상태 분포 때문에 크게 과소평가됩니다.</li>
+        <li><b>두 policy가 비슷하면 오차가 작아집니다.</b> “New ≈ Old”를 누르면 ε이 작아지고, 상태 분포 차이가 2εt 이하로 묶여 근사 오차도 작아집니다. 이것이 policy 업데이트 폭을 제한해야 하는 이유이며, surrogate objective(⑩)와 TRPO/PPO로 이어집니다.</li>
+        <li><b>가정.</b> 6×6 grid, 상태와 무관한 policy, 목표 진입 시 reward 1, γ = 1, H step 제한입니다. 상태 분포와 J는 정확히 계산하고(확률 전파), rollout 5개만 seed 시뮬레이션입니다. 상한은 실제보다 느슨할 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const N = 6, ENV0 = { n: N, goal: 35, obstacles: [2, 3, 8, 9, 14, 15, 20, 21] };
+      const ctl = { oR: RLW.control('oR', update), oU: RLW.control('oU', update), nR: RLW.control('nR', update), nU: RLW.control('nU', update), H: RLW.control('H', update), seed: RLW.control('seed', update) };
+      let cell = 13;
+      const ACT = ['→', '↑', '←', '↓'];
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const env = { ...ENV0, H: v.H }, pO = M.gridPolicy(v.oR, v.oU), pN = M.gridPolicy(v.nR, v.nU);
+        const gO = M.gridMarginals(pO, env), gN = M.gridMarginals(pN, env);
+        const visit = (g) => { const d = Array(N * N).fill(0); g.marg.forEach((p) => p.forEach((x, i) => (d[i] += x))); const z = d.reduce((a, b) => a + b, 0); return d.map((x) => x / z); };
+        const eps = 0.5 * M.l1(pO, pN), Japx = M.gridApproxJ(pN, gO.marg, env);
+        const l1t = gO.marg.map((p, t) => [t, M.l1(p, gN.marg[t])]);
+        return { ...v, env, pO, pN, gO, gN, dO: visit(gO), dN: visit(gN), eps, Japx, l1t, rO: M.gridRollouts(pO, env, 5, v.seed), rN: M.gridRollouts(pN, env, 5, 100 + v.seed) };
+      }
+      function drawMap(el, d, ro, cls, env) {
+        clear(el); const S = 330, c = S / N; el.setAttribute('viewBox', '0 0 ' + S + ' ' + S);
+        const obs = new Set(env.obstacles), mx = Math.max(...d);
+        for (let s = 0; s < N * N; s++) {
+          const x = (s % N) * c, y = (N - 1 - Math.floor(s / N)) * c;
+          const r = svg('rect', { x: x + 1, y: y + 1, width: c - 2, height: c - 2, rx: 3, class: 'cell ' + (obs.has(s) ? 'fill-gray' : s === env.goal ? 'fill-green-bg' : cls), opacity: obs.has(s) || s === env.goal ? 1 : Math.max(0.05, d[s] / mx).toFixed(3), 'data-s': s }, el);
+          if (s === cell) svg('rect', { x: x + 2, y: y + 2, width: c - 4, height: c - 4, rx: 3, fill: 'none', class: 'sel stroke-green', 'stroke-width': 3 }, el);
+          if (!obs.has(s) && s !== env.goal) svg('text', { x: x + c / 2, y: y + c - 6, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: fmt(100 * d[s], 1) }, el);
+          r.addEventListener('click', () => { if (!obs.has(s)) { cell = s; update(); } });
+        }
+        const ctr = (s, k) => [(s % N) * c + c / 2 + (k - 2) * 3, (N - 1 - Math.floor(s / N)) * c + c / 2 + (k - 2) * 3];
+        ro.forEach((path, k) => svg('polyline', { points: path.map((s) => ctr(s, k).map((v) => v.toFixed(1)).join(',')).join(' '), fill: 'none', class: cls.replace('fill-', 'stroke-'), 'stroke-width': 1.6, opacity: 0.75 }, el));
+        svg('text', { x: c / 2, y: S - c / 2 + 5, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, class: 't-strong', text: 'S' }, el);
+        svg('text', { x: S - c / 2, y: c / 2 + 5, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, class: 'fill-green', text: 'G' }, el);
+      }
+      function render(s) {
+        drawMap(document.getElementById('mapO'), s.dO, s.rO, 'fill-orange', s.env); drawMap(document.getElementById('mapN'), s.dN, s.rN, 'fill-blue', s.env);
+        const err = s.gN.J - s.Japx, sumL1 = s.l1t.slice(0, s.H).reduce((a, x) => a + x[1], 0), loose = s.l1t.slice(0, s.H).reduce((a, x) => a + 2 * s.eps * x[0], 0);
+        document.getElementById('stats').innerHTML = [stat('행동 분포 차이 ε = TV(π<sub>old</sub>, π<sub>new</sub>)', fmt(s.eps, 3), s.eps > 0.1 ? 'orange' : 'green'),
+          stat('J(θ) old: 목표 도달 확률', fmt(s.gO.J, 3), 'orange'), stat('J(θ′) new (정확)', fmt(s.gN.J, 3), 'blue'),
+          stat('J̃(θ′) 상태 보정 없는 근사', fmt(s.Japx, 3), ''), stat('근사 오차 J − J̃', (err >= 0 ? '+' : '') + fmt(err, 3), Math.abs(err) > 0.02 ? 'red' : 'green'),
+          stat('오차 상한 Σ<sub>t</sub> ‖Δp<sub>t</sub>‖₁ / Σ 2εt', fmt(sumL1, 2) + ' / ' + fmt(loose, 1), '')].join('');
+        const x = cell % N, y = Math.floor(cell / N), dr = s.dO[cell] > 0 ? s.dN[cell] / s.dO[cell] : (s.dN[cell] > 0 ? Infinity : NaN);
+        document.getElementById('cellTitle').textContent = '선택한 상태 (x = ' + x + ', y = ' + y + ')의 ratio';
+        document.getElementById('ratioTbl').innerHTML = '<thead><tr><th></th><th>old</th><th>new</th><th>ratio new/old</th></tr></thead><tbody>' +
+          '<tr><th>상태 방문 비율 d(s)</th><td class="mono">' + fmt(100 * s.dO[cell], 2) + '%</td><td class="mono">' + fmt(100 * s.dN[cell], 2) + '%</td><td class="mono"><b>' + (Number.isFinite(dr) ? fmt(dr, 3) : Number.isNaN(dr) ? '— (둘 다 0)' : '∞') + '</b></td></tr>' +
+          ACT.map((a, i) => '<tr><th>행동 ' + a + '</th><td class="mono">' + fmt(s.pO[i], 2) + '</td><td class="mono">' + fmt(s.pN[i], 2) + '</td><td class="mono">' + (s.pO[i] > 0 ? fmt(s.pN[i] / s.pO[i], 3) : s.pN[i] > 0 ? '∞' : '—') + '</td></tr>').join('') + '</tbody>';
+        const te = document.getElementById('tv'), ts = s.l1t.map((x) => x[0]);
+        RLW.xyChart(te, { width: Math.max(300, Math.min(460, te.clientWidth || 460)), height: 220, xDomain: [0, s.H], xLabel: '시점 t', yLabel: 'L1 거리', yDomain: [0, 2.05], yFormat: (v) => fmt(v, 1),
+          lines: [{ points: ts.map((t) => [t, 2 * (1 - (1 - s.eps) ** t)]), className: 'stroke-gray', width: 1.5 }, { points: ts.map((t) => [t, Math.min(2.05, 2 * s.eps * t)]), className: 'stroke-gray', dashed: true }, { points: s.l1t, className: 'stroke-red', dots: s.H <= 25, dotClass: 'fill-red' }] });
+      }
+      function update() { render(compute()); }
+      document.getElementById('close').addEventListener('click', () => { ctl.nR.set(+(ctl.oR.get() + 0.03).toFixed(2), true); ctl.nU.set(+(ctl.oU.get() - 0.03).toFixed(2), true); update(); });
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { cell = 13; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

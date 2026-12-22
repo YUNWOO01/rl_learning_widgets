@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>From Vanilla Policy Gradient to Importance Sampling · CS185/285 Interactive Learning Hub</title>
+  <title>From Vanilla Policy Gradient to TRPO/PPO: Concept Map · CS185/285 Interactive Learning Hub</title>
   <meta name="description" content="Vanilla policy gradient의 분산·데이터 비효율 문제에서 GAE, 데이터 재사용, 분포 불일치, policy 발산을 거쳐 importance sampling과 남은 문제까지 이어지는 인과 흐름을 노드별 설명과 함께 보여주는 인터랙티브 개념도">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../assets/css/common.css">
@@ -41,22 +41,22 @@
 
   <main class="page">
     <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
-    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">보정</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="pg-to-importance-sampling-map.html" aria-current="page">⑥ 전체 흐름</a></li></ol></nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html" aria-current="page">⑪ 개념도</a></li></ol></nav>
 
     <header class="widget-header">
-      <div class="eyebrow">Lecture 9 · Widget 6</div>
-      <h1>From Vanilla Policy Gradient to Importance Sampling</h1>
+      <div class="eyebrow">Lecture 9 · Widget 11</div>
+      <h1>From Vanilla Policy Gradient to TRPO/PPO: Concept Map</h1>
     </header>
 
     <section class="standalone-only bg-note">
       <h2>배경 — 문제가 다음 방법을 부른다</h2>
-      <p>Lecture 9의 위젯들은 하나의 인과 사슬로 이어집니다. vanilla policy gradient는 올바르지만 분산이 크고 데이터를 한 번만 쓰며, 데이터를 재사용하려 하면 분포가 어긋나고, 그 어긋남을 보정하는 도구가 importance sampling입니다. 노드를 순서대로 눌러 각 단계의 문제와 해결, 그리고 남는 문제를 따라가 보세요.</p>
+      <p>Lecture 9의 위젯들은 하나의 인과 사슬로 이어집니다. vanilla policy gradient는 올바르지만 분산이 크고 데이터를 한 번만 쓰며, 데이터를 재사용하려 하면 분포가 어긋나고, 그 어긋남을 보정하는 도구가 importance sampling입니다. 그런데 trajectory 전체의 ratio는 폭발하므로 두 가지 근사로 행동 ratio 하나만 남기고, 그 결과인 surrogate objective는 policy가 old에서 가까울 때만 믿을 수 있어 업데이트 폭을 제한하는 TRPO/PPO로 이어집니다. 노드를 순서대로 눌러 따라가 보세요.</p>
     </section>
 
-    <section class="widget" aria-label="From Vanilla Policy Gradient to Importance Sampling widget">
+    <section class="widget" aria-label="From Vanilla Policy Gradient to TRPO/PPO: Concept Map widget">
       <div class="panel">
-        <div class="panel__title">Vanilla PG에서 importance sampling까지 — 노드를 누르세요</div>
-        <svg class="viz" id="map" role="group" aria-label="vanilla policy gradient에서 importance sampling까지의 인과 흐름도"></svg>
+        <div class="panel__title">Vanilla PG에서 TRPO/PPO까지 — 노드를 누르세요</div>
+        <svg class="viz" id="map" role="group" aria-label="vanilla policy gradient에서 TRPO/PPO까지의 인과 흐름도"></svg>
         <div class="legend" style="margin-top:6px">
           <span class="legend__item t-gray">→ <span class="muted">“그래서 생긴 문제 / 해결 시도”</span></span>
           <span class="legend__item t-red">▭ <span class="muted">문제</span></span>
@@ -81,8 +81,9 @@
       <ul>
         <li><b>두 갈래의 개선.</b> 하나는 같은 데이터에서 gradient 추정의 분산을 줄이는 것(GAE, baseline), 다른 하나는 비싼 데이터를 더 많이 쓰는 것(재사용 + importance sampling)입니다.</li>
         <li><b>재사용의 대가는 분포 불일치입니다.</b> 보정하지 않으면 gradient가 틀리고(②의 경고), 반복할수록 policy가 데이터 밖으로 나갈 수 있습니다(④).</li>
-        <li><b>importance sampling도 공짜가 아닙니다.</b> ratio가 크면 분산이 커지고, old가 하지 않은 행동은 보정할 수 없으며, 상태 분포 차이는 행동 ratio만으로 해결되지 않습니다. 그래서 new policy가 old policy에서 크게 벗어나지 않게 제한하는 방향의 방법들이 이어집니다.</li>
-        <li><b>이 흐름도는 Lecture 9 위젯들을 정리한 요약입니다.</b> 마지막 노드의 “다음 방향”은 일반적으로 알려진 해결 방향을 소개한 것이며, 특정 강의 내용을 단정하지 않습니다.</li>
+        <li><b>importance sampling도 공짜가 아닙니다.</b> trajectory ratio는 dynamics가 약분되어 계산은 되지만(⑥) 길이에 대해 폭발합니다(⑧). 그래서 causality와 두 가지 근사로 행동 ratio 하나만 남깁니다(⑦, ⑨).</li>
+        <li><b>근사의 대가는 “가까워야 한다”는 조건입니다.</b> 근사 오차는 두 policy가 비슷할 때만 작으므로, surrogate objective를 올릴 때 policy가 old에서 너무 멀어지지 않게 해야 합니다(⑩). 이것이 TRPO(KL 제약)와 PPO(ratio clipping)가 등장한 이유입니다.</li>
+        <li><b>이 흐름도는 Lecture 9 위젯들을 정리한 요약입니다.</b> TRPO/PPO 노드는 일반적으로 알려진 형태만 소개하며 세부 구현은 다루지 않습니다.</li>
       </ul>
     </section>
   </main>
@@ -115,16 +116,19 @@
         mis: { x: 520, y: 128, t: '문제: 분포 불일치', k: 'p', w: 'data-distribution-mismatch.html', d: ['old policy의 데이터는 old의 행동 분포와 상태 방문 분포를 따름.', 'E<sub>π<sub>old</sub></sub>[f] ≠ E<sub>π<sub>θ</sub></sub>[f], &nbsp; d<sup>π<sub>old</sub></sup>(s) ≠ d<sup>π<sub>θ</sub></sup>(s)', '보정 없이 평균내면 올바른 policy gradient가 아님 → 반복하면 잘못된 방향으로 갈 수 있음.'] },
         div: { x: 270, y: 238, t: '증상: policy 발산', k: 'p', w: 'gaussian-policy-divergence.html', d: ['고정된 샘플로 Σ A log π를 반복 최대화하면 negative advantage 항 때문에 policy가 샘플 밖으로 도망감.', '∂/∂μ Σ A<sub>i</sub> log 𝒩(a<sub>i</sub>; μ, σ²) = Σ A<sub>i</sub>(a<sub>i</sub> − μ)/σ² — 유계가 아닌 surrogate', '분포를 보정하고, policy가 데이터에서 너무 멀어지지 않게 해야 함.'] },
         is: { x: 520, y: 238, t: 'Importance Sampling', k: 'm', w: 'importance-sampling.html', d: ['old 데이터에 ratio π<sub>θ</sub>(a|s)/π<sub>θ<sub>old</sub></sub>(a|s)를 곱해 현재 policy의 기댓값으로 보정.', 'E<sub>π<sub>θ</sub></sub>[f] = E<sub>π<sub>old</sub></sub>[(π<sub>θ</sub>/π<sub>old</sub>) f], &nbsp; ∇J ≈ (1/N) Σ (π<sub>θ</sub>/π<sub>θ<sub>old</sub></sub>) ∇log π<sub>θ</sub> Â', 'ratio가 크면 분산 폭발, π<sub>old</sub> = 0이면 보정 불가, 상태 분포 차이는 행동 ratio만으로 해결되지 않음.'] },
-        next: { x: 520, y: 348, t: '남은 문제 → 다음 방향', k: 'p', w: 'importance-sampling.html', d: ['importance sampling이 잘 동작하려면 π<sub>θ</sub>가 π<sub>θ<sub>old</sub></sub>에서 크게 벗어나지 않아야 함.', 'ratio ≈ 1 근처 유지 (예: 두 policy 차이를 제한하거나 ratio를 잘라내는 방식)', '이후의 방법들은 “policy를 얼마나 바꿔도 안전한가”를 다룸.'] },
+        explode: { x: 520, y: 318, t: '문제: weight 폭발', k: 'p', w: 'importance-weight-explosion.html', d: ['trajectory 전체 ratio Π<sub>t</sub> π<sub>θ′</sub>/π<sub>θ</sub>는 H개 비율의 곱이라 평균은 1이어도 분산이 지수적으로 커지고, 대부분의 weight는 0으로 사라짐. (dynamics는 분자·분모에서 약분되어 ratio 계산 자체는 가능 — ⑥)', 'Var[W] = (E[w²])<sup>H</sup> − 1, &nbsp; 중앙값 ≈ exp(−H·KL(π<sub>θ</sub>‖π<sub>θ′</sub>))', '곱의 길이를 줄이거나 곱을 근사로 없애야 함.'] },
+        approx: { x: 270, y: 318, t: '두 가지 근사', k: 'm', w: 'causality-importance-weights.html', d: ['① causality로 과거 reward를 빼고, 미래 보정 Π<sub>t+1..k</sub>를 제거 → old policy의 advantage A<sup>π<sub>θ</sub></sup> 사용 (⑦). ② 상태 분포 ratio p<sub>θ′</sub>(s<sub>t</sub>)/p<sub>θ</sub>(s<sub>t</sub>)를 1로 둠 → 행동 ratio 하나만 남음 (⑨).', 'Σ<sub>t</sub> ∇log π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>) (π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)) A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)', '두 근사의 오차는 π<sub>θ′</sub>가 π<sub>θ</sub>에 가까울 때만 작음 (상태 분포 차이 ≤ 2εt).'] },
+        surr: { x: 270, y: 418, t: 'Surrogate objective', k: 'm', w: 'surrogate-objective.html', d: ['근사된 gradient를 적분한 목적함수. θ = θ<sub>old</sub>에서 기울기가 policy gradient와 같고, 근처에서는 J(θ) − J(θ<sub>old</sub>)를 근사.', 'L<sub>θ<sub>old</sub></sub>(θ) = E<sub>s,a~π<sub>θ<sub>old</sub></sub></sub>[ (π<sub>θ</sub>(a|s)/π<sub>θ<sub>old</sub></sub>(a|s)) A<sup>π<sub>θ<sub>old</sub></sub></sup>(s, a) ]', '같은 데이터로 여러 번 최적화할 수 있지만, 너무 멀리 가면 surrogate는 오르는데 실제 성능은 떨어짐 (⑩).'] },
+        trpo: { x: 520, y: 418, t: 'TRPO / PPO', k: 'm', w: 'surrogate-objective.html', d: ['surrogate가 믿을 만한 범위 안에서만 policy를 바꾸도록 제한하는 방법들.', 'TRPO: max L<sub>θ<sub>old</sub></sub>(θ) s.t. E<sub>s</sub>[KL(π<sub>θ<sub>old</sub></sub>(·|s) ‖ π<sub>θ</sub>(·|s))] ≤ δ &nbsp;|&nbsp; PPO: ratio를 [1−ϵ, 1+ϵ]로 clip한 목적함수 사용', '업데이트 크기를 KL 제약이나 ratio clipping으로 묶어 ⑨·⑩의 근사가 깨지지 않게 함. 세부는 이후 강의·논문의 주제.'] },
       };
-      const ORDER = ['vpg', 'var', 'gae', 'ineff', 'reuse', 'mis', 'div', 'is', 'next'];
-      const EDGES = [['vpg', 'var', '분산 큼'], ['var', 'gae', 'λ로 조절'], ['vpg', 'ineff', '데이터 1회 사용'], ['ineff', 'reuse', '재사용하자'], ['reuse', 'mis', '분포가 다름'], ['mis', 'div', '보정 없이 반복'], ['mis', 'is', '보정'], ['div', 'is', '해결 필요', true], ['is', 'next', 'ratio 분산']];
+      const ORDER = ['vpg', 'var', 'gae', 'ineff', 'reuse', 'mis', 'div', 'is', 'explode', 'approx', 'surr', 'trpo'];
+      const EDGES = [['vpg', 'var', '분산 큼'], ['var', 'gae', 'λ로 조절'], ['vpg', 'ineff', '데이터 1회 사용'], ['ineff', 'reuse', '재사용하자'], ['reuse', 'mis', '분포가 다름'], ['mis', 'div', '보정 없이 반복'], ['mis', 'is', '보정'], ['div', 'is', '해결 필요', true], ['is', 'explode', 'trajectory 전체 곱'], ['explode', 'approx', '곱을 줄이자'], ['approx', 'surr', '목적함수로'], ['surr', 'trpo', '업데이트 제한']];
       const BW = 200, BH = 56;
       let sel = 'vpg';
       const center = (k) => [N[k].x + BW / 2, N[k].y + BH / 2];
       function edgePt(k, tx, ty) { const [cx, cy] = center(k), dx = tx - cx, dy = ty - cy, s = Math.min(Math.abs((BW / 2) / (dx || 1e-9)), Math.abs((BH / 2) / (dy || 1e-9))); return [cx + dx * s, cy + dy * s]; }
       function render() {
-        const el = document.getElementById('map'); clear(el); el.setAttribute('viewBox', '0 0 740 420');
+        const el = document.getElementById('map'); clear(el); el.setAttribute('viewBox', '0 0 740 490');
         EDGES.forEach(([a, b, lab, dash]) => {
           const [bx, by] = center(b), [ax, ay] = center(a); const [x1, y1] = edgePt(a, bx, by), [x2, y2] = edgePt(b, ax, ay);
           const hot = a === sel || b === sel, cls = hot ? 'stroke-green' : 'stroke-gray';

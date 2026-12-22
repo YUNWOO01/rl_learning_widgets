@@ -1253,6 +1253,96 @@
     for (let m = 0; m < M; m++) { let s1 = 0, s2 = 0; for (let i = 0; i < N; i++) { const k = rng() < pOld ? 0 : 1; s1 += f[k]; s2 += a.w[k] * f[k]; } nv.push(s1 / N); iv.push(s2 / N); }
     return { naive: nv, is: iv };
   }
+  /* ---------- Lecture 9 (2): trajectory ratio, causality, weight explosion, state mismatch, surrogate ---------- */
+  /**
+   * 1D 복도 trajectory 확률. 상태 = 위치, action L/R(−1/+1), slip 확률로 반대로 이동.
+   * steps: [{a: 0(L)|1(R), slip: bool}], s0: 시작 위치, p0: P(s0).
+   */
+  function trajectoryProbs(steps, s0, p0, pOldL, pNewL, slip) {
+    let s = s0, pOld = p0, pNew = p0, dyn = p0, ratio = 1;
+    const rows = [];
+    steps.forEach(({ a, slip: sl }) => {
+      const po = a === 0 ? pOldL : 1 - pOldL, pn = a === 0 ? pNewL : 1 - pNewL, pt = sl ? slip : 1 - slip;
+      const s1 = s + (a === 1 ? 1 : -1) * (sl ? -1 : 1);
+      rows.push({ s, a, s1, po, pn, pt, w: po > 0 ? pn / po : (pn > 0 ? Infinity : NaN) });
+      pOld *= po * pt; pNew *= pn * pt; dyn *= pt; ratio *= po > 0 ? pn / po : NaN; s = s1;
+    });
+    return { rows, pOld, pNew, dyn, ratio, ratioDirect: pOld > 0 ? pNew / pOld : NaN, sT: s };
+  }
+  /** causality 분해: 길이 T trajectory의 step별 ratio w_t, reward r_t. t, k는 1-based */
+  function causalTerms(w, r, t, k) {
+    const prod = (a, b) => { let p = 1; for (let i = a; i <= b; i++) p *= w[i - 1]; return p; };
+    const past = prod(1, t), fut = k > t ? prod(t + 1, k) : 1;
+    let rtgFull = 0, rtgNoFut = 0, rtgAll = 0;
+    for (let j = t; j <= r.length; j++) { rtgFull += r[j - 1] * (j > t ? prod(t + 1, j) : 1); rtgNoFut += r[j - 1]; }
+    for (let j = 1; j <= r.length; j++) rtgAll += r[j - 1];
+    return { past, fut, term: past * fut * r[k - 1], rtgFull, rtgNoFut, rtgAll, removedPast: r.slice(0, t - 1).reduce((s, x) => s + x, 0) };
+  }
+  /** trajectory 하나의 weight Π w_t (행동 2개, 같은 policy 모든 step) 통계 */
+  function weightMoments(pOldL, pNewL, H) {
+    const po = [pOldL, 1 - pOldL], pn = [pNewL, 1 - pNewL];
+    const support = pn.every((q, i) => q === 0 || po[i] > 0);
+    let e1 = 0, e2 = 0, elog = 0;
+    po.forEach((q, i) => { if (q > 0) { const w = pn[i] / q; e1 += q * w; e2 += q * w * w; if (pn[i] > 0) elog += q * Math.log(w); else elog = -Infinity; } });
+    const v = Math.pow(e2, H) - Math.pow(e1, 2 * H);
+    return { mean: Math.pow(e1, H), var: Math.abs(v) < 1e-12 ? 0 : v, e2step: e2, elogStep: elog, medianLog: H * elog, support };
+  }
+  function sampleTrajWeights(pOldL, pNewL, H, M, seed) {
+    const rng = makeRng(seed), out = [];
+    const wL = pOldL > 0 ? pNewL / pOldL : 0, wR = pOldL < 1 ? (1 - pNewL) / (1 - pOldL) : 0;
+    for (let m = 0; m < M; m++) { let lw = 0, zero = false; for (let t = 0; t < H; t++) { const w = rng() < pOldL ? wL : wR; if (w === 0) zero = true; else lw += Math.log(w); } out.push(zero ? 0 : Math.exp(lw)); }
+    const s = out.reduce((a, b) => a + b, 0), s2 = out.reduce((a, b) => a + b * b, 0);
+    return { w: out, mean: s / M, var: s2 / M - (s / M) ** 2, ess: s2 > 0 ? (s * s) / s2 : 0, maxShare: s > 0 ? Math.max(...out) / s : 0 };
+  }
+  /**
+   * 2D grid 로봇: n×n, 시작 (0,0), goal 칸, 장애물 칸. action 0:→ 1:↑ 2:← 3:↓, 막히면 제자리.
+   * policy는 상태와 무관한 확률 [p→, p↑, p←, p↓]. goal 진입 시 reward 1, goal은 흡수(종료).
+   */
+  function gridPolicy(pR, pU) { let a = Math.max(0, pR), b = Math.max(0, pU); if (a + b > 1) { const z = a + b; a /= z; b /= z; } const q = (1 - a - b) / 2; return [a, b, q, q]; }
+  function gridMarginals(pol, { n, goal, obstacles, H }) {
+    const obs = new Set(obstacles), N = n * n, D = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // [dx, dy] → , ↑, ←, ↓
+    let p = Array(N).fill(0); p[0] = 1;
+    const marg = [p.slice()], rew = [];
+    const nxt = (s, a) => { const x = s % n, y = Math.floor(s / n), nx = x + D[a][0], ny = y + D[a][1]; if (nx < 0 || ny < 0 || nx >= n || ny >= n) return s; const ns = ny * n + nx; return obs.has(ns) ? s : ns; };
+    for (let t = 0; t < H; t++) {
+      const q = Array(N).fill(0); let r = 0;
+      for (let s = 0; s < N; s++) { if (!p[s] || s === goal) continue; for (let a = 0; a < 4; a++) { const ns = nxt(s, a), m = p[s] * pol[a]; if (ns === goal) r += m; else q[ns] += m; } }
+      rew.push(r); p = q; marg.push(p.slice());
+    }
+    return { marg, rew, J: rew.reduce((a, b) => a + b, 0), next: nxt };
+  }
+  /** 상태 보정 없이 old 상태 분포 + new 행동 확률로 근사한 J */
+  function gridApproxJ(polNew, margOld, env) {
+    const { n, goal } = env, N = n * n; const tmp = gridMarginals(polNew, env); let J = 0;
+    for (let t = 0; t < env.H; t++) for (let s = 0; s < N; s++) { if (!margOld[t][s] || s === goal) continue; for (let a = 0; a < 4; a++) if (tmp.next(s, a) === goal) J += margOld[t][s] * polNew[a]; }
+    return J;
+  }
+  function l1(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s; }
+  function gridRollouts(pol, env, K, seed) {
+    const rng = makeRng(seed), out = [], g = gridMarginals(pol, { ...env, H: 0 });
+    for (let k = 0; k < K; k++) { let s = 0; const path = [0]; for (let t = 0; t < env.H && s !== env.goal; t++) { let u = rng(), a = 0; while (a < 3 && u >= pol[a]) { u -= pol[a]; a++; } s = g.next(s, a); path.push(s); } out.push(path); }
+    return out;
+  }
+  /** 1-step bandit: R(a) = exp(−(a − a*)²/(2w²)), π = 𝒩(μ, σ²) → J = w/√(w²+σ²) exp(−(μ−a*)²/(2(w²+σ²))) */
+  function banditJ(mu, sigma, aStar, w) { const v = w * w + sigma * sigma; return (w / Math.sqrt(v)) * Math.exp(-((mu - aStar) ** 2) / (2 * v)); }
+  function banditR(a, aStar, w) { return Math.exp(-((a - aStar) ** 2) / (2 * w * w)); }
+  function gaussKL(m1, s1, m2, s2) { return Math.log(s2 / s1) + (s1 * s1 + (m1 - m2) ** 2) / (2 * s2 * s2) - 0.5; }
+  /** ratio surrogate L(θ) = (1/N) Σ π_θ(a_i)/π_old(a_i) · A_i 와 (μ, log σ) gradient */
+  function surrogate(mu, sigma, muOld, sigOld, samples) {
+    let L = 0, gMu = 0, gLs = 0, rmin = Infinity, rmax = 0;
+    samples.forEach(({ a, A }) => {
+      const r = Math.exp(gaussLogPdf(a, mu, sigma) - gaussLogPdf(a, muOld, sigOld)), z = (a - mu) / sigma;
+      L += r * A; gMu += (r * A * (a - mu)) / (sigma * sigma); gLs += r * A * (z * z - 1); rmin = Math.min(rmin, r); rmax = Math.max(rmax, r);
+    });
+    const n = samples.length;
+    return { L: L / n, gMu: gMu / n, gLs: gLs / n, rmin, rmax };
+  }
+  function banditSamples(muOld, sigOld, aStar, w, N, seed, noise = 0) {
+    const rng = makeRng(seed), xs = [];
+    for (let i = 0; i < N; i++) { const a = muOld + sigOld * randn(rng); xs.push({ a, R: banditR(a, aStar, w) + noise * randn(rng) }); }
+    const b = xs.reduce((s, x) => s + x.R, 0) / N;
+    return xs.map((x) => ({ ...x, A: x.R - b }));
+  }
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1302,6 +1392,8 @@
     seedCurves, summaryStats, chainRegression,
     gaeAnalysis, gaeRollouts, histogram, meanVar, pgSchedule, binomialSample, stateVisitation, tvDistance, klDivergence,
     gaussLogPdf, gaussPolicyGrad, gaussPolicyStep, isAnalysis, isSampleEstimates, isRepeated,
+    trajectoryProbs, causalTerms, weightMoments, sampleTrajWeights, gridPolicy, gridMarginals, gridApproxJ, l1, gridRollouts,
+    banditJ, banditR, gaussKL, surrogate, banditSamples,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Causality and Importance Weights · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="8-step trajectory에서 학습할 행동 시점 t와 미래 reward 시점 k를 골라, 과거 reward가 제거되고 importance weight가 현재까지의 곱과 미래 보정으로 나뉘는 과정을 색으로 구분해 보여주고, 미래 보정을 제거하면 old policy의 advantage를 쓰게 되는 이유를 설명하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tl8 { display: grid; grid-template-columns: 74px repeat(8, minmax(0,1fr)); gap: 3px; font-size: 12px; text-align: center; }
+    .tl8 > div { border: 1px solid var(--border); border-radius: 3px; padding: 4px 0; font-family: var(--font-mono); }
+    .tl8 > .h { border: 0; font-family: inherit; text-align: left; color: var(--fg-muted); }
+    .tl8 .past { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 650; }
+    .tl8 .fut { background: var(--c-orange-bg); color: var(--c-orange); font-weight: 650; }
+    .tl8 .gone { text-decoration: line-through; opacity: 0.35; }
+    .tl8 .cur { outline: 2px solid var(--c-green); }
+    .tl8 .rk { outline: 2px solid var(--c-orange); }
+    .tl8 .off { opacity: 0.35; }
+    @media (max-width: 520px) { .tl8 { grid-template-columns: 56px repeat(8, minmax(0,1fr)); font-size: 10.5px; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html" aria-current="page">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 7</div>
+      <h1>Causality and Importance Weights</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — trajectory 전체의 ratio 대신, 필요한 부분만</h2>
+      <p>trajectory 전체에 p<sub>θ′</sub>(τ)/p<sub>θ</sub>(τ) = Π<sub>t=1</sub><sup>T</sup> w<sub>t</sub>를 곱하면 T개 비율의 곱이 되어 분산이 매우 큽니다(⑧). <b>causality</b>를 쓰면 줄일 수 있습니다: 시점 t의 행동은 그 이전의 reward에 영향을 줄 수 없으므로 과거 reward는 빼도 되고, 시점 t의 gradient에는 t까지의 행동 비율(현재까지의 곱)만, reward r<sub>k</sub>에는 t와 k 사이의 행동 비율(미래 보정)만 필요합니다. 이 위젯은 한 trajectory에서 두 곱이 어떻게 나뉘는지 보여줍니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Causality and Importance Weights widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Off-policy policy gradient와 causality</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">∇<sub>θ′</sub><var>J</var>(θ′) = E<sub>τ~p<sub>θ</sub></sub>[ Σ<sub><var>t</var>=1</sub><sup><var>T</var></sup> ∇<sub>θ′</sub> log π<sub>θ′</sub>(a<sub><var>t</var></sub>|s<sub><var>t</var></sub>) <span class="t-blue">(Π<sub><var>t′</var>=1</sub><sup><var>t</var></sup> <var>w</var><sub><var>t′</var></sub>)</span> ( Σ<sub><var>k</var>=<var>t</var></sub><sup><var>T</var></sup> <var>r</var><sub><var>k</var></sub> <span class="t-orange">Π<sub><var>t″</var>=<var>t</var>+1</sub><sup><var>k</var></sup> <var>w</var><sub><var>t″</var></sub></span> ) ], &nbsp; <var>w</var><sub><var>t</var></sub> = π<sub>θ′</sub>(a<sub><var>t</var></sub>|s<sub><var>t</var></sub>)/π<sub>θ</sub>(a<sub><var>t</var></sub>|s<sub><var>t</var></sub>)</div>
+          <div class="eq eq--wrap"><span class="t-blue">파랑: 현재까지의 곱</span> (시점 t의 상태·행동에 도달할 확률 보정) &nbsp;|&nbsp; <span class="t-orange">주황: 미래 보정</span> (t 이후 행동으로 받은 reward r<sub>k</sub> 보정) &nbsp;|&nbsp; 과거 reward (k &lt; t)는 a<sub>t</sub>와 무관해 제거</div>
+          <div class="eq eq--wrap" id="cur"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">T = 8 trajectory (old policy로 수집) — 녹색 테두리: 학습할 행동 시점 t, 주황 테두리: 미래 reward 시점 k</div>
+        <div class="tl8" id="tl"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">시점 t의 gradient에 곱해지는 값</div>
+          <div class="table-wrap"><table class="data" id="tbl"></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">미래 보정을 제거하면 (기댓값)</div>
+          <p id="exp" style="margin:0;font-size:var(--fs-sm)"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-green">
+              <label class="control__label" for="t"><span class="name">학습할 행동의 시점 t</span><span class="hint">1 – 8</span></label>
+              <div class="control__row"><input type="range" id="t" min="1" max="8" step="1" value="3"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="k"><span class="name">미래 reward 시점 k (≥ t)</span><span class="hint">1 – 8</span></label>
+              <div class="control__row"><input type="range" id="k" min="1" max="8" step="1" value="6"><input type="number" data-for="k" step="1" aria-label="k 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">trajectory seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="4"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-orange">
+              <label class="control__label" for="pOld"><span class="name">π<sub>old</sub>(R)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pOld" min="0.05" max="0.95" step="0.01" value="0.4"><input type="number" data-for="pOld" step="0.01" aria-label="pOld 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pNew"><span class="name">π<sub>new</sub>(R)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="pNew" min="0.05" max="0.95" step="0.01" value="0.7"><input type="number" data-for="pNew" step="0.01" aria-label="pNew 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <label class="toggle"><input type="checkbox" id="noFut"> 미래 보정 제거 (근사)</label>
+          <button type="button" class="btn" id="resample">🎲 다른 trajectory</button>
+          <button type="button" class="btn" id="reset">↺ Reset</button>
+        </div>
+        <p class="faint" style="margin:6px 0 0">보상: 행동 R이면 r = 1, L이면 r = 0 (설명용). 모든 상태에서 같은 행동 확률.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>과거 reward 제거.</b> r<sub>1</sub>…r<sub>t−1</sub>은 a<sub>t</sub>보다 먼저 일어나 a<sub>t</sub>를 바꿔도 달라지지 않으므로 기댓값에 기여하지 않습니다(취소선). 분산만 늘리는 항이라 뺍니다.</li>
+        <li><b>두 곱의 역할이 다릅니다.</b> 파란 곱 Π<sub>1..t</sub>는 “new policy라면 시점 t의 (s<sub>t</sub>, a<sub>t</sub>)에 이 확률로 도달했다”는 보정이고, 주황 곱 Π<sub>t+1..k</sub>는 “t 이후의 행동도 new policy였다면 r<sub>k</sub>를 받을 확률” 보정입니다.</li>
+        <li><b>미래 보정을 지우면 old policy의 가치를 쓰게 됩니다.</b> 주황 곱을 1로 두면 reward-to-go Σ<sub>k≥t</sub> r<sub>k</sub>는 t 이후 old policy가 행동한 결과 그대로라서 그 기댓값은 Q<sup>π<sub>old</sub></sup>(s<sub>t</sub>, a<sub>t</sub>), 즉 old policy의 advantage가 됩니다. 정확하지 않지만, 두 policy가 비슷하면 차이가 작고 분산은 크게 줄어듭니다 — 다음 위젯들의 근사로 이어집니다.</li>
+        <li><b>인덱스 표기.</b> 여기서는 각 ratio가 한 번씩만 곱해지도록 미래 보정을 t+1부터 씁니다(w<sub>t</sub>는 이미 파란 곱에 포함). 자료에 따라 표기 방식이 다를 수 있습니다.</li>
+        <li><b>가정.</b> 행동 R이 보상 1을 주는 설명용 trajectory이며, ratio는 실제 계산값입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const T = 8;
+      const ctl = { t: RLW.control('t', onT), k: RLW.control('k', onK), seed: RLW.control('seed', update), pOld: RLW.control('pOld', update), pNew: RLW.control('pNew', update) };
+      const noFut = document.getElementById('noFut'); noFut.addEventListener('change', update);
+      function onT() { if (ctl.k.get() < ctl.t.get()) ctl.k.set(ctl.t.get(), true); update(); }
+      function onK() { if (ctl.k.get() < ctl.t.get()) ctl.k.set(ctl.t.get(), true); update(); }
+      function compute() {
+        const v = Object.fromEntries(Object.entries(ctl).map(([kk, c]) => [kk, c.get()]));
+        const rng = M.makeRng(v.seed), acts = [], w = [], r = [];
+        for (let i = 0; i < T; i++) { const a = rng() < v.pOld ? 1 : 0; acts.push(a); w.push(a === 1 ? v.pNew / v.pOld : (1 - v.pNew) / (1 - v.pOld)); r.push(a === 1 ? 1 : 0); }
+        const fw = noFut.checked ? Array(T).fill(1).map((x, i) => (i < v.t ? w[i] : 1)) : w;
+        return { ...v, acts, w, r, c: M.causalTerms(fw, r, v.t, v.k), cFull: M.causalTerms(w, r, v.t, v.k) };
+      }
+      function render(s) {
+        const nf = noFut.checked, c = s.c;
+        let h = '<div class="h">시점</div>' + Array.from({ length: T }, (_, i) => '<div class="h" style="text-align:center">' + (i + 1) + '</div>').join('');
+        h += '<div class="h">행동 a</div>' + s.acts.map((a, i) => '<div class="' + (i + 1 === s.t ? 'cur' : '') + '">' + (a ? 'R' : 'L') + '</div>').join('');
+        h += '<div class="h">ratio w</div>' + s.w.map((w, i) => { const j = i + 1; const cls = j <= s.t ? 'past' : j <= s.k ? (nf ? 'fut gone' : 'fut') : 'off'; return '<div class="' + cls + '">' + fmt(w, 2) + '</div>'; }).join('');
+        h += '<div class="h">reward r</div>' + s.r.map((r, i) => { const j = i + 1; return '<div class="' + (j < s.t ? 'gone' : '') + (j === s.k ? ' rk' : '') + '">' + r + '</div>'; }).join('');
+        document.getElementById('tl').innerHTML = h;
+        document.getElementById('cur').innerHTML = 't = ' + s.t + ', k = ' + s.k + ': r<sub>' + s.k + '</sub> 항의 가중치 = <span class="t-blue">' + fmt(c.past, 3) + '</span> × <span class="t-orange">' + fmt(c.fut, 3) + '</span> = ' + fmt(c.past * c.fut, 3) + (nf ? ' <span class="faint">(미래 보정 제거: 주황 = 1)</span>' : '');
+        document.getElementById('stats').innerHTML = [stat('현재까지의 곱 Π<sub>1..t</sub> w', fmt(c.past, 3), 'blue'), stat('미래 보정 Π<sub>t+1..k</sub> w', nf ? '1 (제거)' : fmt(c.fut, 3), 'orange'),
+          stat('제거된 과거 reward 합', fmt(c.removedPast, 0) + ' (t 이전 ' + (s.t - 1) + '개)', 'gray'), stat('reward-to-go (미래 보정 포함)', fmt(s.cFull.rtgFull, 3), ''), stat('reward-to-go (미래 보정 없음)', fmt(s.cFull.rtgNoFut, 3), '')].join('');
+        const rows = []; for (let k = s.t; k <= T; k++) { const ck = M.causalTerms(nf ? s.w.map((x, i) => (i < s.t ? x : 1)) : s.w, s.r, s.t, k); rows.push('<tr' + (k === s.k ? ' style="font-weight:650"' : '') + '><td>' + k + '</td><td class="mono">' + s.r[k - 1] + '</td><td class="mono t-orange">' + fmt(ck.fut, 3) + '</td><td class="mono">' + fmt(s.r[k - 1] * ck.fut, 3) + '</td></tr>'); }
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>k</th><th>r<sub>k</sub></th><th>미래 보정</th><th>보정된 r<sub>k</sub></th></tr></thead><tbody>' + rows.join('') + '<tr><th colspan="3">합 × 현재까지의 곱 ' + fmt(c.past, 3) + '</th><td class="mono">' + fmt(c.past * (nf ? s.cFull.rtgNoFut : s.cFull.rtgFull), 3) + '</td></tr></tbody>';
+        const n = T - s.t;
+        document.getElementById('exp').innerHTML = 't 이후 ' + n + ' step의 reward 기댓값 (행동 R = 1):<br>• 미래 보정 포함: E = ' + n + ' × π<sub>new</sub>(R) = <b class="t-blue">' + fmt(n * s.pNew, 2) + '</b> — new policy의 가치<br>• 미래 보정 제거: E = ' + n + ' × π<sub>old</sub>(R) = <b class="t-orange">' + fmt(n * s.pOld, 2) + '</b> — <b>old policy의 가치</b><br>제거하면 Q<sup>π<sub>new</sub></sup> 대신 Q<sup>π<sub>old</sub></sup>(따라서 old policy의 advantage)를 쓰게 됩니다. 차이 ' + fmt(n * (s.pNew - s.pOld), 2) + '은 두 policy가 비슷할수록 작아집니다.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { ctl.seed.set(ctl.seed.get() >= 99 ? 1 : ctl.seed.get() + 1, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { noFut.checked = false; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
