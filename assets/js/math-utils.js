@@ -1349,6 +1349,156 @@
     const jOld = dOld * pOld, jNew = dNew * pNew;
     return { sr, ar, jOld, jNew, exact: jOld > 0 ? jNew / jOld : (jNew > 0 ? Infinity : NaN), actionOnly: ar };
   }
+  /* ---------- Lecture 9 Part 3: PPO 개발 ---------- */
+  /** 2D Gaussian: θ = {mx, my, u1, l21, u2}, Cholesky L = [[e^u1, 0], [l21, e^u2]] → Σ = L Lᵀ (항상 양의 정부호) */
+  function chol2FromAxes(mx, my, s1, s2, phi) {
+    const c = Math.cos(phi), s = Math.sin(phi);
+    const a = s1 * s1 * c * c + s2 * s2 * s * s, d = s1 * s1 * s * s + s2 * s2 * c * c, b = (s1 * s1 - s2 * s2) * c * s;
+    const l11 = Math.sqrt(a), l21 = b / l11, l22 = Math.sqrt(Math.max(1e-12, d - l21 * l21));
+    return { mx, my, u1: Math.log(l11), l21, u2: Math.log(l22) };
+  }
+  function cov2(p) { const l11 = Math.exp(p.u1), l22 = Math.exp(p.u2); return { s11: l11 * l11, s12: l11 * p.l21, s22: p.l21 * p.l21 + l22 * l22 }; }
+  /** 공분산의 주축: 표준편차 s1 ≥ s2, 장축 각도 phi (rad) */
+  function axes2(p) {
+    const { s11, s12, s22 } = cov2(p), tr = s11 + s22, det = s11 * s22 - s12 * s12, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    const e1 = tr / 2 + disc, e2 = Math.max(0, tr / 2 - disc);
+    return { s1: Math.sqrt(e1), s2: Math.sqrt(e2), phi: 0.5 * Math.atan2(2 * s12, s11 - s22) };
+  }
+  /** log π(a) 와 θ = (mx, my, u1, l21, u2)에 대한 gradient */
+  function gauss2Grad(ax, ay, p) {
+    const l11 = Math.exp(p.u1), l22 = Math.exp(p.u2), d1 = ax - p.mx, d2 = ay - p.my;
+    const z1 = d1 / l11, z2 = (d2 - p.l21 * z1) / l22;
+    const lp = -Math.log(2 * Math.PI) - p.u1 - p.u2 - 0.5 * (z1 * z1 + z2 * z2);
+    const g2 = z2 / l22, g1 = (z1 - p.l21 * g2) / l11;
+    return { lp, g: [g1, g2, -1 + z1 * z1 - (z1 * z2 * p.l21) / l22, (z1 * z2) / l22, -1 + z2 * z2] };
+  }
+  function gauss2LogPdf(ax, ay, p) { return gauss2Grad(ax, ay, p).lp; }
+  /** r(a) = Rmax·exp(−‖a − a*‖² / (2σ_r²)) − c */
+  function reward2(ax, ay, rw) { return rw.Rmax * Math.exp(-((ax - rw.x) ** 2 + (ay - rw.y) ** 2) / (2 * rw.sr * rw.sr)) - rw.c; }
+  /** 정확한 J = E_{a~N(μ,Σ)}[r(a)] = Rmax·σ_r² / √det(Σ + σ_r² I) · exp(−½ (μ − a*)ᵀ (Σ + σ_r² I)⁻¹ (μ − a*)) − c */
+  function reward2J(p, rw) {
+    const { s11, s12, s22 } = cov2(p), v = rw.sr * rw.sr, a = s11 + v, b = s12, d = s22 + v, det = a * d - b * b;
+    const x = p.mx - rw.x, y = p.my - rw.y, q = (d * x * x - 2 * b * x * y + a * y * y) / det;
+    return (rw.Rmax * v / Math.sqrt(det)) * Math.exp(-0.5 * q) - rw.c;
+  }
+  function gauss2Sample(p, n, rng) {
+    const l11 = Math.exp(p.u1), l22 = Math.exp(p.u2), out = [];
+    for (let i = 0; i < n; i++) { const z1 = randn(rng), z2 = randn(rng); out.push([p.mx + l11 * z1, p.my + p.l21 * z1 + l22 * z2]); }
+    return out;
+  }
+  /** KL(π_old ‖ π_new) for 2D Gaussians */
+  function gauss2KL(po, pn) {
+    const A = cov2(po), B = cov2(pn), detA = A.s11 * A.s22 - A.s12 ** 2, detB = B.s11 * B.s22 - B.s12 ** 2;
+    const i11 = B.s22 / detB, i12 = -B.s12 / detB, i22 = B.s11 / detB, dx = pn.mx - po.mx, dy = pn.my - po.my;
+    const tr = i11 * A.s11 + 2 * i12 * A.s12 + i22 * A.s22, q = i11 * dx * dx + 2 * i12 * dx * dy + i22 * dy * dy;
+    return 0.5 * (tr + q - 2 + Math.log(detB / detA));
+  }
+  /** old policy 샘플 (보상, baseline = 평균 보상인 advantage, old log 확률) */
+  function gauss2Batch(pOld, rw, N, seed) {
+    const xs = gauss2Sample(pOld, N, makeRng(seed)).map(([ax, ay]) => ({ ax, ay, r: reward2(ax, ay, rw), lpOld: gauss2LogPdf(ax, ay, pOld) }));
+    const b = xs.reduce((s, x) => s + x.r, 0) / N;
+    return xs.map((x) => ({ ...x, A: x.r - b }));
+  }
+  /** L^IS(θ') = (1/N) Σ ρ_i Â_i, ρ_i = exp(log π_θ'(a_i) − log π_old(a_i)) 와 gradient */
+  function surrogate2(p, batch) {
+    const n = batch.length, g = [0, 0, 0, 0, 0], ratios = [];
+    let L = 0;
+    batch.forEach((x) => { const r = gauss2Grad(x.ax, x.ay, p), rho = Math.exp(r.lp - x.lpOld); ratios.push(rho); L += rho * x.A; for (let j = 0; j < 5; j++) g[j] += rho * x.A * r.g[j]; });
+    return { L: L / n, grad: g.map((v) => v / n), ratios };
+  }
+  /** gradient ascent 1 step. gradient norm을 maxNorm으로 자르고 주축 표준편차의 log는 ≥ log(1e-3) */
+  function surrogate2Step(p, batch, lr, maxNorm = 5) {
+    const s = surrogate2(p, batch), nrm = Math.hypot(...s.grad), f = nrm > maxNorm ? maxNorm / nrm : 1, k = ['mx', 'my', 'u1', 'l21', 'u2'];
+    const q = { ...p }; k.forEach((key, j) => { q[key] += lr * f * s.grad[j]; });
+    q.u1 = Math.max(Math.log(1e-3), q.u1); q.u2 = Math.max(Math.log(1e-3), q.u2);
+    return { p: k.every((key) => Number.isFinite(q[key])) ? q : p, gnorm: nrm };
+  }
+  /** 마할라노비스 거리² (a − μ)ᵀ Σ⁻¹ (a − μ) */
+  function mahal2(ax, ay, p) { const l11 = Math.exp(p.u1), l22 = Math.exp(p.u2), z1 = (ax - p.mx) / l11, z2 = (ay - p.my - p.l21 * z1) / l22; return z1 * z1 + z2 * z2; }
+
+  /** 행동 2개 IS: old/new에서 오른쪽 확률 qo, qn, 보상 rL, rR, batch N */
+  function twoActionIS(qo, qn, rL, rR, N) {
+    const rhoL = qo < 1 ? (1 - qn) / (1 - qo) : (qn < 1 ? Infinity : NaN), rhoR = qo > 0 ? qn / qo : (qn > 0 ? Infinity : NaN);
+    const J = (1 - qn) * rL + qn * rR, Jold = (1 - qo) * rL + qo * rR;
+    const m2 = (qo < 1 ? (1 - qo) * (rhoL * rL) ** 2 : 0) + (qo > 0 ? qo * (rhoR * rR) ** 2 : 0);
+    const Ew2 = (qo < 1 ? (1 - qo) * rhoL * rhoL : 0) + (qo > 0 ? qo * rhoR * rhoR : 0);
+    const mean = (qo < 1 ? (1 - qn) * rL : 0) + (qo > 0 ? qn * rR : 0); // IS 추정량의 기댓값 (old가 덮는 행동만)
+    return { rhoL, rhoR, J, Jold, mean, bias: mean - J, varTheory: (m2 - mean * mean) / N, pMissL: qo ** N, pMissR: (1 - qo) ** N, essExpected: N / Ew2, Ew2 };
+  }
+  function twoActionBatch(qo, qn, rL, rR, N, rng) {
+    const t = twoActionIS(qo, qn, rL, rR, N); let nR = 0;
+    for (let i = 0; i < N; i++) if (rng() < qo) nR++;
+    const nL = N - nR, wL = nL ? t.rhoL : 0, wR = nR ? t.rhoR : 0, sw = nL * wL + nR * wR, sw2 = nL * wL * wL + nR * wR * wR;
+    return { nL, nR, est: (nL * wL * rL + nR * wR * rR) / N, naive: (nL * rL + nR * rR) / N, ess: sw2 > 0 ? (sw * sw) / sw2 : 0, sumW: sw, shareL: sw > 0 ? (nL * wL) / sw : 0, shareR: sw > 0 ? (nR * wR) / sw : 0 };
+  }
+  function twoActionRepeat(qo, qn, rL, rR, N, M, seed) { const rng = makeRng(seed), out = []; for (let m = 0; m < M; m++) out.push(twoActionBatch(qo, qn, rL, rR, N, rng)); return out; }
+
+  /** Rollout buffer 예제: 1D 통로 0..5, 시작 2, 5 도착 시 +1 후 2로 리셋, 그 외 step −0.1. π(→|s) = σ(w·x + b), x = (s − 2.5)/2.5 */
+  const BUF = { start: 2, goal: 5, stepR: -0.1, goalR: 1 };
+  function bufP(th, s) { return 1 / (1 + Math.exp(-(th.w * ((s - 2.5) / 2.5) + th.b))); }
+  function bufLogP(th, s, a) { const p = bufP(th, s); return Math.log(a === 1 ? p : 1 - p); }
+  function bufRollout(th, T, seed) {
+    const rng = makeRng(seed), out = []; let s = BUF.start;
+    for (let t = 0; t < T; t++) {
+      const a = rng() < bufP(th, s) ? 1 : 0, s2 = Math.max(0, s + (a ? 1 : -1)), done = s2 === BUF.goal;
+      out.push({ s, a, r: done ? BUF.goalR : BUF.stepR, done }); s = done ? BUF.start : s2;
+    }
+    return out;
+  }
+  /** 고정 데이터: old log 확률, discounted reward-to-go (episode 경계에서 끊음), advantage = G − 평균 G */
+  function bufFreeze(th, tr, gamma) {
+    const G = Array(tr.length); let g = 0;
+    for (let t = tr.length - 1; t >= 0; t--) { g = tr[t].r + (tr[t].done ? 0 : gamma * g); G[t] = g; }
+    const b = G.reduce((s, x) => s + x, 0) / G.length;
+    return tr.map((x, t) => ({ ...x, lpOld: bufLogP(th, x.s, x.a), G: G[t], A: G[t] - b }));
+  }
+  /** 현재 θ로 new log 확률, ratio, gradient (1/T) Σ ρ_t A_t ∇log π */
+  function bufEval(th, buf) {
+    let gw = 0, gb = 0, L = 0;
+    const rows = buf.map((x) => { const lp = bufLogP(th, x.s, x.a), rho = Math.exp(lp - x.lpOld), d = x.a - bufP(th, x.s), xx = (x.s - 2.5) / 2.5; gw += rho * x.A * d * xx; gb += rho * x.A * d; L += rho * x.A; return { ...x, lpNew: lp, rho, rhoA: rho * x.A }; });
+    const T = buf.length;
+    return { rows, L: L / T, gw: gw / T, gb: gb / T };
+  }
+
+  /** PPO clipped 항 min(ρA, clip(ρ, 1−ε, 1+ε)A) */
+  function ppoClipTerm(rho, A, eps) { return Math.min(rho * A, Math.min(Math.max(rho, 1 - eps), 1 + eps) * A); }
+  /** 1D Gaussian bandit surrogate. eps = null이면 clipping 없음. clip된 항은 gradient 0 */
+  function surrogateClip(mu, sigma, muOld, sigOld, samples, eps) {
+    let L = 0, gMu = 0, gLs = 0, clipped = 0; const ratios = [];
+    samples.forEach(({ a, A }) => {
+      const r = Math.exp(gaussLogPdf(a, mu, sigma) - gaussLogPdf(a, muOld, sigOld)), z = (a - mu) / sigma; ratios.push(r);
+      const active = eps == null || !((A > 0 && r > 1 + eps) || (A < 0 && r < 1 - eps));
+      L += eps == null ? r * A : ppoClipTerm(r, A, eps);
+      if (active) { gMu += (r * A * (a - mu)) / (sigma * sigma); gLs += r * A * (z * z - 1); } else clipped++;
+    });
+    const n = samples.length;
+    return { L: L / n, gMu: gMu / n, gLs: gLs / n, ratios, clipFrac: clipped / n };
+  }
+  function ratioStats(ratios) {
+    const n = ratios.length, m = ratios.reduce((s, x) => s + x, 0) / n, v = ratios.reduce((s, x) => s + (x - m) ** 2, 0) / n, s2 = ratios.reduce((s, x) => s + x * x, 0);
+    return { mean: m, max: Math.max(...ratios), min: Math.min(...ratios), var: v, ess: s2 > 0 ? (n * m) ** 2 / s2 : 0 };
+  }
+  /** 1D Gaussian bandit 학습: K번 actor 업데이트마다 새 batch N개 수집 (K = 1이면 on-policy vanilla).
+      기록: 실제 J(정확), training surrogate(batch 평균 R + L), 독립 평가(새 샘플 evalM개 평균 보상), ratio 통계, ESS, KL(batch를 모은 policy ‖ 현재) */
+  function trainBandit({ U, K, N, lr, mu0, sd0, aStar, w, seed, evalM = 200, eps = null, noise = 0, maxNorm = Infinity }) {
+    let mu = mu0, sd = sd0, batch = null, mo = mu0, so = sd0, col = 0;
+    const evalRng = makeRng(seed * 7919 + 13), hist = [];
+    const rec = (k) => {
+      const s = surrogateClip(mu, sd, mo, so, batch, eps), st = ratioStats(s.ratios), mR = batch.reduce((q, x) => q + x.R, 0) / batch.length;
+      let ev = 0; for (let i = 0; i < evalM; i++) ev += banditR(mu + sd * randn(evalRng), aStar, w);
+      hist.push({ k, mu, sd, J: banditJ(mu, sd, aStar, w), train: mR + s.L, evalJ: ev / evalM, rmean: st.mean, rmax: st.max, rmin: st.min, rvar: st.var, ess: st.ess, kl: gaussKL(mo, so, mu, sd), col, clipFrac: s.clipFrac });
+    };
+    for (let u = 0; u < U; u++) {
+      if (u % K === 0) { mo = mu; so = sd; batch = banditSamples(mu, sd, aStar, w, N, seed * 1000 + col, noise); col++; }
+      if (u === 0) rec(0);
+      const s = surrogateClip(mu, sd, mo, so, batch, eps), gn = Math.hypot(s.gMu, s.gLs), f = gn > maxNorm ? maxNorm / gn : 1;
+      const m2 = mu + lr * f * s.gMu, s2 = Math.max(1e-3, sd * Math.exp(Math.max(-20, Math.min(20, lr * f * s.gLs))));
+      if (Number.isFinite(m2) && Number.isFinite(s2)) { mu = m2; sd = s2; }
+      rec(u + 1);
+    }
+    return { hist, collections: col, transitions: col * N };
+  }
+
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1400,6 +1550,8 @@
     gaussLogPdf, gaussPolicyGrad, gaussPolicyStep, isAnalysis, isSampleEstimates, isRepeated,
     trajectoryProbs, causalTerms, weightMoments, sampleTrajWeights, gridPolicy, gridMarginals, gridApproxJ, l1, gridRollouts,
     banditJ, banditR, gaussKL, surrogate, banditSamples, stateActionRatio,
+    chol2FromAxes, cov2, axes2, gauss2Grad, gauss2LogPdf, reward2, reward2J, gauss2Sample, gauss2KL, gauss2Batch, surrogate2, surrogate2Step, mahal2,
+    twoActionIS, twoActionBatch, twoActionRepeat, BUF, bufP, bufLogP, bufRollout, bufFreeze, bufEval, ppoClipTerm, surrogateClip, ratioStats, trainBandit,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

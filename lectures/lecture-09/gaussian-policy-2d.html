@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2D Gaussian Policy: Surrogate Objective vs True Expected Reward · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="2차원 연속 행동 공간의 보상 heatmap 위에서 old policy 샘플을 고정하고 Gaussian policy의 평균과 공분산(Cholesky)을 importance sampling surrogate로 gradient ascent하며, surrogate L^IS와 정확한 실제 기대 보상 J, 독립 평가 추정, KL, 공분산 변화를 비교해 과도한 최적화를 보여주는 위젯 (Widget 2·3 연동)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .hm-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 720px) { .hm-wrap { grid-template-columns: minmax(0,1fr); } }
+    #hm { width: 100%; max-width: 460px; display: block; margin: 0 auto; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .tag-manual { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--c-red-bg); color: var(--c-red); font-weight: 650; }
+    .tag-opt { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--c-green-bg); color: var(--c-green); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 단계별 비교</a></li><li><a href="gaussian-policy-2d.html" aria-current="page">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑱ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 13</div>
+      <h1>2D Gaussian Policy: Surrogate Objective vs True Expected Reward</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 샘플로 계속 올리면 policy가 샘플에 맞춰진다</h2>
+      <p>Old policy π<sub>θ</sub>로 행동 N개를 뽑아 보상과 advantage를 계산한 뒤, 그 샘플 위치는 고정한 채 new policy π<sub>θ′</sub>의 평균과 공분산을 L<sup>IS</sup>가 커지도록 gradient ascent 합니다. L<sup>IS</sup>는 기존 샘플 위치에서의 확률 비율만 보므로, 샘플이 없는 영역에서 policy가 무엇을 하는지는 직접 평가하지 않습니다. 그래서 L<sup>IS</sup>는 계속 오르는데 실제 기대 보상 J(θ′)는 떨어지는 일이 생깁니다. 이 위젯은 2D heatmap(Widget 2)과 두 값의 비교(Widget 3)를 한 화면에 연동했습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="2D Gaussian Policy: Surrogate Objective vs True Expected Reward widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">2차원 연속 행동 공간의 Gaussian policy — 수식</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">보상: <var>r</var>(<b>a</b>) = <var>R</var><sub>max</sub> exp(−‖<b>a</b> − <b>a</b>*‖² / (2σ<sub><var>r</var></sub>²)) − <var>c</var>, &nbsp; <var>R</var><sub>max</sub> = 1, <var>c</var> = 0.2</div>
+          <div class="eq eq--wrap">Policy: π<sub>θ</sub>(<b>a</b>) = 𝒩(<b>μ</b><sub>θ</sub>, Σ<sub>θ</sub>), &nbsp; Σ<sub>θ</sub> = <var>L</var><var>L</var><sup>T</sup>, &nbsp; <var>L</var> = [[e<sup><var>u</var><sub>1</sub></sup>, 0], [<var>l</var><sub>21</sub>, e<sup><var>u</var><sub>2</sub></sup>]] (Cholesky — 항상 양의 정부호)</div>
+          <div class="eq eq--wrap"><b>Widget 3</b> &nbsp; <var>L</var><sup>IS</sup>(θ′) = (1/<var>N</var>) Σ<sub><var>i</var></sub> (π<sub>θ′</sub>(<b>a</b><sub><var>i</var></sub>) / π<sub>θ</sub>(<b>a</b><sub><var>i</var></sub>)) <var>Â</var><sub><var>i</var></sub>, &nbsp; <var>Â</var><sub><var>i</var></sub> = <var>r</var>(<b>a</b><sub><var>i</var></sub>) − (1/<var>N</var>)Σ<var>r</var> &nbsp; vs &nbsp; <var>J</var>(θ′) = E<sub><b>a</b>~π<sub>θ′</sub></sub>[<var>r</var>(<b>a</b>)] (Gaussian 적분으로 정확히)</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="hm-wrap">
+        <div class="panel">
+          <div class="panel__title">Widget 2 · 보상 heatmap과 policy (2σ 타원)</div>
+          <svg id="hm" role="img" aria-label="보상 heatmap 위의 old policy 점선 타원, new policy 실선 타원, 고정된 old 샘플"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-orange">- - <span class="muted">old policy π<sub>θ</sub> (데이터 수집, 고정)</span></span>
+            <span class="legend__item t-blue">— <span class="muted">new policy π<sub>θ′</sub></span></span>
+            <span class="legend__item t-green">● <span class="muted">Â &gt; 0</span></span>
+            <span class="legend__item t-red">● <span class="muted">Â &lt; 0 (크기 ∝ |Â|, 고리 = ratio &gt; 3)</span></span>
+          </div>
+          <p class="faint" style="margin:6px 0 0">배경: 노랑 = 높은 보상, 보라·파랑 = 낮은 보상. ✕ = 보상 peak <b>a</b>*.</p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Widget 3 · Surrogate vs 실제 기대 보상</div>
+          <svg class="viz" id="hist" role="img" aria-label="gradient step에 따른 surrogate 예측, 실제 J, 독립 평가 추정"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-blue">— <span class="muted">J(θ) + L<sup>IS</sup> (학습 데이터로 본 예측)</span></span>
+            <span class="legend__item t-green">— <span class="muted">실제 J(θ′) (정확)</span></span>
+            <span class="legend__item t-gray">● <span class="muted">독립 평가 샘플 2000개 평균</span></span>
+          </div>
+          <svg class="viz" id="kl" role="img" aria-label="KL divergence와 공분산 주축 비율" style="margin-top:8px"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">학습 데이터: ratio가 큰 순 8개 (위치는 고정, ratio만 변함)</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="mx"><span class="name">old policy 평균 μ<sub>x</sub></span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="mx" min="-2" max="2" step="0.1" value="0"><input type="number" data-for="mx" step="0.1" aria-label="mx 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="my"><span class="name">old policy 평균 μ<sub>y</sub></span><span class="hint">-2 – 2</span></label>
+              <div class="control__row"><input type="range" id="my" min="-2" max="2" step="0.1" value="0"><input type="number" data-for="my" step="0.1" aria-label="my 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="s1"><span class="name">주축 1 표준편차</span><span class="hint">0.2 – 2</span></label>
+              <div class="control__row"><input type="range" id="s1" min="0.2" max="2" step="0.05" value="1"><input type="number" data-for="s1" step="0.05" aria-label="s1 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="s2"><span class="name">주축 2 표준편차</span><span class="hint">0.2 – 2</span></label>
+              <div class="control__row"><input type="range" id="s2" min="0.2" max="2" step="0.05" value="1"><input type="number" data-for="s2" step="0.05" aria-label="s2 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="ang"><span class="name">회전 각도 (°)</span><span class="hint">-90 – 90</span></label>
+              <div class="control__row"><input type="range" id="ang" min="-90" max="90" step="5" value="0"><input type="number" data-for="ang" step="5" aria-label="ang 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-green">
+              <label class="control__label" for="px"><span class="name">Reward peak x</span><span class="hint">-2.5 – 2.5</span></label>
+              <div class="control__row"><input type="range" id="px" min="-2.5" max="2.5" step="0.1" value="1.5"><input type="number" data-for="px" step="0.1" aria-label="px 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="py"><span class="name">Reward peak y</span><span class="hint">-2.5 – 2.5</span></label>
+              <div class="control__row"><input type="range" id="py" min="-2.5" max="2.5" step="0.1" value="1"><input type="number" data-for="py" step="0.1" aria-label="py 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="pw"><span class="name">Reward peak 너비 σ<sub>r</sub></span><span class="hint">0.3 – 2</span></label>
+              <div class="control__row"><input type="range" id="pw" min="0.3" max="2" step="0.05" value="0.7"><input type="number" data-for="pw" step="0.05" aria-label="pw 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">샘플 개수 N</span><span class="hint">5 – 100</span></label>
+              <div class="control__row"><input type="range" id="N" min="5" max="100" step="1" value="20"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.01 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.01" max="0.3" step="0.01" value="0.05"><input type="number" data-for="lr" step="0.01" aria-label="lr 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">batch seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="5"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="g1">Gradient step 1번</button>
+          <button type="button" class="btn btn--primary" id="g10">Gradient step 10번</button>
+          <button type="button" class="btn" id="newBatch">새 batch 수집 (θ ← θ′)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="preset-row">
+          <button type="button" class="btn" id="pr1">① 초기 policy</button>
+          <button type="button" class="btn" id="pr2">② 실제 최적화: 점진적 (KL ≤ 0.2에서 멈춤)</button>
+          <button type="button" class="btn" id="pr3">③ 실제 최적화: 과도 (300 step)</button>
+          <button type="button" class="btn" id="pr4">수동 예시: 길고 좁은 policy</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>처음 수십 step은 잘 맞습니다.</b> 기본값에서 J(θ) + L<sup>IS</sup>와 실제 J가 함께 오르고, 타원이 보상 peak 쪽으로 움직입니다.</li>
+        <li><b>그다음 L<sup>IS</sup>만 폭발합니다.</b> ③ 과도 버튼(300 step)을 누르면 policy가 Â가 큰 샘플 몇 개 위에 아주 좁게 모여, 그 샘플의 ratio가 수십~수백 배가 됩니다. 기본값에서 L<sup>IS</sup>는 10 이상(예측 J ≈ 11)까지 오르지만 실제 J는 0.3 근처에 머물고, 최고점(약 135 step)보다 오히려 조금 떨어집니다. 평균뿐 아니라 공분산(주축 길이, 비율, 회전)까지 크게 변하는 것을 확인하세요. seed에 따라 J가 크게 떨어지기도, 거의 유지되기도 하지만 L<sup>IS</sup>의 과대평가는 공통입니다.</li>
+        <li><b>샘플이 없는 곳은 평가되지 않습니다.</b> “old 2σ 밖의 new 확률”은 new policy가 기존 데이터가 거의 없는 영역에 둔 확률입니다. 이 값이 커질수록 L<sup>IS</sup>가 알려 주는 것이 줄어듭니다.</li>
+        <li><b>학습 데이터와 평가 데이터를 구분합니다.</b> L<sup>IS</sup>는 old batch(학습 데이터)로, 회색 점은 new policy에서 새로 뽑은 독립 샘플 2000개로 계산합니다. 회색 점은 실제 J(정확식)를 잘 따라가지만 L<sup>IS</sup>는 아닙니다.</li>
+        <li><b>② vs ③ vs 수동 예시.</b> ②와 ③은 실제 gradient ascent 결과이고(초록 태그), “수동 예시”는 Â가 가장 큰 샘플 위에 길고 좁은 타원을 직접 놓은 설명용 policy입니다(빨간 태그) — 최적화 결과가 아닙니다.</li>
+        <li><b>가정.</b> 1-step(bandit) 문제라 상태 분포 문제는 없습니다. baseline = batch 평균 보상. gradient는 (μ<sub>x</sub>, μ<sub>y</sub>, u<sub>1</sub>, l<sub>21</sub>, u<sub>2</sub>)에 대한 정확한 미분이며, 한 step이 폭주하지 않도록 gradient norm을 1로 자르고 Cholesky 대각은 10⁻³ 이상으로 둡니다(이것은 PPO clipping이 아닙니다). 타원은 마할라노비스 거리 2(약 86% 확률) 등고선입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = {}; ['mx', 'my', 's1', 's2', 'ang', 'px', 'py', 'pw', 'N', 'seed'].forEach((k) => { ctl[k] = RLW.control(k, resetAll); }); ctl.lr = RLW.control('lr', update);
+      const VIR = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+      const col = (u) => { u = Math.max(0, Math.min(1, u)) * 4; const i = Math.min(3, Math.floor(u)), f = u - i, a = VIR[i], b = VIR[i + 1]; return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',') + ')'; };
+      let pOld, p, batch, hist, mode, nCol, evalPts;
+      const rw = () => ({ x: ctl.px.get(), y: ctl.py.get(), sr: ctl.pw.get(), Rmax: 1, c: 0.2 });
+      function snap(k) {
+        const R = rw(), s = M.surrogate2(p, batch), rng = M.makeRng(777 + k), ev = M.gauss2Sample(p, 2000, rng);
+        const out = ev.filter(([x, y]) => M.mahal2(x, y, pOld) > 4).length / ev.length;
+        return { k, J: M.reward2J(p, R), L: s.L, Jold: M.reward2J(pOld, R), evalJ: ev.reduce((q, [x, y]) => q + M.reward2(x, y, R), 0) / ev.length, kl: M.gauss2KL(pOld, p), ratios: s.ratios, out, ax: M.axes2(p) };
+      }
+      function collect() { batch = M.gauss2Batch(pOld, rw(), ctl.N.get(), ctl.seed.get() * 100 + nCol); p = { ...pOld }; hist = []; hist.push(snap(0)); mode = 'opt'; }
+      function resetAll() { pOld = M.chol2FromAxes(ctl.mx.get(), ctl.my.get(), ctl.s1.get(), ctl.s2.get(), (ctl.ang.get() * Math.PI) / 180); nCol = 0; collect(); update(); }
+      function step(n, stopKL) {
+        if (mode !== 'opt') collect();
+        for (let i = 0; i < n; i++) { p = M.surrogate2Step(p, batch, ctl.lr.get(), 1).p; const s = snap(hist.length); hist.push(s); if (stopKL != null && s.kl > stopKL) break; }
+        update();
+      }
+      function ellipse(el, X, Y, q, cls, dashed) {
+        const l11 = Math.exp(q.u1), l22 = Math.exp(q.u2); let d = '';
+        for (let i = 0; i <= 96; i++) { const t = (i / 96) * 2 * Math.PI, z1 = 2 * Math.cos(t), z2 = 2 * Math.sin(t); d += (i ? 'L' : 'M') + X(q.mx + l11 * z1).toFixed(1) + ',' + Y(q.my + q.l21 * z1 + l22 * z2).toFixed(1); }
+        const at = { d, fill: 'none', class: cls, 'stroke-width': dashed ? 2.2 : 2.6 }; if (dashed) at['stroke-dasharray'] = '6 4'; svg('path', at, el);
+        svg('circle', { cx: X(q.mx), cy: Y(q.my), r: 3.5, class: cls.replace('stroke', 'fill') }, el);
+      }
+      function render() {
+        const cur = hist[hist.length - 1], R = rw(), best = hist.reduce((b, h) => (h.J > b.J ? h : b), hist[0]);
+        const rs = cur.ratios, rmax = Math.max(...rs), sw = rs.reduce((a, b) => a + b, 0), sw2 = rs.reduce((a, b) => a + b * b, 0), ess = (sw * sw) / sw2;
+        document.getElementById('stats').innerHTML = [
+          stat('Gradient step', mode === 'opt' ? String(cur.k) : '—', ''),
+          stat('L<sup>IS</sup>(θ′) (학습 데이터)', fmt(cur.L, 3), cur.L > 0.3 ? 'red' : 'blue'),
+          stat('실제 J(θ′)', fmt(cur.J, 3) + ' (old ' + fmt(cur.Jold, 3) + ')', cur.J < best.J - 0.02 ? 'red' : 'green'),
+          stat('독립 평가 추정', fmt(cur.evalJ, 3), ''),
+          stat('KL(π<sub>θ</sub> ‖ π<sub>θ′</sub>)', cur.kl > 999 ? cur.kl.toExponential(1) : fmt(cur.kl, 3), cur.kl > 0.5 ? 'red' : 'green'),
+          stat('주축 σ (큰/작은), 각도', fmt(cur.ax.s1, 2) + ' / ' + fmt(cur.ax.s2, 3) + ', ' + fmt((cur.ax.phi * 180) / Math.PI, 0) + '°', cur.ax.s1 / cur.ax.s2 > 5 ? 'red' : ''),
+          stat('ratio 최대 · ESS', (rmax > 1e4 ? rmax.toExponential(1) : fmt(rmax, 2)) + ' · ' + fmt(ess, 1) + '/' + rs.length, rmax > 3 ? 'red' : ''),
+          stat('old 2σ 밖의 new 확률', fmt(100 * cur.out, 1) + '%', cur.out > 0.3 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        if (mode === 'manual') { v.innerHTML = '<span class="tag-manual">수동 예시 · 최적화 결과 아님</span> Â가 가장 큰 샘플 위에 길고 좁은 policy를 직접 놓았습니다. 그 샘플의 ratio가 ' + fmt(rmax, 0) + '배라 L<sup>IS</sup> = ' + fmt(cur.L, 3) + '로 크게 보이지만, 실제 J = ' + fmt(cur.J, 3) + '입니다. L<sup>IS</sup>는 샘플 몇 개의 위치만 보기 때문에 이런 policy를 “좋다”고 평가합니다.'; v.className = 'callout callout--warn'; }
+        else if (cur.k === 0) { v.innerHTML = '<span class="tag-opt">실제 최적화</span> θ′ = θ: 모든 ratio = 1, L<sup>IS</sup> = 0입니다. Gradient step을 누르거나 ②, ③ 버튼으로 비교해 보세요.'; v.className = 'callout'; }
+        else if (cur.J < best.J - 0.02) { v.innerHTML = '<span class="tag-opt">실제 최적화</span> ⚠ <b>과도한 최적화</b>: L<sup>IS</sup>는 ' + fmt(cur.L, 3) + '까지 올랐지만 실제 J는 최고점 ' + fmt(best.J, 3) + '(step ' + best.k + ')보다 ' + fmt(best.J - cur.J, 3) + ' 낮습니다. 공분산 주축 비율 ' + fmt(cur.ax.s1 / cur.ax.s2, 1) + ':1 — policy가 몇 개 샘플에 맞춰 길고 좁아졌습니다.'; v.className = 'callout callout--warn'; }
+        else if (cur.Jold + cur.L - cur.J > 0.3) { v.innerHTML = '<span class="tag-opt">실제 최적화</span> ⚠ <b>과도한 최적화</b>: 학습 데이터로 본 예측 J(θ) + L<sup>IS</sup> = ' + fmt(cur.Jold + cur.L, 2) + '인데 실제 J(θ′) = ' + fmt(cur.J, 3) + '입니다(보상 최대값은 0.8). ratio 최대 ' + fmt(rmax, 1) + '배, ESS ' + fmt(ess, 1) + '/' + rs.length + ' — 몇 개 샘플에 맞춰진 policy를 surrogate가 과대평가하고 있습니다.'; v.className = 'callout callout--warn'; }
+        else { v.innerHTML = '<span class="tag-opt">실제 최적화</span> 아직 L<sup>IS</sup>와 실제 J가 같은 방향으로 움직입니다 (KL = ' + fmt(cur.kl, 3) + ').'; v.className = 'callout'; }
+        // heatmap
+        const el = document.getElementById('hm'); clear(el); const S = 440, pad = 34, D = [-3, 3], G = 44; el.setAttribute('viewBox', '0 0 ' + (S + pad) + ' ' + (S + pad));
+        const X = RLW.linearScale(D[0], D[1], pad, S + pad - 6), Y = RLW.linearScale(D[0], D[1], S - 6, 0), cw = (S - 6) / G, lo = -R.c, hi = R.Rmax - R.c;
+        for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const ax = D[0] + ((i + 0.5) / G) * 6, ay = D[0] + ((j + 0.5) / G) * 6; svg('rect', { x: pad + i * cw, y: S - 6 - (j + 1) * cw, width: cw + 0.4, height: cw + 0.4, fill: col((M.reward2(ax, ay, R) - lo) / (hi - lo)) }, el); }
+        [-3, -2, -1, 0, 1, 2, 3].forEach((t) => { svg('text', { x: X(t), y: S + 12, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el); svg('text', { x: pad - 5, y: Y(t) + 3, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: String(t) }, el); });
+        svg('text', { x: pad + (S - 6) / 2, y: S + 27, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: 'action x' }, el);
+        svg('text', { x: 10, y: (S - 6) / 2, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', transform: 'rotate(-90 10 ' + (S - 6) / 2 + ')', text: 'action y' }, el);
+        svg('path', { d: 'M' + (X(R.x) - 6) + ',' + (Y(R.y) - 6) + 'l12,12m0,-12l-12,12', class: 'stroke-red', 'stroke-width': 2.5 }, el);
+        const amax = Math.max(1e-9, ...batch.map((b) => Math.abs(b.A)));
+        batch.forEach((b, i) => { const cx = X(b.ax), cy = Y(b.ay); if (cx < pad || cx > S + pad || cy < 0 || cy > S) return; const r = 2.5 + 5 * Math.abs(b.A) / amax;
+          if (rs[i] > 3) svg('circle', { cx, cy, r: r + 4, fill: 'none', class: 'stroke-red', 'stroke-width': 2 }, el);
+          svg('circle', { cx, cy, r, class: b.A > 0 ? 'fill-green' : 'fill-red', stroke: '#fff', 'stroke-width': 1 }, el); });
+        ellipse(el, X, Y, pOld, 'stroke-orange', true); ellipse(el, X, Y, p, 'stroke-blue', false);
+        // history
+        const he = document.getElementById('hist'), K = Math.max(20, hist.length - 1), w = Math.max(280, Math.min(440, he.clientWidth || 440));
+        const yv = hist.flatMap((h) => [h.J, Math.min(2, h.Jold + h.L), h.evalJ]), y0 = Math.min(-0.25, ...yv), y1 = Math.max(0.6, ...yv) + 0.05;
+        if (mode === 'opt') RLW.xyChart(he, { width: w, height: 220, xDomain: [0, K], yDomain: [y0, y1], xLabel: 'gradient step', yLabel: '기대 보상', yFormat: (q) => fmt(q, 1),
+          lines: [{ points: hist.map((h) => [h.k, Math.min(2, h.Jold + h.L)]), className: 'stroke-blue', width: 2 }, { points: hist.map((h) => [h.k, h.J]), className: 'stroke-green', width: 2 }],
+          points: hist.filter((h, i) => i % Math.max(1, Math.round(hist.length / 40)) === 0).map((h) => ({ x: h.k, y: h.evalJ, className: 'fill-gray', r: 2.5 })), hlines: [{ y: hist[0].Jold, className: 'stroke-orange', label: 'J(θ)', textClass: 'fill-orange' }] });
+        else { clear(he); he.setAttribute('viewBox', '0 0 ' + w + ' 220'); svg('text', { x: w / 2, y: 110, 'text-anchor': 'middle', 'font-size': 13, class: 'label-muted', text: '수동 예시는 최적화 과정이 없습니다 (위 숫자만 비교)' }, he); }
+        const ke = document.getElementById('kl');
+        if (mode === 'opt') RLW.xyChart(ke, { width: w, height: 170, xDomain: [0, K], yDomain: [0, Math.max(5, ...hist.map((h) => Math.min(60, h.ax.s1 / h.ax.s2))) * 1.05], xLabel: 'gradient step', yLabel: '주축 비율 σ₁/σ₂', yFormat: (q) => fmt(q, 0),
+          lines: [{ points: hist.map((h) => [h.k, Math.min(60, h.ax.s1 / h.ax.s2)]), className: 'stroke-red', width: 2 }], hlines: [{ y: 1, className: 'stroke-gray', label: '원형', textClass: 'label-muted' }] });
+        else clear(ke);
+        const rows = batch.map((b, i) => ({ ...b, rho: rs[i] })).sort((a, b) => b.rho - a.rho).slice(0, 8), f = (x) => (Math.abs(x) > 1e4 ? x.toExponential(1) : fmt(x, 3));
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>a<sub>i</sub> = (x, y)</th><th>r(a<sub>i</sub>)</th><th>Â<sub>i</sub></th><th>π<sub>θ′</sub>/π<sub>θ</sub></th><th>ρ<sub>i</sub>Â<sub>i</sub> / N</th></tr></thead><tbody>' +
+          rows.map((b) => '<tr><td class="mono">(' + fmt(b.ax, 2) + ', ' + fmt(b.ay, 2) + ')</td><td class="mono">' + fmt(b.r, 3) + '</td><td class="mono ' + (b.A > 0 ? 't-green' : 't-red') + '">' + fmt(b.A, 3) + '</td><td class="mono' + (b.rho > 3 ? ' t-red' : '') + '">' + f(b.rho) + '</td><td class="mono">' + f((b.rho * b.A) / batch.length) + '</td></tr>').join('') + '</tbody>';
+      }
+      function update() { render(); }
+      document.getElementById('g1').addEventListener('click', () => step(1));
+      document.getElementById('g10').addEventListener('click', () => step(10));
+      document.getElementById('newBatch').addEventListener('click', () => { if (mode !== 'opt') return; pOld = { ...p }; nCol++; collect(); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); resetAll(); });
+      document.getElementById('pr1').addEventListener('click', () => { collect(); update(); });
+      document.getElementById('pr2').addEventListener('click', () => { collect(); step(400, 0.2); });
+      document.getElementById('pr3').addEventListener('click', () => { collect(); step(300); });
+      document.getElementById('pr4').addEventListener('click', () => {
+        collect(); const b = batch.reduce((m, x) => (x.A > m.A ? x : m), batch[0]); let dx = b.ax - pOld.mx, dy = b.ay - pOld.my; if (Math.hypot(dx, dy) < 1e-6) { dx = 1; dy = 0; }
+        p = M.chol2FromAxes(b.ax, b.ay, 1.6, 0.03, Math.atan2(dy, dx) + Math.PI / 2); mode = 'manual'; hist = [snap(0)]; update(); });
+      pOld = M.chol2FromAxes(ctl.mx.get(), ctl.my.get(), ctl.s1.get(), ctl.s2.get(), (ctl.ang.get() * Math.PI) / 180); nCol = 0; collect();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

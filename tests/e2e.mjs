@@ -1343,16 +1343,16 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
 }
 {
   const { page, ctx, errors } = await open(W9('pg-to-importance-sampling-map'));
-  check('L09-12 노드 12개, 시작 Vanilla PG, 번호 12', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 12'));
+  check('L09-18 노드 12개, 시작 Vanilla PG, 번호 18', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 18'));
   for (let i = 0; i < 11; i++) await page.click('#next');
-  check('L09-11 흐름 끝 → TRPO / PPO, 다음 비활성', (await text(page, '#title')).startsWith('TRPO / PPO') && (await page.isDisabled('#next')));
+  check('L09-18 흐름 끝 → PPO, 다음 비활성, PPO clipping 링크', (await text(page, '#title')) === 'PPO' && (await page.isDisabled('#next')) && (await page.getAttribute('#link', 'href')) === 'ppo-clipping.html');
   await page.click('#map g.node[data-k="is"]');
   check('L09-6 IS 노드 → 관련 위젯 링크', (await page.getAttribute('#link', 'href')) === 'importance-sampling.html');
   const bad = [];
-  for (const k of await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k))) { await page.click('#map g.node[data-k="' + k + '"]'); const hr = await page.getAttribute('#link', 'href'); const r = await page.request.get(BASE + 'lectures/lecture-09/' + hr); if (!r.ok()) bad.push(hr); }
+  for (const k of await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k))) { await page.click('#map g.node[data-k="' + k + '"]'); for (const hr of await page.$$eval('#link, #more a', (as) => as.map((a) => a.getAttribute('href')))) { const r = await page.request.get(BASE + 'lectures/lecture-09/' + hr); if (!r.ok()) bad.push(hr); } }
   check('L09-6 모든 링크가 실제 페이지', bad.length === 0, bad.join(','));
   const fl = await text(page, '.flow');
-  check('L09 flow nav 12개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 12 && fl.includes('근사와 surrogate objective'));
+  check('L09 flow nav 18개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 18 && fl.includes('PPO 알고리즘 개발'));
   const ord = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
   const eb = [];
   for (const [i, href] of ord.entries()) { await page.goto(BASE + W9(href.replace('.html', ''))); const e = await text(page, '.eyebrow'); if (+(e.match(/Widget (\d+)/) || [])[1] !== i + 1) eb.push(href + ':' + e); }
@@ -1524,6 +1524,87 @@ for (const width of [1000, 375]) {
     check('위젯 → "위젯 목록" 링크로 대시보드 복귀', page.url().startsWith(BASE));
   }
   await page.screenshot({ path: join(SHOTS, `dashboard-${width}.png`), fullPage: true });
+  await ctx.close();
+}
+
+/* ---------- L09 PPO (12–17) ---------- */
+{
+  const { page, ctx, errors } = await open(W9('pg-update-pipeline'));
+  check('L09-12 초기: 진행 0, 단계 8개씩', (await statVal(page, '진행')).startsWith('0 /') && (await page.locator('#pV li').count()) === 8 && (await page.locator('#pM li').count()) === 8);
+  for (let i = 0; i < 5; i++) await page.click('#step');
+  check('L09-12 5단계 후 vanilla actor 1번, multi는 old 고정 단계', (await statVal(page, 'Actor 업데이트')) === '1 / 0' && (await text(page, '#pM li.cur')).includes('Old policy 고정'));
+  await page.click('#toEnd');
+  check('L09-12 끝: actor 30/30, 수집 30/6, transition 600/120, 감소 80%', (await statVal(page, 'Actor 업데이트')) === '30 / 30' && (await statVal(page, '데이터 수집 횟수')) === '30 / 6' && (await statVal(page, '총 수집 transition')) === '600 / 120' && (await statVal(page, '감소율')) === '80.0%');
+  check('L09-12 성능 그래프 2개 + 설명', (await page.locator('#perfU path, #perfU polyline').count()) > 0 && (await text(page, '#perfNote')).includes('actor 30번 후'));
+  await setRange(page, 'K', 1);
+  check('L09-12 K = 1 → 감소율 0%', (await statVal(page, '감소율')) === '0.0%');
+  check('L09-12 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('gaussian-policy-2d'));
+  const num = (x) => parseFloat(String(x).replace('−', '-'));
+  check('L09-13 초기: L = 0, heatmap·타원·샘플', num(await statVal(page, 'L<sup>IS</sup>') ?? await statVal(page, '학습 데이터')) === 0 && (await page.locator('#hm rect').count()) > 1000 && (await page.locator('#hm path').count()) >= 3 && (await page.locator('#hm circle').count()) >= 20);
+  await page.click('#g10');
+  check('L09-13 10 step 후 step = 10, KL > 0', (await statVal(page, 'Gradient step')) === '10' && num(await statVal(page, 'KL')) > 0);
+  await page.click('#pr3');
+  const L3 = num(await statVal(page, '학습 데이터')), J3 = num(await statVal(page, '실제 J'));
+  check('L09-13 ③ 과도: step 300, L > 1, 과도한 최적화 경고', (await statVal(page, 'Gradient step')) === '300' && L3 > 1 && (await text(page, '#verdict')).includes('과도한 최적화'));
+  await page.click('#pr2');
+  check('L09-13 ② 점진적: KL ≤ 0.2 근처에서 멈춤', num(await statVal(page, 'KL')) < 0.25 && +(await statVal(page, 'Gradient step')) > 0);
+  await page.click('#pr4');
+  check('L09-13 수동 예시 → 빨간 태그, 단계 —', (await page.locator('#verdict .tag-manual').count()) === 1 && (await statVal(page, 'Gradient step')) === '—');
+  await page.click('#g1');
+  check('L09-13 수동 후 gradient step → 실제 최적화로 복귀', (await statVal(page, 'Gradient step')) === '1');
+  await setRange(page, 's1', 1.5); await setRange(page, 'ang', 45);
+  check('L09-13 주축 1.5, 회전 45° → 반영', (await statVal(page, '주축')).startsWith('1.50 / 1.000, 45°'));
+  check('L09-13 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('importance-ratio-variance'));
+  check('L09-14 기본: ρ 0.25·4, J 8.4, 미샘플 10.74%', (await statVal(page, 'ρ(왼쪽)')) === '0.250 · 4.000' && (await statVal(page, '실제 기대 보상')) === '8.400' && (await statVal(page, '못 뽑을 확률')).startsWith('10.74%'));
+  check('L09-14 기대 ESS 3.08 / N 10', (await statVal(page, 'ESS')).includes('/ 3.08'));
+  check('L09-14 막대 10개, 히스토그램', (await page.locator('#wbar rect').count()) === 10 && (await page.locator('#hist rect').count()) > 5);
+  await page.click('#resample');
+  await page.click('#same');
+  check('L09-14 New = Old → ESS = N, ratio 1', (await statVal(page, 'ρ(왼쪽)')) === '1.000 · 1.000' && (await statVal(page, 'ESS')).startsWith('10.00 / 10.00'));
+  check('L09-14 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('rollout-buffer'));
+  const col = async (c) => page.$$eval('#tbl tbody tr', (rs, c) => rs.map((r) => r.children[c].textContent).join('|'), c);
+  const fixed0 = await col(4) + (await col(5)), new0 = await col(6);
+  check('L09-15 초기: 행 10개, ratio 모두 1', (await page.locator('#tbl tbody tr').count()) === 10 && (await col(7)).split('|').every((x) => x === '1.000'));
+  await page.click('#upd'); await page.click('#upd');
+  check('L09-15 update 2번: 고정 열 그대로, new log π·ratio 변경, 표시', (await col(4)) + (await col(5)) === fixed0 && (await col(6)) !== new0 && (await page.locator('#tbl td.flash').count()) > 0 && (await text(page, '#log')).includes('#2'));
+  await page.click('#collect');
+  check('L09-15 새 batch → ratio 다시 1, 로그', (await col(7)).split('|').every((x) => x === '1.000') && (await text(page, '#log')).includes('새 batch 수집'));
+  check('L09-15 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('data-reuse-overfitting'));
+  const num = (x) => parseFloat(String(x).replace('−', '-'));
+  check('L09-16 기본: 과적합 경고, training > 1', (await text(page, '#verdict')).includes('과적합') && num(await statVal(page, 'Training surrogate')) > 1);
+  check('L09-16 수집 1 / 100', (await statVal(page, '수집 횟수')) === '1 / 100');
+  await setRange(page, 'K', 1);
+  check('L09-16 K = 1 → 재사용 = on-policy, 경고 없음', (await statVal(page, '수집 횟수')) === '100 / 100' && (await text(page, '#verdict')).includes('on-policy와 같습니다'));
+  check('L09-16 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('ppo-clipping'));
+  const num = (x) => parseFloat(String(x).replace('−', '-'));
+  check('L09-17 목적함수 그래프 2개, gradient 0 구간', (await page.locator('#pos path, #pos polyline').count()) > 0 && (await page.$eval('#pos', (e) => e.textContent)).includes('gradient 0'));
+  const kc = num((await statVal(page, 'PPO: J · 최대 KL')).split('·')[1]), kr = num((await statVal(page, 'Clipping 없음: J · 최대 KL')).split('·')[1]);
+  check('L09-17 기본: PPO KL < clipping 없음 KL', kc < kr, kc + ' vs ' + kr);
+  await page.uncheck('#useClip');
+  check('L09-17 clipping 끔 → PPO 통계 숨김', (await statVal(page, 'PPO: J · 최대 KL')) === null);
+  await page.check('#useClip'); await page.click('#oneBatch');
+  check('L09-17 고정 batch 하나 → 수집 1', (await statVal(page, '수집 횟수')) === '1');
+  check('L09-17 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

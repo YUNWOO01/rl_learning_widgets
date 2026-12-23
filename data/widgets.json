@@ -18,7 +18,7 @@
       "number": 9,
       "id": "lecture-09",
       "title": "Lecture 9",
-      "summary": "Vanilla policy gradient의 한계와 개선: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 2D 상태 분포 mismatch, surrogate objective, TRPO/PPO까지의 개념도"
+      "summary": "Vanilla policy gradient의 한계와 PPO의 등장: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율과 단계별 실행, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, ESS, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 상태 vs 행동 분포와 2D 상태 분포 mismatch, surrogate objective, 2D Gaussian policy 과도한 최적화, rollout buffer, 고정 batch 과적합, PPO clipping, PPO까지의 개념도"
     }
   ],
   "widgets": [
@@ -1607,11 +1607,120 @@
       "added": "2026-12-22"
     },
     {
-      "id": "l09-pg-to-importance-sampling-map",
+      "id": "l09-pg-update-pipeline",
       "lecture": 9,
       "order": 12,
-      "title": "From Vanilla Policy Gradient to TRPO/PPO: Concept Map",
-      "description": "vanilla PG의 분산·데이터 비효율에서 재사용, 분포 불일치, importance sampling, weight 폭발, 두 가지 근사, surrogate objective를 거쳐 TRPO/PPO로 이어지는 인과 흐름 개념도.",
+      "title": "Vanilla vs Multi-step Policy Gradient: Step-by-step",
+      "description": "Vanilla policy gradient와 importance sampling 기반 multi-step policy gradient의 8단계(수집, critic target, critic 학습, GAE, old 고정, ratio, actor 업데이트, old 교체)를 나란히 단계별로 진행해 반복 구간과 수집·critic·actor 횟수, 데이터 감소율을 비교하고, 작은 Gaussian bandit 실제 학습으로 같은 actor 업데이트 수가 같은 성능을 보장하지 않음을 보여주는 위젯.",
+      "path": "lectures/lecture-09/pg-update-pipeline.html",
+      "concepts": [
+        "policy gradient",
+        "sample efficiency"
+      ],
+      "tags": [
+        "PPO",
+        "actor-critic",
+        "GAE"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-gaussian-policy-2d",
+      "lecture": 9,
+      "order": 13,
+      "title": "2D Gaussian Policy: Surrogate Objective vs True Expected Reward",
+      "description": "2차원 연속 행동 공간의 보상 heatmap 위에서 old policy 샘플을 고정하고 Gaussian policy의 평균과 공분산(Cholesky)을 importance sampling surrogate로 gradient ascent하며, surrogate L^IS와 정확한 실제 기대 보상 J, 독립 평가 추정, KL, 공분산 변화를 비교해 과도한 최적화를 보여주는 위젯 (Widget 2·3 연동).",
+      "path": "lectures/lecture-09/gaussian-policy-2d.html",
+      "concepts": [
+        "surrogate objective",
+        "importance sampling",
+        "policy gradient"
+      ],
+      "tags": [
+        "Gaussian policy",
+        "Cholesky",
+        "KL divergence",
+        "PPO"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-importance-ratio-variance",
+      "lecture": 9,
+      "order": 14,
+      "title": "Importance Ratio and High Variance",
+      "description": "왼쪽 보상 2, 오른쪽 보상 10인 두 행동 환경에서 old/new policy 확률과 batch size를 조절하며 행동별 importance ratio, 샘플별 가중치, IS 추정의 이론적·경험적 분산, 추정 오차, 특정 행동을 못 뽑을 확률, effective sample size를 보여주는 위젯.",
+      "path": "lectures/lecture-09/importance-ratio-variance.html",
+      "concepts": [
+        "importance sampling",
+        "variance"
+      ],
+      "tags": [
+        "ESS",
+        "ratio"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-rollout-buffer",
+      "lecture": 9,
+      "order": 15,
+      "title": "Old Policy and New Policy Data in the Rollout Buffer",
+      "description": "PPO식 rollout buffer에서 수집 때 고정되는 states, actions, rewards, old log 확률, advantage와 gradient update마다 다시 계산되는 new policy parameter, new log 확률, importance ratio, gradient를 표와 색으로 구분하고, 새 batch 수집 시 old policy와 고정 값이 갱신되는 과정을 보여주는 위젯.",
+      "path": "lectures/lecture-09/rollout-buffer.html",
+      "concepts": [
+        "off-policy",
+        "policy gradient"
+      ],
+      "tags": [
+        "PPO",
+        "rollout buffer",
+        "log probability"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-data-reuse-overfitting",
+      "lecture": 9,
+      "order": 16,
+      "title": "Data Reuse and Overfitting to a Fixed Batch",
+      "description": "1-step Gaussian bandit에서 매번 새로 수집하는 on-policy 방식과 같은 batch를 importance sampling으로 K번 재사용하는 방식을 비교해, training surrogate, 독립 평가 데이터의 기대 보상, 실제 기대 보상, importance ratio의 평균·최대·분산, ESS, KL divergence로 고정 batch 과적합을 보여주는 위젯.",
+      "path": "lectures/lecture-09/data-reuse-overfitting.html",
+      "concepts": [
+        "surrogate objective",
+        "off-policy"
+      ],
+      "tags": [
+        "overfitting",
+        "ESS",
+        "KL divergence"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-ppo-clipping",
+      "lecture": 9,
+      "order": 17,
+      "title": "PPO Clipping: Limiting the Gain from Large Probability Changes",
+      "description": "PPO clipped objective를 positive·negative advantage별로 ratio에 대해 그리고, 1-step Gaussian bandit에서 같은 batch·learning rate로 clipping 유무만 바꿔 Gaussian policy 변화, 실제 기대 보상, KL divergence, ratio 범위를 비교하며 clipping이 ratio가 아니라 목적함수상의 이득을 제한함을 보여주는 위젯.",
+      "path": "lectures/lecture-09/ppo-clipping.html",
+      "concepts": [
+        "surrogate objective",
+        "policy gradient"
+      ],
+      "tags": [
+        "PPO",
+        "clipping",
+        "KL divergence"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-pg-to-importance-sampling-map",
+      "lecture": 9,
+      "order": 18,
+      "title": "From Vanilla Policy Gradient to PPO: Concept Map",
+      "description": "vanilla PG에서 sample efficiency, 재사용, 분포 불일치, importance sampling, 높은 variance, 두 가지 근사, multi-step PG, 과적합, 과도한 policy 변화, 변화 제한을 거쳐 PPO로 이어지는 흐름을 수식·관련 위젯 링크와 함께 보여주는 인터랙티브 개념도.",
       "path": "lectures/lecture-09/pg-to-importance-sampling-map.html",
       "concepts": [
         "policy gradient",

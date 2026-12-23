@@ -1000,3 +1000,59 @@ test('L09-9: state ratio × action ratio = 정확한 state-action ratio', () => 
   assert.equal(M.stateActionRatio(0, 0.4, 0.5, 0.7).sr, Infinity); assert.ok(Number.isNaN(M.stateActionRatio(0, 0, 0.5, 0.7).exact));
   close(M.stateActionRatio(0.6, 0.6, 0.3, 0.9).exact, 3); // 상태 분포가 같으면 action ratio만으로 정확
 });
+
+/* ---------- Lecture 9 Part 3: PPO ---------- */
+test('L09-P3: 2D Gaussian Cholesky·축·log pdf·gradient (수치 미분)', () => {
+  const p = M.chol2FromAxes(0.3, -0.2, 1.2, 0.4, 0.7), ax = M.axes2(p);
+  close(ax.s1, 1.2, 1e-9); close(ax.s2, 0.4, 1e-9); close(ax.phi, 0.7, 1e-9);
+  const { s11, s12, s22 } = M.cov2(p), det = s11 * s22 - s12 * s12, dx = 0.9 - 0.3, dy = 0.5 + 0.2;
+  close(M.gauss2LogPdf(0.9, 0.5, p), -Math.log(2 * Math.PI) - 0.5 * Math.log(det) - 0.5 * (s22 * dx * dx - 2 * s12 * dx * dy + s11 * dy * dy) / det, 1e-9);
+  const g = M.gauss2Grad(0.9, 0.5, p).g, keys = ['mx', 'my', 'u1', 'l21', 'u2'], h = 1e-6;
+  keys.forEach((k, j) => { const a = { ...p, [k]: p[k] + h }, b = { ...p, [k]: p[k] - h }; close(g[j], (M.gauss2LogPdf(0.9, 0.5, a) - M.gauss2LogPdf(0.9, 0.5, b)) / (2 * h), 1e-5); });
+  close(M.mahal2(0.9, 0.5, p), (s22 * dx * dx - 2 * s12 * dx * dy + s11 * dy * dy) / det, 1e-9);
+});
+test('L09-P3: 2D 보상 기대값 정확식 = Monte Carlo, KL', () => {
+  const p = M.chol2FromAxes(0.5, 0, 1, 0.5, 0.4), rw = { x: 1.5, y: 1, sr: 0.8, Rmax: 1, c: 0.2 };
+  const xs = M.gauss2Sample(p, 200000, M.makeRng(3)), mc = xs.reduce((s, [a, b]) => s + M.reward2(a, b, rw), 0) / xs.length;
+  close(M.reward2J(p, rw), mc, 3e-3);
+  close(M.gauss2KL(p, p), 0, 1e-12);
+  const q = M.chol2FromAxes(0, 0, 1, 1, 0), r = M.chol2FromAxes(1, 0, 1, 1, 0); close(M.gauss2KL(q, r), 0.5, 1e-12);
+});
+test('L09-P3: surrogate2 gradient (수치 미분), θ = old에서 L = 0', () => {
+  const po = M.chol2FromAxes(0, 0, 1, 1, 0), rw = { x: 1.5, y: 1, sr: 0.8, Rmax: 1, c: 0.2 }, B = M.gauss2Batch(po, rw, 30, 2);
+  close(M.surrogate2(po, B).L, 0, 1e-12); // Σ Â = 0, ratio = 1
+  const p = M.chol2FromAxes(0.4, 0.2, 0.8, 0.6, 0.3), s = M.surrogate2(p, B), keys = ['mx', 'my', 'u1', 'l21', 'u2'], h = 1e-6;
+  keys.forEach((k, j) => { close(s.grad[j], (M.surrogate2({ ...p, [k]: p[k] + h }, B).L - M.surrogate2({ ...p, [k]: p[k] - h }, B).L) / (2 * h), 1e-5); });
+});
+test('L09-P3: 행동 2개 IS — 이론 분산·ESS·미샘플 확률', () => {
+  const t = M.twoActionIS(0.2, 0.8, 2, 10, 10);
+  close(t.rhoR, 4); close(t.rhoL, 0.25); close(t.J, 8.4); close(t.mean, 8.4);
+  close(t.varTheory, (0.8 * (0.25 * 2) ** 2 + 0.2 * (4 * 10) ** 2 - 8.4 ** 2) / 10);
+  close(t.pMissR, 0.8 ** 10); close(t.Ew2, 0.8 * 0.0625 + 0.2 * 16); close(t.essExpected, 10 / t.Ew2);
+  const R = M.twoActionRepeat(0.2, 0.8, 2, 10, 10, 20000, 5), mv = M.meanVar(R.map((x) => x.est));
+  close(mv.mean, 8.4, 0.1); close(mv.var / t.varTheory, 1, 0.05);
+  const z = M.twoActionIS(0, 0.5, 2, 10, 10); close(z.mean, 1); close(z.bias, 1 - 6); // old가 오른쪽을 안 뽑으면 편향
+});
+test('L09-P3: rollout buffer — θ = old면 ratio 1, gradient는 수치 미분과 일치', () => {
+  const th = { w: 0.3, b: -0.2 }, buf = M.bufFreeze(th, M.bufRollout(th, 12, 4), 0.9);
+  M.bufEval(th, buf).rows.forEach((r) => close(r.rho, 1, 1e-12));
+  close(buf.reduce((s, x) => s + x.A, 0), 0, 1e-12);
+  const t2 = { w: 0.8, b: 0.4 }, e = M.bufEval(t2, buf), h = 1e-6;
+  close(e.gw, (M.bufEval({ ...t2, w: t2.w + h }, buf).L - M.bufEval({ ...t2, w: t2.w - h }, buf).L) / (2 * h), 1e-6);
+  close(e.gb, (M.bufEval({ ...t2, b: t2.b + h }, buf).L - M.bufEval({ ...t2, b: t2.b - h }, buf).L) / (2 * h), 1e-6);
+});
+test('L09-P3: PPO clip 항과 clip된 gradient', () => {
+  close(M.ppoClipTerm(1.5, 1, 0.2), 1.2); close(M.ppoClipTerm(0.5, 1, 0.2), 0.5); close(M.ppoClipTerm(0.5, -1, 0.2), -0.8); close(M.ppoClipTerm(1.5, -1, 0.2), -1.5);
+  const S = M.banditSamples(0, 1, 1.5, 0.5, 20, 1), a = M.surrogate(0.3, 0.9, 0, 1, S), b = M.surrogateClip(0.3, 0.9, 0, 1, S, null);
+  close(a.L, b.L, 1e-12); close(a.gMu, b.gMu, 1e-12); close(a.gLs, b.gLs, 1e-12);
+  const c = M.surrogateClip(0.3, 0.9, 0, 1, S, 0.2), h = 1e-7;
+  close(c.gMu, (M.surrogateClip(0.3 + h, 0.9, 0, 1, S, 0.2).L - M.surrogateClip(0.3 - h, 0.9, 0, 1, S, 0.2).L) / (2 * h), 1e-5);
+});
+test('L09-P3: trainBandit — 수집 횟수, on-policy ratio 1, 재사용 시 KL·ratio 증가', () => {
+  const base = { U: 40, N: 20, lr: 0.3, mu0: 0, sd0: 1, aStar: 1.5, w: 0.5, seed: 1 };
+  const on = M.trainBandit({ ...base, K: 1 }), re = M.trainBandit({ ...base, K: 40 });
+  assert.equal(on.collections, 40); assert.equal(re.collections, 1); assert.equal(on.transitions, 800); assert.equal(re.hist.length, 41);
+  close(on.hist[0].rmax, 1, 1e-12); close(re.hist[0].ess, 20, 1e-9);
+  assert.ok(re.hist[40].kl > re.hist[1].kl && re.hist[40].ess < 20);
+  close(re.hist[0].train, M.banditSamples(0, 1, 1.5, 0.5, 20, 1000).reduce((s, x) => s + x.R, 0) / 20, 1e-12);
+});

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Old Policy and New Policy Data in the Rollout Buffer · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="PPO식 rollout buffer에서 수집 때 고정되는 states, actions, rewards, old log 확률, advantage와 gradient update마다 다시 계산되는 new policy parameter, new log 확률, importance ratio, gradient를 표와 색으로 구분하고, 새 batch 수집 시 old policy와 고정 값이 갱신되는 과정을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    table.data td.fixed, table.data th.fixed { background: var(--c-gray-bg); }
+    table.data td.upd, table.data th.upd { background: var(--c-blue-bg); }
+    table.data td.flash { outline: 2px solid var(--c-blue); outline-offset: -2px; }
+    .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .pbox { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: var(--fs-sm); }
+    .pbox.fixed { background: var(--c-gray-bg); } .pbox.upd { background: var(--c-blue-bg); }
+    .pbox .k { color: var(--fg-muted); font-size: 12px; } .pbox .v { font-family: var(--font-mono); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 단계별 비교</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html" aria-current="page">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑱ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 15</div>
+      <h1>Old Policy and New Policy Data in the Rollout Buffer</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — old 값은 저장하고, new 값은 매번 계산한다</h2>
+      <p>Multi-step policy gradient(PPO 포함)는 데이터를 한 번 모은 뒤 같은 buffer로 여러 번 업데이트합니다. 그러려면 수집할 때의 정보 — state, action, reward, <b>그때의 log 확률 log π<sub>old</sub></b>, <b>그때 계산한 advantage</b> — 를 저장해 두어야 합니다. 업데이트 때마다 바뀌는 것은 현재 parameter로 다시 계산하는 log π<sub>new</sub>, ratio, gradient뿐입니다. 새 batch를 모으면 현재 policy가 새 old policy가 되고, 고정 값이 모두 새로 채워집니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Old Policy and New Policy Data in the Rollout Buffer widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">PPO 구현에서 rollout buffer에 저장하는 것과 매번 다시 계산하는 것</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">ρ<sub><var>t</var></sub> = exp(log π<sub>new</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>) − log π<sub>old</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>)), &nbsp; <var>L</var>(θ) = (1/<var>T</var>) Σ<sub><var>t</var></sub> ρ<sub><var>t</var></sub> <var>Â</var><sub><var>t</var></sub>, &nbsp; ∇<var>L</var> = (1/<var>T</var>) Σ<sub><var>t</var></sub> ρ<sub><var>t</var></sub> <var>Â</var><sub><var>t</var></sub> ∇log π<sub>θ</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>)</div>
+          <div class="eq eq--wrap">예시 환경: 통로 0–5, 시작 2, → 또는 ←, 5 도착 시 +1 후 2로 리셋, 그 외 −0.1 &nbsp;·&nbsp; π<sub>θ</sub>(→|<var>s</var>) = σ(<var>w</var>·<var>x</var> + <var>b</var>), <var>x</var> = (<var>s</var> − 2.5)/2.5</div>
+        </div>
+      </div>
+
+      <div id="log" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Parameters</div>
+        <div class="params" id="params"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Rollout buffer — <span class="t-gray">회색 🔒 = 수집할 때 고정</span>, <span class="t-blue">파랑 = gradient update마다 다시 계산</span></div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">상태별 π(→|s): old vs new</div>
+          <svg class="viz" id="pol" role="img" aria-label="상태별 오른쪽 이동 확률, old와 new"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title">업데이트 기록</div>
+          <svg class="viz" id="histc" role="img" aria-label="업데이트에 따른 surrogate와 ratio 범위"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-blue">— <span class="muted">L(θ) = mean ρÂ</span></span><span class="legend__item t-red">— <span class="muted">max |ρ − 1|</span></span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="T"><span class="name">Buffer 길이 T</span><span class="hint">6 – 16</span></label>
+              <div class="control__row"><input type="range" id="T" min="6" max="16" step="1" value="10"><input type="number" data-for="T" step="1" aria-label="T 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">할인율 γ</span><span class="hint">0.5 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0.5" max="0.99" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.1 – 5</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.1" max="5" step="0.1" value="2"><input type="number" data-for="lr" step="0.1" aria-label="lr 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">rollout seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="7"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="upd">Gradient update</button>
+          <button type="button" class="btn" id="collect">새 batch 수집</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>Gradient update를 누르면</b> 파란 열(log π<sub>new</sub>, ρ, ρÂ)과 θ<sub>new</sub>, gradient만 바뀝니다(바뀐 칸은 테두리 표시). state·action·reward·log π<sub>old</sub>·Â는 그대로입니다.</li>
+        <li><b>첫 update의 gradient는 vanilla PG와 같습니다.</b> θ = θ<sub>old</sub>면 모든 ρ = 1이라 ∇L = (1/T)Σ Â ∇log π입니다. 두 번째부터는 ρ가 1에서 벗어나며 importance 보정이 들어갑니다.</li>
+        <li><b>왜 log 확률로 저장하나.</b> 확률을 곱하고 나누면 아주 작은 수가 되기 쉬워, 실제 구현은 log 확률을 저장하고 차이를 exp 해서 ratio를 만듭니다.</li>
+        <li><b>새 batch 수집</b>을 누르면 θ<sub>old</sub> ← θ<sub>new</sub>로 교체되고, 그 policy로 새 rollout을 모아 log π<sub>old</sub>와 Â를 다시 계산합니다. 그래서 수집 직후에는 ratio가 다시 모두 1입니다.</li>
+        <li><b>가정.</b> 설명용 작은 예시입니다. critic 대신 discounted reward-to-go G<sub>t</sub>(episode 경계에서 끊음)에서 buffer 평균을 뺀 값을 Â로 씁니다. 실제 PPO는 보통 critic과 GAE로 Â를 계산하고 clipping을 씁니다(⑰). 이 위젯은 clipping 없이 데이터 흐름만 보여줍니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { T: RLW.control('T', resetAll), gamma: RLW.control('gamma', resetAll), lr: RLW.control('lr', update), seed: RLW.control('seed', resetAll) };
+      let thOld, th, buf, nUpd, nCol, prev, hist, logMsg, g;
+      function freeze() { buf = M.bufFreeze(thOld, M.bufRollout(thOld, ctl.T.get(), ctl.seed.get() * 100 + nCol), ctl.gamma.get()); th = { ...thOld }; nUpd = 0; prev = null; const e = M.bufEval(th, buf); g = e; hist = [{ k: 0, L: e.L, dev: 0 }]; }
+      function resetAll() { thOld = { w: 0, b: 0 }; nCol = 0; freeze(); logMsg = '초기 policy(π(→) = 0.5)로 buffer를 채웠습니다. 수집 직후라 θ<sub>new</sub> = θ<sub>old</sub>, 모든 ρ = 1입니다.'; update(); }
+      function render() {
+        const e = M.bufEval(th, buf); g = e;
+        const f3 = (x) => fmt(x, 3), changed = (i, k) => prev && Math.abs(prev[i][k] - e.rows[i][k]) > 1e-9;
+        document.getElementById('log').innerHTML = logMsg;
+        const box = (cls, k, v) => '<div class="pbox ' + cls + '"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+        document.getElementById('params').innerHTML = box('fixed', '🔒 θ<sub>old</sub> (w, b) — 수집 #' + (nCol + 1), '(' + f3(thOld.w) + ', ' + f3(thOld.b) + ')') + box('upd', 'θ<sub>new</sub> (w, b) — update ' + nUpd + '번', '(' + f3(th.w) + ', ' + f3(th.b) + ')') +
+          box('upd', '∇L (w, b)', '(' + f3(e.gw) + ', ' + f3(e.gb) + ')') + box('upd', 'L(θ) = mean ρÂ', f3(e.L)) + box('fixed', '🔒 buffer: transition · episode 완료', buf.length + ' · ' + buf.filter((x) => x.done).length);
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>t</th><th class="fixed">🔒 state s</th><th class="fixed">🔒 action</th><th class="fixed">🔒 reward</th><th class="fixed">🔒 log π<sub>old</sub></th><th class="fixed">🔒 Â (old)</th><th class="upd">log π<sub>new</sub></th><th class="upd">ρ<sub>t</sub></th><th class="upd">ρ<sub>t</sub>Â<sub>t</sub></th></tr></thead><tbody>' +
+          e.rows.map((r, i) => '<tr><td class="mono">' + i + '</td><td class="mono fixed">' + r.s + '</td><td class="mono fixed">' + (r.a ? '→' : '←') + '</td><td class="mono fixed">' + fmt(r.r, 1) + (r.done ? ' 🏁' : '') + '</td><td class="mono fixed">' + f3(r.lpOld) + '</td><td class="mono fixed ' + (r.A > 0 ? 't-green' : 't-red') + '">' + f3(r.A) + '</td>' +
+            '<td class="mono upd' + (changed(i, 'lpNew') ? ' flash' : '') + '">' + f3(r.lpNew) + '</td><td class="mono upd' + (changed(i, 'rho') ? ' flash' : '') + (Math.abs(r.rho - 1) > 0.2 ? ' t-red' : '') + '">' + f3(r.rho) + '</td><td class="mono upd' + (changed(i, 'rhoA') ? ' flash' : '') + '">' + f3(r.rhoA) + '</td></tr>').join('') + '</tbody>';
+        const pe = document.getElementById('pol'), bars = [];
+        for (let s = 0; s < 5; s++) { bars.push({ label: 's=' + s + ' old', value: M.bufP(thOld, s), className: 'fill-orange' }); bars.push({ label: 'new', value: M.bufP(th, s), className: 'fill-blue' }); }
+        RLW.barChart(pe, bars, { domain: [0, 1], width: Math.max(280, Math.min(440, pe.clientWidth || 440)), height: 190 });
+        const he = document.getElementById('histc'), K = Math.max(5, hist.length - 1);
+        RLW.xyChart(he, { width: Math.max(280, Math.min(440, he.clientWidth || 440)), height: 190, xDomain: [0, K], yDomain: [Math.min(0, ...hist.map((h) => h.L)) - 0.02, Math.max(0.3, ...hist.map((h) => Math.max(h.L, h.dev))) * 1.1], xLabel: '이번 buffer에서 update 횟수', yFormat: (q) => fmt(q, 2),
+          lines: [{ points: hist.map((h) => [h.k, h.L]), className: 'stroke-blue', width: 2, dots: true, dotClass: 'fill-blue' }, { points: hist.map((h) => [h.k, h.dev]), className: 'stroke-red', width: 2 }] });
+        prev = e.rows;
+      }
+      function update() { render(); }
+      document.getElementById('upd').addEventListener('click', () => {
+        const e = M.bufEval(th, buf), lr = ctl.lr.get(); th = { w: th.w + lr * e.gw, b: th.b + lr * e.gb }; nUpd++;
+        const e2 = M.bufEval(th, buf); hist.push({ k: nUpd, L: e2.L, dev: Math.max(...e2.rows.map((r) => Math.abs(r.rho - 1))) });
+        logMsg = '<b>Gradient update #' + nUpd + '</b>: θ<sub>new</sub> ← θ<sub>new</sub> + ' + fmt(lr, 1) + ' · ∇L. <span class="t-blue">log π<sub>new</sub>, ρ, ρÂ, gradient</span>가 다시 계산됐고, <span class="t-gray">🔒 state·action·reward·log π<sub>old</sub>·Â</span>는 그대로입니다.' + (nUpd === 1 ? ' (방금 쓴 gradient는 ρ = 1에서 계산했으므로 vanilla PG와 같습니다.)' : '');
+        update(); });
+      document.getElementById('collect').addEventListener('click', () => { thOld = { ...th }; nCol++; freeze(); logMsg = '<b>새 batch 수집 #' + (nCol + 1) + '</b>: θ<sub>old</sub> ← θ<sub>new</sub>로 교체하고 이 policy로 rollout을 다시 모았습니다. 🔒 열(state, action, reward, log π<sub>old</sub>, Â)이 모두 새로 채워졌고 ratio는 다시 모두 1입니다.'; update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); resetAll(); });
+      thOld = { w: 0, b: 0 }; nCol = 0; freeze(); logMsg = '초기 policy(π(→) = 0.5)로 buffer를 채웠습니다. 수집 직후라 θ<sub>new</sub> = θ<sub>old</sub>, 모든 ρ = 1입니다. “Gradient update”를 눌러 보세요.';
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

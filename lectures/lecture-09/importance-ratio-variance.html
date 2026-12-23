@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importance Ratio and High Variance · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="왼쪽 보상 2, 오른쪽 보상 10인 두 행동 환경에서 old/new policy 확률과 batch size를 조절하며 행동별 importance ratio, 샘플별 가중치, IS 추정의 이론적·경험적 분산, 추정 오차, 특정 행동을 못 뽑을 확률, effective sample size를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 단계별 비교</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html" aria-current="page">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑱ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 14</div>
+      <h1>Importance Ratio and High Variance</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — ratio가 크면 소수 샘플이 추정을 좌우한다</h2>
+      <p>Importance sampling 추정은 평균적으로 맞지만(unbiased), 한 batch만 놓고 보면 크게 틀릴 수 있습니다. old policy가 거의 고르지 않던 행동을 new policy가 자주 고르면 그 행동의 ratio가 커지고, 그 행동이 batch에 몇 번 나오느냐에 따라 추정값이 크게 흔들립니다. 행동이 2개뿐인 환경이라 분산과 ESS를 정확한 식으로 계산하고, 반복 실험의 경험적 분산과 비교할 수 있습니다. ⑤가 보정의 원리라면, 이 위젯은 분산과 ESS에 집중합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Importance Ratio and High Variance widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">행동 2개: 왼쪽 보상 2, 오른쪽 보상 10</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">ρ(<var>a</var>) = π<sub>new</sub>(<var>a</var>) / π<sub>old</sub>(<var>a</var>), &nbsp; <var>Ĵ</var><sub>IS</sub> = (1/<var>N</var>) Σ<sub><var>i</var></sub> ρ(<var>a</var><sub><var>i</var></sub>) <var>r</var>(<var>a</var><sub><var>i</var></sub>), &nbsp; <var>a</var><sub><var>i</var></sub> ~ π<sub>old</sub></div>
+          <div class="eq eq--wrap">Var[<var>Ĵ</var><sub>IS</sub>] = (1/<var>N</var>) (E<sub>old</sub>[(ρ<var>r</var>)²] − <var>J</var>²), &nbsp; ESS = (Σ<sub><var>i</var></sub> <var>w</var><sub><var>i</var></sub>)² / Σ<sub><var>i</var></sub> <var>w</var><sub><var>i</var></sub>², &nbsp; <var>w</var><sub><var>i</var></sub> = ρ(<var>a</var><sub><var>i</var></sub>)</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">이번 batch의 샘플별 가중치 w<sub>i</sub> = ρ(a<sub>i</sub>)</div>
+          <svg class="viz" id="wbar" role="img" aria-label="샘플별 importance weight 막대"></svg>
+          <div class="table-wrap" style="margin-top:6px"><table class="data" id="tbl"></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">반복 실험: Ĵ<sub>IS</sub>의 분포</div>
+          <svg class="viz" id="hist" role="img" aria-label="반복 batch에서 IS 추정값의 히스토그램과 실제 기대 보상"></svg>
+          <p class="faint" id="histNote" style="margin:6px 0 0"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">old를 고정하고 new를 바꾸면 — 이론적 표준편차와 기대 ESS</div>
+        <div class="grid-2">
+          <svg class="viz" id="sdq" role="img" aria-label="new policy 확률에 따른 이론적 표준편차"></svg>
+          <svg class="viz" id="essq" role="img" aria-label="new policy 확률에 따른 기대 ESS 비율"></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="qo"><span class="name">Old policy: 오른쪽 확률</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="qo" min="0.01" max="0.99" step="0.01" value="0.2"><input type="number" data-for="qo" step="0.01" aria-label="qo 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="qn"><span class="name">New policy: 오른쪽 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="qn" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="qn" step="0.01" aria-label="qn 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Batch size N</span><span class="hint">1 – 200</span></label>
+              <div class="control__row"><input type="range" id="N" min="1" max="200" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="M"><span class="name">반복 실험 횟수</span><span class="hint">50 – 5000</span></label>
+              <div class="control__row"><input type="range" id="M" min="50" max="5000" step="50" value="1000"><input type="number" data-for="M" step="50" aria-label="M 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="resample">🎲 새 batch 샘플링</button>
+          <button type="button" class="btn" id="same">New = Old</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(old 오른쪽 0.2, new 0.8, N = 10).</b> ρ(오른쪽) = 4, ρ(왼쪽) = 0.25입니다. 오른쪽 샘플 하나가 40을 기여하므로 batch에 오른쪽이 0개면 Ĵ ≈ 0.5, 4개면 ≈ 16으로 크게 흔들립니다. 실제 J = 8.4입니다.</li>
+        <li><b>이론 분산과 경험 분산이 맞습니다.</b> 반복 실험 횟수를 늘리면 경험적 분산이 Var = (E<sub>old</sub>[(ρr)²] − J²)/N에 가까워집니다.</li>
+        <li><b>오른쪽을 하나도 못 뽑을 확률 (1 − q<sub>old</sub>)<sup>N</sup>.</b> 기본값에서 0.8¹⁰ ≈ 10.7%입니다. 이런 batch는 J를 크게 과소평가합니다. 기댓값으로는 맞아도 유한 표본에서는 불안정합니다.</li>
+        <li><b>ESS.</b> 기대 ESS ≈ N / E<sub>old</sub>[ρ²]입니다. 기본값에서 10 / 3.25 ≈ 3.1 — 샘플 10개가 실제로는 3개 정도의 정보만 줍니다. old와 new가 같으면 ESS = N입니다.</li>
+        <li><b>가정.</b> 보상은 결정적(왼쪽 2, 오른쪽 10)이고 baseline을 쓰지 않습니다. 반복 실험은 seed 고정 난수로 재현됩니다. ESS 식은 weight가 ρ인 일반적인 정의입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const RL = 2, RR = 10;
+      const ctl = { qo: RLW.control('qo', update), qn: RLW.control('qn', update), N: RLW.control('N', update), M: RLW.control('M', update) };
+      let seed = 1;
+      function compute() {
+        const qo = ctl.qo.get(), qn = ctl.qn.get(), N = ctl.N.get(), Mr = ctl.M.get();
+        const t = M.twoActionIS(qo, qn, RL, RR, N), rng = M.makeRng(seed * 31 + 7), acts = [];
+        for (let i = 0; i < N; i++) acts.push(rng() < qo ? 1 : 0);
+        const nR = acts.reduce((a, b) => a + b, 0), nL = N - nR, w = acts.map((a) => (a ? t.rhoR : t.rhoL)), sw = w.reduce((a, b) => a + b, 0), sw2 = w.reduce((a, b) => a + b * b, 0);
+        const est = acts.reduce((s, a, i) => s + w[i] * (a ? RR : RL), 0) / N;
+        const rep = M.twoActionRepeat(qo, qn, RL, RR, N, Mr, 1000 + seed), ests = rep.map((r) => r.est), mv = M.meanVar(ests);
+        return { qo, qn, N, Mr, t, acts, nR, nL, w, est, ess: (sw * sw) / sw2, sw, ests, mv, rmse: Math.sqrt(ests.reduce((s, e) => s + (e - t.J) ** 2, 0) / ests.length), missR: rep.filter((r) => r.nR === 0).length / Mr };
+      }
+      function render(s) {
+        const { t } = s, f = (x) => (Number.isFinite(x) ? fmt(x, 3) : '∞');
+        document.getElementById('stats').innerHTML = [
+          stat('ρ(왼쪽) · ρ(오른쪽)', f(t.rhoL) + ' · ' + f(t.rhoR), Math.max(t.rhoL, t.rhoR) > 3 ? 'red' : ''),
+          stat('실제 기대 보상 J<sub>new</sub>', fmt(t.J, 3), 'green'),
+          stat('IS 추정 (이번 batch)', fmt(s.est, 3), Math.abs(s.est - t.J) > 0.25 * t.J ? 'red' : 'blue'),
+          stat('추정 오차 (이번 batch)', (s.est - t.J >= 0 ? '+' : '−') + fmt(Math.abs(s.est - t.J), 3), Math.abs(s.est - t.J) > 0.25 * t.J ? 'red' : ''),
+          stat('이론적 분산 (SD)', fmt(t.varTheory, 3) + ' (' + fmt(Math.sqrt(t.varTheory), 3) + ')', ''),
+          stat('경험적 분산 (' + s.Mr + '회)', fmt(s.mv.var, 3) + ' · RMSE ' + fmt(s.rmse, 3), ''),
+          stat('오른쪽을 못 뽑을 확률 · 왼쪽', fmt(100 * t.pMissR, 2) + '% · ' + fmt(100 * t.pMissL, 2) + '%', t.pMissR > 0.05 ? 'red' : ''),
+          stat('ESS 이번 batch / 기대', fmt(s.ess, 2) + ' / ' + fmt(t.essExpected, 2) + ' (N = ' + s.N + ')', t.essExpected < 0.5 * s.N ? 'red' : 'green')].join('');
+        const v = document.getElementById('verdict');
+        if (Math.abs(s.qo - s.qn) < 1e-9) { v.innerHTML = 'old = new: 모든 weight = 1, ESS = N, 분산은 보통의 Monte Carlo 분산 (1/N)Var[r]입니다.'; v.className = 'callout'; }
+        else if (s.nR === 0 && s.qn > 0) { v.innerHTML = '⚠ 이번 batch에는 <b>오른쪽 샘플이 하나도 없습니다</b>. 보상 10짜리 행동이 추정에서 빠져 Ĵ = ' + fmt(s.est, 3) + ' (실제 ' + fmt(t.J, 3) + ')입니다. 반복 실험에서 이런 batch 비율: ' + fmt(100 * s.missR, 1) + '%.'; v.className = 'callout callout--warn'; }
+        else if (t.essExpected < 0.5 * s.N) { v.innerHTML = '⚠ old와 new가 많이 달라 weight가 한쪽에 몰립니다. 샘플 ' + s.N + '개 중 실제로 쓸모 있는 정보는 약 ' + fmt(t.essExpected, 1) + '개 분량이고, 추정의 표준편차는 ' + fmt(Math.sqrt(t.varTheory), 2) + '입니다.'; v.className = 'callout callout--warn'; }
+        else { v.innerHTML = 'old와 new가 비슷해 weight가 1 근처이고 추정이 안정적입니다.'; v.className = 'callout'; }
+        // weights bar
+        const order = s.acts.map((a, i) => ({ a, w: s.w[i] })).sort((x, y) => x.a - y.a), el = document.getElementById('wbar'); clear(el);
+        const W = Math.max(280, Math.min(460, el.clientWidth || 460)), H = 170, L = 40, R = W - 8, top = 10, bot = H - 22, wmax = Math.max(1.2, ...s.w.filter(Number.isFinite)) * 1.1;
+        el.setAttribute('viewBox', '0 0 ' + W + ' ' + H); const Y = RLW.linearScale(0, wmax, bot, top), bw = (R - L) / Math.max(1, s.N);
+        [0, wmax / 2, wmax].forEach((q) => { svg('line', { x1: L, x2: R, y1: Y(q), y2: Y(q), class: 'stroke-border' }, el); svg('text', { x: L - 4, y: Y(q) + 3, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: fmt(q, 1) }, el); });
+        order.forEach((o, i) => svg('rect', { x: L + i * bw + (bw > 4 ? 1 : 0), y: Y(o.w), width: Math.max(0.6, bw - (bw > 4 ? 2 : 0)), height: bot - Y(o.w), class: o.a ? 'fill-blue' : 'fill-orange' }, el));
+        svg('line', { x1: L, x2: R, y1: Y(1), y2: Y(1), class: 'stroke-gray', 'stroke-dasharray': '4 3' }, el);
+        svg('text', { x: L, y: H - 6, 'font-size': 10.5, class: 'fill-orange', text: '왼쪽 ' + s.nL + '개' }, el); svg('text', { x: R, y: H - 6, 'text-anchor': 'end', 'font-size': 10.5, class: 'fill-blue', text: '오른쪽 ' + s.nR + '개' }, el);
+        const shL = s.sw > 0 ? (s.nL * t.rhoL) / s.sw : 0, shR = s.sw > 0 ? (s.nR * t.rhoR) / s.sw : 0;
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>행동</th><th>π<sub>old</sub></th><th>π<sub>new</sub></th><th>ρ</th><th>개수</th><th>Σw 비중</th><th>Ĵ 기여</th></tr></thead><tbody>' +
+          '<tr><th class="t-orange">왼쪽 (r = 2)</th><td class="mono">' + fmt(1 - s.qo, 2) + '</td><td class="mono">' + fmt(1 - s.qn, 2) + '</td><td class="mono">' + f(t.rhoL) + '</td><td class="mono">' + s.nL + '</td><td class="mono">' + fmt(100 * shL, 1) + '%</td><td class="mono">' + fmt((s.nL * t.rhoL * RL) / s.N, 3) + '</td></tr>' +
+          '<tr><th class="t-blue">오른쪽 (r = 10)</th><td class="mono">' + fmt(s.qo, 2) + '</td><td class="mono">' + fmt(s.qn, 2) + '</td><td class="mono">' + f(t.rhoR) + '</td><td class="mono">' + s.nR + '</td><td class="mono">' + fmt(100 * shR, 1) + '%</td><td class="mono">' + fmt((s.nR * t.rhoR * RR) / s.N, 3) + '</td></tr></tbody>';
+        // histogram
+        const he = document.getElementById('hist'), lo = 0, hi = Math.max(t.J * 2, ...s.ests.map((e) => Math.min(e, t.J * 4))) * 1.02, h = M.histogram(s.ests, lo, hi, 30);
+        RLW.barChart(he, h.counts.map((c, i) => ({ label: i % 6 === 0 ? fmt(lo + i * h.w, 0) : '', value: c / s.Mr, className: 'fill-blue' })), { domain: [0, Math.max(...h.counts) / s.Mr * 1.1], width: Math.max(280, Math.min(460, he.clientWidth || 460)), height: 200 });
+        const out = s.ests.filter((e) => e >= hi).length;
+        document.getElementById('histNote').innerHTML = '실제 J = ' + fmt(t.J, 2) + ', 추정 평균 ' + fmt(s.mv.mean, 3) + ' (unbiased), 표준편차 ' + fmt(Math.sqrt(s.mv.var), 3) + '. 가로축 0 ~ ' + fmt(hi, 1) + (out ? ', 범위 밖 ' + out + '개' : '') + '.';
+        // curves vs qn
+        const se = document.getElementById('sdq'), ee = document.getElementById('essq'), w2 = Math.max(260, Math.min(440, se.clientWidth || 440));
+        const sdF = (q) => Math.sqrt(Math.max(0, M.twoActionIS(s.qo, q, RL, RR, s.N).varTheory)), essF = (q) => M.twoActionIS(s.qo, q, RL, RR, s.N).essExpected / s.N;
+        const ymax = Math.max(sdF(0), sdF(1)) * 1.05;
+        RLW.xyChart(se, { width: w2, height: 190, xDomain: [0, 1], yDomain: [0, ymax], xLabel: 'new 오른쪽 확률', yLabel: 'SD[Ĵ_IS]', yFormat: (q) => fmt(q, 1), curves: [{ fn: sdF, className: 'stroke-red', samples: 200 }], vlines: [{ x: s.qo, className: 'stroke-orange', label: 'old', textClass: 'fill-orange' }], points: [{ x: s.qn, y: sdF(s.qn), className: 'fill-blue', r: 5 }] });
+        RLW.xyChart(ee, { width: w2, height: 190, xDomain: [0, 1], yDomain: [0, 1.05], xLabel: 'new 오른쪽 확률', yLabel: '기대 ESS / N', yFormat: (q) => fmt(q, 1), curves: [{ fn: essF, className: 'stroke-green', samples: 200 }], vlines: [{ x: s.qo, className: 'stroke-orange', label: 'old', textClass: 'fill-orange' }], points: [{ x: s.qn, y: essF(s.qn), className: 'fill-blue', r: 5 }] });
+      }
+      function update() { render(compute()); }
+      document.getElementById('resample').addEventListener('click', () => { seed++; update(); });
+      document.getElementById('same').addEventListener('click', () => { ctl.qn.set(ctl.qo.get(), true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); seed = 1; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

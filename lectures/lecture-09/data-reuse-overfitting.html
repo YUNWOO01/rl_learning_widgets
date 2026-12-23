@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Reuse and Overfitting to a Fixed Batch · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="1-step Gaussian bandit에서 매번 새로 수집하는 on-policy 방식과 같은 batch를 importance sampling으로 K번 재사용하는 방식을 비교해, training surrogate, 독립 평가 데이터의 기대 보상, 실제 기대 보상, importance ratio의 평균·최대·분산, ESS, KL divergence로 고정 batch 과적합을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 단계별 비교</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html" aria-current="page">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑱ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 16</div>
+      <h1>Data Reuse and Overfitting to a Fixed Batch</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 batch에 대한 목적함수는 좋아지지만 실제 성능은 나빠질 수 있다</h2>
+      <p>Multi-step policy gradient는 수집한 batch를 여러 번 재사용합니다. 그런데 같은 batch로 계속 최적화하면 policy는 그 batch에서 우연히 보상이 높게 나온 샘플(보상 noise 포함)에 맞춰 집니다 — 지도학습의 과적합과 같은 현상입니다. 학습 batch로 계산한 목적함수는 계속 오르지만, 새 데이터로 평가하면 성능은 그만큼 오르지 않거나 떨어집니다. 이 위젯은 1-step Gaussian bandit에서 매번 새로 수집하는 on-policy 방식과 비교해 이 차이를 직접 계산합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Data Reuse and Overfitting to a Fixed Batch widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">같은 batch로 여러 번 업데이트 vs 매번 새로 수집</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">On-policy: 매 업데이트마다 현재 policy로 <var>N</var>개 수집 → gradient 1 step (ρ = 1)</div>
+          <div class="eq eq--wrap">재사용: <var>K</var>번 업데이트마다 한 번 수집 → 같은 batch로 <var>L</var>(θ) = (1/<var>N</var>) Σ ρ<sub><var>i</var></sub> <var>Â</var><sub><var>i</var></sub>를 <var>K</var> step &nbsp; (<var>K</var> = 업데이트 횟수면 batch 하나로 끝까지)</div>
+          <div class="eq eq--wrap">Training surrogate = (1/<var>N</var>)Σ<var>r</var><sub><var>i</var></sub> + <var>L</var>(θ) (학습 batch로 본 J 예측) &nbsp;·&nbsp; 독립 평가 = 현재 policy에서 새로 뽑은 500개의 평균 보상 &nbsp;·&nbsp; True J = 정확한 식</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">업데이트에 따른 세 가지 성능 지표</div>
+        <svg class="viz" id="perf" role="img" aria-label="training surrogate, 독립 평가, 실제 기대 보상, on-policy 실제 기대 보상"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-blue">— <span class="muted">재사용: training surrogate</span></span>
+          <span class="legend__item t-gray">● <span class="muted">재사용: 독립 평가 데이터</span></span>
+          <span class="legend__item t-green">— <span class="muted">재사용: true J</span></span>
+          <span class="legend__item t-orange">- - <span class="muted">on-policy: true J</span></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">KL(π<sub>batch를 모은 policy</sub> ‖ π<sub>θ</sub>) — log scale</div>
+          <svg class="viz" id="kl" role="img" aria-label="재사용과 on-policy의 KL divergence"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title">학습 batch의 ESS / N 과 ratio 최대값</div>
+          <svg class="viz" id="ess" role="img" aria-label="ESS 비율과 ratio 최대값"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-green">— <span class="muted">ESS / N</span></span><span class="legend__item t-red">— <span class="muted">log₁₀ ratio 최대</span></span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">최종 비교</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.01 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.01" max="0.5" step="0.01" value="0.1"><input type="number" data-for="lr" step="0.01" aria-label="lr 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="K"><span class="name">데이터 재사용 횟수 K</span><span class="hint">1 – 200</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="200" step="1" value="100"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Batch size N</span><span class="hint">5 – 100</span></label>
+              <div class="control__row"><input type="range" id="N" min="5" max="100" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="U"><span class="name">Policy 업데이트 횟수</span><span class="hint">10 – 200</span></label>
+              <div class="control__row"><input type="range" id="U" min="10" max="200" step="10" value="100"><input type="number" data-for="U" step="10" aria-label="U 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="noise"><span class="name">보상 noise 표준편차</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="noise" min="0" max="1" step="0.05" value="0.5"><input type="number" data-for="noise" step="0.05" aria-label="noise 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="6"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(batch 하나, N = 10, 업데이트 100번).</b> training surrogate는 5 이상까지 오르지만 보상의 최대값은 1(+noise)이라 실제로 그럴 수는 없습니다. 독립 평가와 true J는 최고점을 찍은 뒤 떨어집니다. policy가 noise 때문에 높게 나온 샘플 쪽으로 σ ≈ 0.1까지 좁아졌기 때문입니다.</li>
+        <li><b>On-policy는 이런 과적합이 없습니다.</b> 매번 새 데이터라 특정 샘플에 맞춰 갈 수 없고, ratio = 1, ESS = N, KL은 한 step 분량만큼만 작습니다. 대신 데이터를 업데이트 수만큼(N × U) 씁니다.</li>
+        <li><b>K를 줄여 보세요.</b> K = 5~10 정도면 재사용의 데이터 절약을 얻으면서 과적합이 크게 줄어듭니다. K를 키울수록 KL이 커지고 ESS가 1에 가까워지며 ratio 최대값이 폭발합니다 — 이 숫자들이 “old에서 너무 멀어졌다”는 경고입니다.</li>
+        <li><b>가정.</b> π = 𝒩(μ, σ²), 초기 μ = 0, σ = 1, 보상 exp(−(a − 1.5)²/(2·0.5²)) + noise, baseline = batch 평균 보상, clipping 없음. 한 step이 폭주하지 않도록 (μ, log σ) gradient norm을 1로 자릅니다(PPO clipping과 다름). 같은 seed면 두 방식의 첫 batch가 같습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { lr: RLW.control('lr', update), K: RLW.control('K', update), N: RLW.control('N', update), U: RLW.control('U', update), noise: RLW.control('noise', update), seed: RLW.control('seed', update) };
+      function compute() {
+        const p = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const b = { U: p.U, N: p.N, lr: p.lr, mu0: 0, sd0: 1, aStar: 1.5, w: 0.5, seed: p.seed, evalM: 500, noise: p.noise, maxNorm: 1 };
+        return { p, re: M.trainBandit({ ...b, K: Math.min(p.K, p.U) }), on: M.trainBandit({ ...b, K: 1 }) };
+      }
+      function render(s) {
+        const { p, re, on } = s, h = re.hist, o = on.hist, f = h[h.length - 1], fo = o[o.length - 1];
+        const bestE = h.reduce((b, x) => (x.evalJ > b.evalJ ? x : b), h[0]), bestT = h.reduce((b, x) => (x.train > b.train ? x : b), h[0]);
+        const big = (x) => (x > 9999 ? x.toExponential(1) : fmt(x, 2));
+        document.getElementById('stats').innerHTML = [
+          stat('Training surrogate (재사용)', fmt(f.train, 3), f.train - f.evalJ > 0.2 ? 'red' : 'blue'),
+          stat('독립 평가 (재사용)', fmt(f.evalJ, 3) + ' (최고 ' + fmt(bestE.evalJ, 3) + ' @ ' + bestE.k + ')', f.evalJ < bestE.evalJ - 0.05 ? 'red' : ''),
+          stat('True J: 재사용 / on-policy', fmt(f.J, 3) + ' / ' + fmt(fo.J, 3), f.J < fo.J - 0.05 ? 'red' : 'green'),
+          stat('ratio 평균 · 최대 · 분산', fmt(f.rmean, 2) + ' · ' + big(f.rmax) + ' · ' + big(f.rvar), f.rmax > 3 ? 'red' : ''),
+          stat('ESS (학습 batch)', fmt(f.ess, 2) + ' / ' + p.N, f.ess < p.N / 2 ? 'red' : 'green'),
+          stat('KL (batch policy ‖ 현재)', big(f.kl), f.kl > 0.5 ? 'red' : 'green'),
+          stat('수집 횟수: 재사용 / on-policy', re.collections + ' / ' + on.collections, '')].join('');
+        const v = document.getElementById('verdict'), last = h.slice(-10), gap = last.reduce((q, x) => q + x.train - x.evalJ, 0) / last.length;
+        if (Math.min(p.K, p.U) === 1) { v.innerHTML = 'K = 1이면 재사용이 없어 on-policy와 같습니다. training surrogate는 매번 새 batch의 평균 보상이라 noise만큼 흔들릴 뿐, 한쪽으로 치우치지 않습니다.'; v.className = 'callout'; }
+        else if (gap > 0.2 && f.evalJ < bestE.evalJ - 0.03) { v.innerHTML = '⚠ <b>과적합</b>: 같은 batch에 대한 training surrogate는 ' + fmt(f.train, 2) + '로 오르는데, 독립 평가는 최고 ' + fmt(bestE.evalJ, 3) + '(업데이트 ' + bestE.k + '번)에서 ' + fmt(f.evalJ, 3) + '로 떨어졌습니다. 이 시점의 KL = ' + big(f.kl) + ', ESS = ' + fmt(f.ess, 1) + '/' + p.N + '입니다.'; v.className = 'callout callout--warn'; }
+        else if (gap > 0.2) { v.innerHTML = '⚠ training surrogate(' + fmt(f.train, 2) + ')가 독립 평가(' + fmt(f.evalJ, 2) + ')보다 크게 높습니다 — 학습 batch에 대한 낙관적인 추정입니다.'; v.className = 'callout callout--warn'; }
+        else { v.innerHTML = 'training surrogate와 독립 평가가 비슷합니다. 과적합이 크지 않은 설정입니다 (K = ' + Math.min(p.K, p.U) + ').'; v.className = 'callout'; }
+        const pe = document.getElementById('perf'), W = Math.max(320, Math.min(760, pe.clientWidth || 760));
+        const ymax = Math.min(6, Math.max(1.05, ...h.map((x) => x.train))) * 1.05, ymin = Math.min(0, ...h.map((x) => x.train)) - 0.05;
+        RLW.xyChart(pe, { width: W, height: 250, xDomain: [0, p.U], yDomain: [ymin, ymax], xLabel: 'policy 업데이트 횟수', yLabel: '기대 보상', yFormat: (q) => fmt(q, 1),
+          lines: [{ points: h.map((x) => [x.k, Math.min(ymax, x.train)]), className: 'stroke-blue', width: 2 }, { points: h.map((x) => [x.k, x.J]), className: 'stroke-green', width: 2 }, { points: o.map((x) => [x.k, x.J]), className: 'stroke-orange', width: 2, dashed: true }],
+          points: h.filter((x, i) => i % Math.max(1, Math.round(h.length / 50)) === 0).map((x) => ({ x: x.k, y: x.evalJ, className: 'fill-gray', r: 2.5 })), hlines: [{ y: 1, className: 'stroke-gray', label: '보상 최대 1', textClass: 'label-muted' }] });
+        const ke = document.getElementById('kl'), ee = document.getElementById('ess'), w2 = Math.max(280, Math.min(440, ke.clientWidth || 440)), lk = (x) => Math.log10(Math.max(1e-5, x.kl));
+        RLW.xyChart(ke, { width: w2, height: 200, xDomain: [0, p.U], yDomain: [-5, Math.max(1, ...h.map(lk)) + 0.3], xLabel: '업데이트', yLabel: 'log₁₀ KL', yFormat: (q) => fmt(q, 0),
+          lines: [{ points: h.map((x) => [x.k, lk(x)]), className: 'stroke-red', width: 2 }, { points: o.map((x) => [x.k, lk(x)]), className: 'stroke-orange', width: 2, dashed: true }] });
+        const lr = (x) => Math.log10(Math.max(1e-3, x.rmax)), top = Math.max(1.2, ...h.map(lr)) + 0.2;
+        RLW.xyChart(ee, { width: w2, height: 200, xDomain: [0, p.U], yDomain: [-0.05, top], xLabel: '업데이트', yFormat: (q) => fmt(q, 1),
+          lines: [{ points: h.map((x) => [x.k, x.ess / p.N]), className: 'stroke-green', width: 2 }, { points: h.map((x) => [x.k, lr(x)]), className: 'stroke-red', width: 2 }], hlines: [{ y: 1, className: 'stroke-gray', label: 'ESS = N', textClass: 'label-muted' }] });
+        const row = (nm, x, r, cls) => '<tr><th class="' + cls + '">' + nm + '</th><td class="mono">' + fmt(x.train, 3) + '</td><td class="mono">' + fmt(x.evalJ, 3) + '</td><td class="mono">' + fmt(x.J, 3) + '</td><td class="mono">' + fmt(x.rmean, 2) + ' / ' + big(x.rmax) + ' / ' + big(x.rvar) + '</td><td class="mono">' + fmt(x.ess, 1) + '</td><td class="mono">' + big(x.kl) + '</td><td class="mono">' + r.collections + ' · ' + r.transitions + '</td><td class="mono">μ ' + fmt(x.mu, 2) + ', σ ' + fmt(x.sd, 3) + '</td></tr>';
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>Training surrogate</th><th>독립 평가</th><th>True J</th><th>ratio 평균/최대/분산</th><th>ESS</th><th>KL</th><th>수집 · transition</th><th>최종 policy</th></tr></thead><tbody>' + row('On-policy (K = 1)', fo, on, 't-orange') + row('재사용 (K = ' + Math.min(p.K, p.U) + ')', f, re, 't-blue') + '</tbody>';
+      }
+      function update() { render(compute()); }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

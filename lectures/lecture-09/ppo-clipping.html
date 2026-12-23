@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PPO Clipping: Limiting the Gain from Large Probability Changes · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="PPO clipped objective를 positive·negative advantage별로 ratio에 대해 그리고, 1-step Gaussian bandit에서 같은 batch·learning rate로 clipping 유무만 바꿔 Gaussian policy 변화, 실제 기대 보상, KL divergence, ratio 범위를 비교하며 clipping이 ratio가 아니라 목적함수상의 이득을 제한함을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 단계별 비교</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html" aria-current="page">⑰ PPO clipping</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑱ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 17</div>
+      <h1>PPO Clipping: Limiting the Gain from Large Probability Changes</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 과도한 확률 변화에서 얻는 목적함수상의 이득을 없앤다</h2>
+      <p>⑪, ⑬, ⑯에서 본 문제는 같은 데이터로 surrogate를 계속 올리면 policy가 old에서 너무 멀어진다는 것이었습니다. PPO는 목적함수를 바꿔서 이 동기를 없앱니다. advantage가 양수인 행동은 확률을 (1 + ε)배까지 올리는 만큼만 이득이고, 음수인 행동은 (1 − ε)배까지 내리는 만큼만 이득입니다. 그 이상 바꿔도 목적함수가 오르지 않으니 gradient가 0이 되어 그 샘플은 더 밀지 않습니다. 아래 비교는 같은 batch, 같은 learning rate로 clipping 유무만 바꾼 실제 계산입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="PPO Clipping: Limiting the Gain from Large Probability Changes widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">PPO clipped objective</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>L</var><sup>CLIP</sup>(θ′) = E<sub><var>t</var></sub>[ min( ρ<sub><var>t</var></sub><var>Â</var><sub><var>t</var></sub>, &nbsp;clip(ρ<sub><var>t</var></sub>, 1 − ε, 1 + ε) <var>Â</var><sub><var>t</var></sub> ) ]</div>
+          <div class="eq eq--wrap">clip은 ρ 자체를 바꾸지 않습니다. 확률을 더 바꿔도 목적함수가 더 이상 오르지 않게 만들 뿐이고(그 구간의 gradient = 0), ρ는 1 ± ε 밖으로 나갈 수 있습니다.</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title t-green">Positive advantage (Â = +1)</div>
+          <svg class="viz" id="pos" role="img" aria-label="advantage가 양수일 때 ratio에 따른 목적함수"></svg>
+        </div>
+        <div class="panel">
+          <div class="panel__title t-red">Negative advantage (Â = −1)</div>
+          <svg class="viz" id="neg" role="img" aria-label="advantage가 음수일 때 ratio에 따른 목적함수"></svg>
+        </div>
+      </div>
+      <div class="legend"><span class="legend__item t-gray">- - <span class="muted">clipping 없음 ρÂ</span></span><span class="legend__item t-blue">— <span class="muted">PPO min(ρÂ, clip(ρ)Â)</span></span><span class="legend__item t-red">▬ <span class="muted">gradient = 0 구간</span></span></div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Gaussian policy 변화 — 업데이트 <span id="tLabel"></span>번째</div>
+        <svg class="viz" id="dist" role="img" aria-label="초기 policy, clipping 없는 policy, clipping 있는 policy와 보상 함수"></svg>
+        <div class="legend" style="margin-top:6px">
+          <span class="legend__item t-green">— <span class="muted">보상 r(a) (noise 없는 평균)</span></span>
+          <span class="legend__item t-orange">- - <span class="muted">초기 policy 𝒩(0, 1)</span></span>
+          <span class="legend__item t-red">— <span class="muted">clipping 없음</span></span>
+          <span class="legend__item t-blue">— <span class="muted">PPO clipping</span></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">실제 기대 보상 J(θ)</div><svg class="viz" id="jc" role="img" aria-label="업데이트에 따른 실제 기대 보상 비교"></svg></div>
+        <div class="panel"><div class="panel__title">KL(π<sub>batch policy</sub> ‖ π<sub>θ</sub>) — log scale</div><svg class="viz" id="klc" role="img" aria-label="업데이트에 따른 KL divergence 비교"></svg></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <label class="toggle"><input type="checkbox" id="useClip" checked> Clipping 사용 (PPO 결과 함께 보기)</label>
+          <div class="control accent-blue">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.05" max="0.5" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="K"><span class="name">batch 하나로 업데이트하는 횟수 K</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="100" step="1" value="10"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.01 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.01" max="0.5" step="0.01" value="0.2"><input type="number" data-for="lr" step="0.01" aria-label="lr 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Batch size N</span><span class="hint">5 – 100</span></label>
+              <div class="control__row"><input type="range" id="N" min="5" max="100" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="2"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="view"><span class="name">보기: 업데이트 t</span><span class="hint">0 – 100</span></label>
+              <div class="control__row"><input type="range" id="view" min="0" max="100" step="1" value="100"><input type="number" data-for="view" step="1" aria-label="view 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="oneBatch">고정 batch 하나 (K = 100)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>그래프의 평평한 구간.</b> Â &gt; 0이면 ρ &gt; 1 + ε에서, Â &lt; 0이면 ρ &lt; 1 − ε에서 목적함수가 평평합니다(gradient 0). 반대쪽(Â &gt; 0인데 ρ &lt; 1 − ε, Â &lt; 0인데 ρ &gt; 1 + ε)은 min 때문에 자르지 않습니다 — 나빠지는 방향의 손해는 그대로 반영합니다.</li>
+        <li><b>ratio는 1 ± ε 밖으로 나갈 수 있습니다.</b> 통계의 “ratio 범위 (PPO)”를 보세요. clipping은 ratio를 강제로 자르는 것이 아니라 그 이상의 이득을 없애는 것이라, 다른 샘플을 위한 업데이트에 끌려 ratio가 범위를 넘기도 합니다.</li>
+        <li><b>기본값(K = 10, lr 0.2, seed 2).</b> (통계의 KL은 업데이트 t까지의 최대값입니다. KL은 batch를 모은 policy 기준이라 새 batch를 모을 때마다 0으로 돌아갑니다.) clipping 없이는 KL이 수 단위까지 커지고 후반에 실제 J가 크게 떨어집니다. PPO는 KL이 0.1 안팎으로 유지되며 J가 꾸준히 오릅니다.</li>
+        <li><b>공짜는 아닙니다.</b> “고정 batch 하나”를 누르면 PPO는 batch 하나에서 조금만 움직이고 멈춥니다. clipping 없는 쪽은 그 batch에 과적합하지만 중간에는 더 높은 J를 지나기도 합니다. PPO는 속도를 일부 포기하고 안정성을 얻는 방법이며, 새 batch를 계속 모아야 효과가 납니다. 다른 seed에서는 clipping 없는 쪽이 더 빨리 오르는 경우도 있습니다.</li>
+        <li><b>가정.</b> 1-step Gaussian bandit (⑯과 같은 환경: 보상 exp(−(a − 1.5)²/(2·0.5²)) + noise 0.5, baseline = batch 평균, (μ, log σ) gradient norm ≤ 1). 실제 PPO는 보통 minibatch, value loss, entropy bonus, GAE를 함께 씁니다. 여기서는 clipping의 효과만 분리했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { eps: RLW.control('eps', update), K: RLW.control('K', update), lr: RLW.control('lr', update), N: RLW.control('N', update), seed: RLW.control('seed', update), view: RLW.control('view', render0) };
+      const useClip = document.getElementById('useClip'); useClip.addEventListener('change', render0);
+      const U = 100; let S;
+      function compute() {
+        const p = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()]));
+        const b = { U, K: p.K, N: p.N, lr: p.lr, mu0: 0, sd0: 1, aStar: 1.5, w: 0.5, seed: p.seed, evalM: 1, noise: 0.5, maxNorm: 1 };
+        const runR = M.trainBandit({ ...b, eps: null }), runC = M.trainBandit({ ...b, eps: p.eps });
+        return { p, runR, runC };
+      }
+      function objPlot(id, A) {
+        const eps = ctl.eps.get(), el = document.getElementById(id), w = Math.max(260, Math.min(440, el.clientWidth || 440));
+        const lo = 1 - eps, hi = 1 + eps, band = A > 0 ? [hi, 2.5] : [0, lo];
+        RLW.xyChart(el, { width: w, height: 200, xDomain: [0, 2.5], yDomain: A > 0 ? [-0.1, 2.6] : [-2.6, 0.1], xLabel: 'ratio ρ', yLabel: '목적함수', yFormat: (q) => fmt(q, 1),
+          bands: [{ x0: band[0], x1: band[1], className: 'fill-red-bg', label: 'gradient 0' }],
+          curves: [{ fn: (r) => r * A, className: 'stroke-gray', samples: 100, dashed: true }, { fn: (r) => M.ppoClipTerm(r, A, eps), className: 'stroke-blue', samples: 300 }],
+          vlines: [{ x: lo, className: 'stroke-gray', label: '1−ε', textClass: 'label-muted' }, { x: hi, className: 'stroke-gray', label: '1+ε', textClass: 'label-muted' }] });
+      }
+      function render0() { render(S); }
+      function render(s) {
+        const { p, runR, runC } = s, t = Math.min(U, ctl.view.get()), clipOn = useClip.checked, hR = runR.hist, hC = runC.hist, r = hR[t], c = hC[t];
+        document.getElementById('tLabel').textContent = String(t);
+        objPlot('pos', 1); objPlot('neg', -1);
+        const big = (x) => (x > 9999 ? x.toExponential(1) : fmt(x, 3));
+        const mk = (hh) => Math.max(...hh.slice(0, t + 1).map((x) => x.kl));
+        const st = [stat('Clipping 없음: J · 최대 KL', fmt(r.J, 3) + ' · ' + big(mk(hR)), mk(hR) > 0.5 ? 'red' : ''), stat('Clipping 없음: ratio 범위', fmt(r.rmin, 2) + ' ~ ' + big(r.rmax), r.rmax > 1 + p.eps ? 'red' : '')];
+        if (clipOn) st.push(stat('PPO: J · 최대 KL', fmt(c.J, 3) + ' · ' + big(mk(hC)), mk(hC) > 0.5 ? 'red' : 'green'), stat('PPO: ratio 범위 (1±ε = ' + fmt(1 - p.eps, 2) + '~' + fmt(1 + p.eps, 2) + ')', fmt(c.rmin, 2) + ' ~ ' + fmt(c.rmax, 2), ''), stat('PPO: gradient 0인 샘플 비율', fmt(100 * c.clipFrac, 0) + '%', 'blue'));
+        st.push(stat('수집 횟수 (batch)', String(runR.collections), ''));
+        document.getElementById('stats').innerHTML = st.join('');
+        const minR = Math.min(...hR.slice(Math.floor(U / 2)).map((x) => x.J)), maxKR = Math.max(...hR.map((x) => x.kl)), maxKC = Math.max(...hC.map((x) => x.kl));
+        const v = document.getElementById('verdict');
+        if (!clipOn) { v.innerHTML = 'Clipping 없는 결과만 보고 있습니다. 최대 KL = ' + big(maxKR) + '. “Clipping 사용”을 켜서 PPO와 비교하세요.'; v.className = maxKR > 1 ? 'callout callout--warn' : 'callout'; }
+        else v.innerHTML = '최대 KL: clipping 없음 <b>' + big(maxKR) + '</b> vs PPO <b>' + big(maxKC) + '</b>. 최종 J: ' + fmt(hR[U].J, 3) + ' vs ' + fmt(hC[U].J, 3) + '. ' + (c.rmax > 1 + p.eps || c.rmin < 1 - p.eps ? '지금 PPO의 ratio(' + fmt(c.rmin, 2) + '~' + fmt(c.rmax, 2) + ')는 1 ± ε 밖에도 있습니다 — clipping은 ratio를 자르지 않고 이득만 자릅니다.' : '') , v.className = 'callout';
+        // policy picture
+        const pdf = (a, m, sd) => Math.exp(M.gaussLogPdf(a, m, sd)), de = document.getElementById('dist'), W = Math.max(320, Math.min(760, de.clientWidth || 760));
+        const bm = 0, bs = 1, cur = [[r.mu, r.sd, 'stroke-red']]; if (clipOn) cur.push([c.mu, c.sd, 'stroke-blue']);
+        const pk = Math.max(pdf(bm, bm, bs), ...cur.map(([m, sd]) => Math.min(4, pdf(m, m, sd)))), sc = 1 / pk;
+        RLW.xyChart(de, { width: W, height: 230, xDomain: [-3, 4], yDomain: [-0.03, 1.1], xLabel: 'action a', yLabel: 'r(a) / 밀도(정규화)', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (a) => M.banditR(a, 1.5, 0.5), className: 'stroke-green', samples: 300 }, { fn: (a) => pdf(a, bm, bs) * sc, className: 'stroke-orange', samples: 300, dashed: true }].concat(cur.map(([m, sd, cl]) => ({ fn: (a) => Math.min(1.1, pdf(a, m, sd) * sc), className: cl, samples: 700 }))) });
+        const jc = document.getElementById('jc'), kc = document.getElementById('klc'), w2 = Math.max(280, Math.min(440, jc.clientWidth || 440));
+        const L = [{ points: hR.map((x) => [x.k, x.J]), className: 'stroke-red', width: 2 }]; if (clipOn) L.push({ points: hC.map((x) => [x.k, x.J]), className: 'stroke-blue', width: 2 });
+        RLW.xyChart(jc, { width: w2, height: 200, xDomain: [0, U], yDomain: [0, 1.05], xLabel: '업데이트', yFormat: (q) => fmt(q, 1), lines: L, vlines: [{ x: t, className: 'stroke-gray' }] });
+        const lk = (x) => Math.log10(Math.max(1e-5, x.kl)), LK = [{ points: hR.map((x) => [x.k, lk(x)]), className: 'stroke-red', width: 2 }]; if (clipOn) LK.push({ points: hC.map((x) => [x.k, lk(x)]), className: 'stroke-blue', width: 2 });
+        RLW.xyChart(kc, { width: w2, height: 200, xDomain: [0, U], yDomain: [-5, Math.max(1, ...hR.map(lk)) + 0.3], xLabel: '업데이트', yLabel: 'log₁₀ KL', yFormat: (q) => fmt(q, 0), lines: LK, vlines: [{ x: t, className: 'stroke-gray' }] });
+      }
+      function update() { S = compute(); render(S); }
+      document.getElementById('oneBatch').addEventListener('click', () => { ctl.K.set(100, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); useClip.checked = true; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

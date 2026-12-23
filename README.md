@@ -94,7 +94,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 9 | State Distribution vs Action Distribution | `lectures/lecture-09/state-vs-action-distribution.html` |
 | 9 | State Distribution Mismatch in a 2D Robot World | `lectures/lecture-09/state-distribution-mismatch-2d.html` |
 | 9 | Multi-step Policy Gradient and the Surrogate Objective | `lectures/lecture-09/surrogate-objective.html` |
-| 9 | From Vanilla Policy Gradient to TRPO/PPO: Concept Map | `lectures/lecture-09/pg-to-importance-sampling-map.html` |
+| 9 | Vanilla vs Multi-step Policy Gradient: Step-by-step | `lectures/lecture-09/pg-update-pipeline.html` |
+| 9 | 2D Gaussian Policy: Surrogate Objective vs True Expected Reward | `lectures/lecture-09/gaussian-policy-2d.html` |
+| 9 | Importance Ratio and High Variance | `lectures/lecture-09/importance-ratio-variance.html` |
+| 9 | Old Policy and New Policy Data in the Rollout Buffer | `lectures/lecture-09/rollout-buffer.html` |
+| 9 | Data Reuse and Overfitting to a Fixed Batch | `lectures/lecture-09/data-reuse-overfitting.html` |
+| 9 | PPO Clipping: Limiting the Gain from Large Probability Changes | `lectures/lecture-09/ppo-clipping.html` |
+| 9 | From Vanilla Policy Gradient to PPO: Concept Map | `lectures/lecture-09/pg-to-importance-sampling-map.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -254,6 +260,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L09 ⑥ 개념도**: 마지막 노드의 “다음 방향”(policy 변화 제한, ratio clipping 등)은 일반적으로 알려진 방향의 소개이며 특정 강의 내용을 단정하지 않습니다.
 - **Lecture 9 Importance Sampling & Off-policy PG (2026-12-22 추가)**: 명세 Widget 1은 ⑤를 확장(행동 분포·보상 기여 막대, batch 추정 오차)했고, 마지막 개념도는 기존 개념도를 확장해 TRPO/PPO까지 잇고 표시 번호를 6 → 11로 옮겼습니다(경로·id 유지). Widget 2–6은 새 위젯 ⑥–⑩입니다.
 - **Lecture 9 State vs Action Distribution (2026-12-23 추가)**: 2D 위젯 앞에 보는 기초 예제로 새 ⑨를 넣고, 기존 ⑨ 2D·⑩ surrogate·⑪ 개념도의 표시 번호를 ⑩·⑪·⑫로 옮겼습니다(경로·id 유지). 상태 하나·행동 하나만 보는 설명용 예시이며, 데이터 100개 횟수는 기댓값입니다.
+- **Lecture 9 Developing PPO (2026-12-23 추가)**: 명세의 Widget 1, 4, 5, 6과 PPO Clipping은 새 위젯 ⑫, ⑭, ⑮, ⑯, ⑰이고, 연동이 필요한 Widget 2·3은 한 페이지 ⑬에 넣었습니다. 최종 개념도는 기존 개념도를 명세의 12단계 흐름(… → 고정 데이터 과적합 → 과도한 policy 변화 → policy 변화 제한 → PPO)으로 바꾸고 표시 번호를 ⑱로 옮겼습니다(경로·id 유지). 수식은 KaTeX/MathJax 대신 HTML/CSS 표기입니다(외부 CDN 금지). ⑫ 위쪽 단계 진행은 개념 애니메이션이고, ⑫ 아래 학습·⑬·⑭·⑯·⑰은 실제 계산입니다. ⑬·⑯·⑰은 한 step이 폭주하지 않도록 gradient norm을 1로 자르며(PPO clipping과 별개), ⑬의 “수동 예시”는 최적화 결과가 아닌 설명용 policy로 표시합니다. ⑮의 advantage는 critic 대신 reward-to-go − 평균입니다. 1-step bandit 예시라 실제 PPO의 상태 분포·minibatch·value loss는 다루지 않습니다.
 - **L09 ⑥**: 1D 복도, 미끄러짐 dynamics. dynamics·초기 확률을 바꿔도 ratio가 불변임을 테스트합니다.
 - **L09 ⑦**: 각 ratio가 한 번씩만 곱해지도록 미래 보정을 Π_{t″=t+1}^{k}로 썼습니다(현재까지의 곱 Π_{1..t}에 w_t 포함). 자료에 따라 t부터 쓰는 표기도 있어 위젯 해설에 적었습니다.
 - **L09 ⑧**: E[W] = 1, Var[W] = (E[w²])^H − 1, 중앙값 ≈ exp(−H·KL(π_old‖π_new))는 정확한 식이며 샘플은 seed 시뮬레이션입니다. ESS = (ΣW)²/ΣW².
