@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clipping: Bias-Variance Trade-off of the Clipped IS Estimator · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="왼쪽 보상 0, 오른쪽 보상 10인 두 행동 환경에서 일반 importance sampling 추정량과 clipped IS 추정량의 실제 기대 보상, 이론적·경험적 bias와 분산, MSE를 비교해 clipping이 편향을 도입하지만 극단적인 weight의 영향을 줄인다는 trade-off를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html" aria-current="page">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 20</div>
+      <h1>Clipping: Bias-Variance Trade-off of the Clipped IS Estimator</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — clipping은 편향을 넣고 분산을 줄인다</h2>
+      <p>Importance sampling 추정은 unbiased지만, ratio가 큰 행동이 batch에 몇 번 나오느냐에 따라 크게 흔들립니다(⑭). ratio를 1 ± ε로 자르면 극단적인 weight가 사라져 분산이 줄지만, 이제 추정값의 평균이 실제 J와 달라집니다(bias). 어느 쪽이 나은지는 MSE = bias² + 분산으로 비교할 수 있고, batch size와 ε에 따라 답이 달라집니다. 이 위젯은 단순한 clipped IS <b>추정량</b>에 대한 실험이며, PPO 전체 gradient의 분산과는 다릅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Clipping: Bias-Variance Trade-off of the Clipped IS Estimator widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">행동 2개: 왼쪽 보상 0, 오른쪽 보상 10</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">IS: <var>Ĵ</var><sub>IS</sub> = (1/<var>N</var>) Σ<sub><var>i</var></sub> ρ(<var>a</var><sub><var>i</var></sub>) <var>r</var>(<var>a</var><sub><var>i</var></sub>) &nbsp;·&nbsp; Clipped IS: <var>Ĵ</var><sub>clip</sub> = (1/<var>N</var>) Σ<sub><var>i</var></sub> clip(ρ(<var>a</var><sub><var>i</var></sub>), 1 − ε, 1 + ε) <var>r</var>(<var>a</var><sub><var>i</var></sub>), &nbsp; <var>a</var><sub><var>i</var></sub> ~ π<sub>old</sub></div>
+          <div class="eq eq--wrap">Bias = E[<var>Ĵ</var>] − <var>J</var>, &nbsp; Var = (E<sub>old</sub>[(<var>w</var><var>r</var>)²] − E<sub>old</sub>[<var>w</var><var>r</var>]²) / <var>N</var>, &nbsp; MSE = Bias² + Var</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">반복 실험: 두 추정값의 분포</div>
+          <svg class="viz" id="hIS" role="img" aria-label="IS 추정값 히스토그램"></svg>
+          <svg class="viz" id="hC" role="img" aria-label="clipped IS 추정값 히스토그램" style="margin-top:6px"></svg>
+          <p class="faint" id="hNote" style="margin:6px 0 0"></p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">ε에 따른 MSE 분해 (이론값)</div>
+          <svg class="viz" id="mse" role="img" aria-label="epsilon에 따른 clipped IS의 bias 제곱, 분산, MSE와 IS의 MSE"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">— <span class="muted">IS MSE (= 분산)</span></span>
+            <span class="legend__item t-blue">— <span class="muted">Clipped MSE</span></span>
+            <span class="legend__item t-orange">- - <span class="muted">Clipped bias²</span></span>
+            <span class="legend__item t-green">- - <span class="muted">Clipped 분산</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">비교 표</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="qo"><span class="name">Old policy: 오른쪽 확률</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="qo" min="0.01" max="0.99" step="0.01" value="0.1"><input type="number" data-for="qo" step="0.01" aria-label="qo 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="qn"><span class="name">New policy: 오른쪽 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="qn" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="qn" step="0.01" aria-label="qn 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.01 – 1</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.01" max="1" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Batch size N</span><span class="hint">1 – 500</span></label>
+              <div class="control__row"><input type="range" id="N" min="1" max="500" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="M"><span class="name">반복 샘플링 횟수</span><span class="hint">100 – 10000</span></label>
+              <div class="control__row"><input type="range" id="M" min="100" max="10000" step="100" value="2000"><input type="number" data-for="M" step="100" aria-label="M 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn--primary" id="resample">🎲 새 batch / 반복 실험</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(old 0.1, new 0.5, ε = 0.2, N = 10).</b> ρ(오른쪽) = 5, ρ(왼쪽) ≈ 0.556입니다. 실제 J = 5. IS는 평균 5(편향 0)지만 분산 22.5입니다. Clipped IS는 오른쪽 weight가 1.2로 잘려 평균이 1.2(편향 −3.8), 분산 1.3입니다. MSE는 IS 22.5 vs clipped 15.7로, 이 설정에서는 편향을 감수한 clipped 쪽이 작습니다.</li>
+        <li><b>N을 키워 보세요.</b> 분산은 1/N로 줄지만 편향은 그대로라, N이 크면(기본값에서 N ≥ 15) IS가 MSE에서 이깁니다.</li>
+        <li><b>ε을 키우면</b> 편향이 줄고 분산이 늘어 IS에 가까워집니다(오른쪽 그래프). ε ≥ ρ − 1이면 clip이 걸리지 않아 두 추정량이 같습니다.</li>
+        <li><b>PPO와의 관계.</b> PPO는 J를 추정하려는 것이 아니라, clip(과 min)으로 목적함수의 gradient가 극단적인 ratio에 끌려가지 않게 하려는 것입니다. 여기서 본 편향·분산은 그 직관을 주는 단순화된 예시입니다.</li>
+        <li><b>가정.</b> 보상은 결정적(0, 10), 반복 실험은 seed 고정 난수. 이론값은 정확한 식입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const RL = 0, RR = 10;
+      const ctl = { qo: RLW.control('qo', update), qn: RLW.control('qn', update), eps: RLW.control('eps', update), N: RLW.control('N', update), M: RLW.control('M', update) };
+      let seed = 1;
+      function update() {
+        const qo = ctl.qo.get(), qn = ctl.qn.get(), eps = ctl.eps.get(), N = ctl.N.get(), Mr = ctl.M.get();
+        const t = M.clippedISAnalysis(qo, qn, RL, RR, N, eps), R = M.clippedISRepeat(qo, qn, RL, RR, N, eps, Mr, 100 + seed), one = M.clippedISRepeat(qo, qn, RL, RR, N, eps, 1, 7 + seed * 13);
+        const f = (x) => fmt(x, 3), sgn = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3), better = t.clip.mse < t.is.mse;
+        document.getElementById('stats').innerHTML = [
+          stat('실제 기대 보상 J', f(t.J), 'green'), stat('ρ(왼쪽) · ρ(오른쪽)', f(t.rhoL) + ' · ' + f(t.rhoR), ''),
+          stat('이번 batch: IS / Clipped', f(one.is[0]) + ' / ' + f(one.clip[0]), ''),
+          stat('이론 bias: IS / Clipped', sgn(t.is.bias) + ' / ' + sgn(t.clip.bias), Math.abs(t.clip.bias) > 0.5 ? 'orange' : ''),
+          stat('이론 분산: IS / Clipped', f(t.is.var) + ' / ' + f(t.clip.var), ''),
+          stat('MSE: IS / Clipped', f(t.is.mse) + ' / ' + f(t.clip.mse), better ? 'blue' : 'red')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = Math.abs(t.clip.mean - t.is.mean) < 1e-12 ? 'ρ가 모두 clip 범위 안이라 두 추정량이 같습니다.' : better ? 'Clipped IS는 편향 ' + sgn(t.clip.bias) + '을 감수하고 분산을 ' + f(t.is.var) + ' → ' + f(t.clip.var) + '로 줄여 <b>MSE가 더 작습니다</b>.' : 'N = ' + N + '에서는 IS의 분산이 충분히 작아 <b>편향 없는 IS의 MSE가 더 작습니다</b>. clip의 편향 ' + sgn(t.clip.bias) + '은 N이 커져도 사라지지 않습니다.';
+        v.className = 'callout';
+        const W = Math.max(260, Math.min(440, document.getElementById('hIS').clientWidth || 440)), lo = Math.min(0, ...R.is), hi = Math.max(t.J * 2, Math.min(t.J * 4 + 1, Math.max(...R.is))) + 0.01;
+        const hist = (id, arr, cls) => { const h = M.histogram(arr, lo, hi, 30); RLW.barChart(document.getElementById(id), h.counts.map((c, i) => ({ label: i % 6 === 0 ? fmt(lo + i * h.w, 0) : '', value: c / Mr, className: cls })), { domain: [0, 1.05], width: W, height: 120 }); };
+        hist('hIS', R.is, 'fill-red'); hist('hC', R.clip, 'fill-blue');
+        document.getElementById('hNote').innerHTML = '위: IS (빨강), 아래: Clipped (파랑). 가로축 ' + fmt(lo, 0) + ' ~ ' + fmt(hi, 1) + ', 실제 J = ' + f(t.J) + '. 경험적 bias / 분산: IS ' + sgn(R.isStat.bias) + ' / ' + f(R.isStat.var) + ', Clipped ' + sgn(R.clipStat.bias) + ' / ' + f(R.clipStat.var) + '.';
+        const me = document.getElementById('mse'), g = (e) => M.clippedISAnalysis(qo, qn, RL, RR, N, e), ymax = Math.max(t.is.mse, g(0.01).clip.mse, 1) * 1.15;
+        RLW.xyChart(me, { width: W, height: 260, xDomain: [0.01, 1], yDomain: [0, ymax], xLabel: 'ε', yLabel: 'MSE', yFormat: (q) => fmt(q, 0),
+          curves: [{ fn: (e) => g(e).is.mse, className: 'stroke-red', samples: 100 }, { fn: (e) => g(e).clip.mse, className: 'stroke-blue', samples: 200 }, { fn: (e) => g(e).clip.bias ** 2, className: 'stroke-orange', samples: 200, dashed: true }, { fn: (e) => g(e).clip.var, className: 'stroke-green', samples: 200, dashed: true }],
+          vlines: [{ x: eps, className: 'stroke-gray', label: 'ε', textClass: 'label-muted' }] });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>이론 평균</th><th>이론 bias</th><th>이론 분산</th><th>이론 MSE</th><th>경험 평균</th><th>경험 bias</th><th>경험 분산</th><th>경험 MSE</th></tr></thead><tbody>' +
+          [['IS', t.is, R.isStat, 't-red'], ['Clipped IS', t.clip, R.clipStat, 't-blue']].map(([n, a, b, c]) => '<tr><th class="' + c + '">' + n + '</th><td class="mono">' + f(a.mean) + '</td><td class="mono">' + sgn(a.bias) + '</td><td class="mono">' + f(a.var) + '</td><td class="mono"><b>' + f(a.mse) + '</b></td><td class="mono">' + f(b.mean) + '</td><td class="mono">' + sgn(b.bias) + '</td><td class="mono">' + f(b.var) + '</td><td class="mono">' + f(b.mse) + '</td></tr>').join('') + '</tbody>';
+      }
+      document.getElementById('resample').addEventListener('click', () => { seed++; update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); seed = 1; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

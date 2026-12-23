@@ -1056,3 +1056,46 @@ test('L09-P3: trainBandit — 수집 횟수, on-policy ratio 1, 재사용 시 KL
   assert.ok(re.hist[40].kl > re.hist[1].kl && re.hist[40].ess < 20);
   close(re.hist[0].train, M.banditSamples(0, 1, 1.5, 0.5, 20, 1000).reduce((s, x) => s + x.R, 0) / 20, 1e-12);
 });
+
+/* ---------- Lecture 9 Part 4: PPO clipping lab ---------- */
+test('L09-P4: clip·세 목적함수·미분, bad trade 예시', () => {
+  close(M.clipRatio(3, 0.1), 1.1); close(M.clipRatio(0.5, 0.1), 0.9); close(M.clipRatio(1.05, 0.1), 1.05);
+  const g0 = M.objTerms(1.05, 5, 0.1), b0 = M.objTerms(1.1, -5, 0.1), g1 = M.objTerms(1.1, 5, 0.1), b1 = M.objTerms(3, -5, 0.1);
+  close(g0.is + b0.is, -0.25); close(g0.simple + b0.simple, -0.25); close(g0.ppo + b0.ppo, -0.25);
+  close(g1.is + b1.is, -9.5); close(g1.simple + b1.simple, 0); close(g1.ppo + b1.ppo, -9.5); // simple은 오히려 +0.25 개선
+  const h = 1e-6;
+  [[0.5, 2], [1.05, 2], [1.5, 2], [0.5, -2], [1.05, -2], [1.5, -2]].forEach(([r, A]) => { const g = M.objGrads(r, A, 0.2);
+    ['is', 'simple', 'ppo'].forEach((k) => close(g[k], (M.objTerms(r + h, A, 0.2)[k] - M.objTerms(r - h, A, 0.2)[k]) / (2 * h), 1e-6)); });
+});
+test('L09-P4: clipped IS 편향·분산 (반복 실험과 일치)', () => {
+  const t = M.clippedISAnalysis(0.1, 0.5, 0, 10, 10, 0.2);
+  close(t.J, 5); close(t.is.bias, 0); close(t.is.var, 22.5); close(t.clip.mean, 1.2); close(t.clip.bias, -3.8); close(t.clip.var, (14.4 - 1.44) / 10);
+  assert.ok(t.clip.mse < t.is.mse);
+  const R = M.clippedISRepeat(0.1, 0.5, 0, 10, 10, 0.2, 40000, 3);
+  close(R.isStat.mean, 5, 0.1); close(R.clipStat.mean, 1.2, 0.02); close(R.isStat.var / t.is.var, 1, 0.05); close(R.clipStat.var / t.clip.var, 1, 0.05);
+});
+test('L09-P4: anchoring — 직전 기준은 계속 증가, old 기준은 1+ε 넘으면 멈춤', () => {
+  const a = M.anchoring(0.2, 0.05, 20, 0.2);
+  a.prev.ratioPrev.slice(1).forEach((r) => close(r, 1.05)); close(a.prev.p[20], 0.2 * 1.05 ** 20);
+  const k = a.old.clipped.indexOf(true); assert.ok(k > 0); close(a.old.p[20], a.old.p[k - 1]);
+  assert.ok(a.old.ratioOld[20] > 1.2 && a.old.ratioOld[20] < 1.2 * 1.05 + 1e-9);
+});
+test('L09-P4: GAE target — λ = 0이면 TD, λ = 1이면 MC', () => {
+  const r = [0, 0, 1, 0, 2], V = [0.5, 0.8, 1.2, 0.3, 1.5];
+  const a = M.gaeTargets(r, V, 0.9, 0), b = M.gaeTargets(r, V, 0.9, 1);
+  a.yGAE.forEach((y, t) => close(y, a.yTD[t], 1e-12)); b.yGAE.forEach((y, t) => close(y, b.G[t], 1e-12));
+  close(a.G[0], 0.9 ** 2 * 1 + 0.9 ** 4 * 2, 1e-12); close(a.delta[4], 2 - 1.5, 1e-12);
+});
+test('L09-P4: entropy와 softmax 해', () => {
+  close(M.entropyDiscrete([0.25, 0.25, 0.25, 0.25]), Math.log(4)); close(M.entropyDiscrete([1, 0, 0, 0]), 0);
+  close(M.entropyGauss(1), 0.5 * Math.log(2 * Math.PI * Math.E)); assert.ok(M.entropyGauss(0.1) < 0);
+  const p = M.softmaxTemp([1, 0], 1); close(p[0], Math.E / (Math.E + 1)); assert.deepEqual(M.softmaxTemp([1, 0.5], 0), [1, 0]);
+  const q = M.chol2FromAxes(0, 0, 1, 0.5, 0.3); close(M.gauss2Entropy(q), Math.log(2 * Math.PI * Math.E * 0.5));
+});
+test('L09-P4: 2D 세 목적함수 gradient (수치 미분), IS 모드 = surrogate2', () => {
+  const po = M.chol2FromAxes(0, 0, 1, 1, 0), rw = { x: 1.5, y: 1, sr: 0.7, Rmax: 1, c: 0.2 }, B = M.gauss2Batch(po, rw, 20, 500);
+  const p = M.chol2FromAxes(0.15, 0.1, 0.95, 0.9, 0.2), keys = ['mx', 'my', 'u1', 'l21', 'u2'], h = 1e-6;
+  const s = M.surrogate2Mode(p, B, 'is', 0.2, 0), s0 = M.surrogate2(p, B); close(s.L, s0.L, 1e-12); s.grad.forEach((g, j) => close(g, s0.grad[j], 1e-9));
+  ['simple', 'ppo'].forEach((mode) => { const q = M.surrogate2Mode(p, B, mode, 0.2, 0.05);
+    keys.forEach((k, j) => close(q.grad[j], (M.surrogate2Mode({ ...p, [k]: p[k] + h }, B, mode, 0.2, 0.05).obj - M.surrogate2Mode({ ...p, [k]: p[k] - h }, B, mode, 0.2, 0.05).obj) / (2 * h), 1e-5)); });
+});

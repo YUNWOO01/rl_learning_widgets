@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GAE for the Critic Target · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="짧은 trajectory의 보상과 critic 예측값을 직접 입력하고 γ, λ, 길이를 조절해 TD error, GAE 계산 과정, TD target, GAE target, Monte Carlo target과 critic MSE loss를 비교하고, λ = 0이면 1-step TD, 완전한 episode에서 λ = 1이면 Monte Carlo return과 같아짐을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .traj-in input { width: 5.2em; font-family: var(--font-mono); padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+    table.data tr.sel td, table.data tr.sel th { background: var(--c-blue-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html" aria-current="page">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 24</div>
+      <h1>GAE for the Critic Target</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — critic target도 bias와 variance 사이에서 고른다</h2>
+      <p>PPO의 critic은 각 상태의 value를 회귀로 학습하는데, 그 정답(target)을 무엇으로 둘지 선택해야 합니다. 1-step TD target r + γV(s′)는 분산이 작지만 critic이 틀리면 그 오차를 그대로 물려받습니다(bias). Monte Carlo return은 critic과 무관해 편향이 없지만 미래 보상이 모두 섞여 분산이 큽니다. GAE target Â<sup>GAE</sup> + V<sub>old</sub>는 λ로 둘 사이를 연결합니다. λ = 0이면 TD target, 완전한 episode에서 λ = 1이면 Monte Carlo return과 정확히 같아집니다.</p>
+    </section>
+
+    <section class="widget" aria-label="GAE for the Critic Target widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Critic target 세 가지</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>y</var><sub><var>t</var></sub><sup>TD</sup> = <var>r</var><sub><var>t</var></sub> + γ<var>V</var>(<var>s</var><sub><var>t</var>+1</sub>), &nbsp; δ<sub><var>t</var></sub> = <var>r</var><sub><var>t</var></sub> + γ<var>V</var>(<var>s</var><sub><var>t</var>+1</sub>) − <var>V</var>(<var>s</var><sub><var>t</var></sub>)</div>
+          <div class="eq eq--wrap"><var>Â</var><sub><var>t</var></sub><sup>GAE</sup> = Σ<sub><var>l</var>=0</sub><sup><var>H</var>−1−<var>t</var></sup> (γλ)<sup><var>l</var></sup> δ<sub><var>t</var>+<var>l</var></sub>, &nbsp; <var>y</var><sub><var>t</var></sub><sup>GAE</sup> = <var>Â</var><sub><var>t</var></sub><sup>GAE</sup> + <var>V</var><sub>old</sub>(<var>s</var><sub><var>t</var></sub>), &nbsp; <var>y</var><sub><var>t</var></sub><sup>MC</sup> = Σ<sub><var>k</var>≥<var>t</var></sub> γ<sup><var>k</var>−<var>t</var></sup> <var>r</var><sub><var>k</var></sub></div>
+          <div class="eq eq--wrap">Critic loss = (1/<var>H</var>) Σ<sub><var>t</var></sub> (<var>V</var>(<var>s</var><sub><var>t</var></sub>) − <var>y</var><sub><var>t</var></sub>)², &nbsp; 마지막 다음 상태는 terminal (<var>V</var> = 0)</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">Trajectory — 보상 r<sub>t</sub>와 critic 예측 V(s<sub>t</sub>)를 직접 고칠 수 있습니다</div>
+        <svg class="viz" id="traj" role="img" aria-label="trajectory의 상태, 보상, critic 예측, TD error"></svg>
+        <div class="table-wrap traj-in" style="margin-top:6px"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">상태별 target 비교</div>
+          <svg class="viz" id="tg" role="img" aria-label="상태별 critic 예측과 TD, GAE, Monte Carlo target"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-gray">— <span class="muted">V(s<sub>t</sub>) 현재 예측</span></span>
+            <span class="legend__item t-orange">— <span class="muted">TD target</span></span>
+            <span class="legend__item t-blue">— <span class="muted">GAE target</span></span>
+            <span class="legend__item t-green">- - <span class="muted">Monte Carlo target</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">GAE 계산 과정 — t = <span id="tSel"></span></div>
+          <div class="table-wrap"><table class="data" id="brk"></table></div>
+          <p id="brkNote" style="margin:6px 0 0;font-size:var(--fs-sm)"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="pEnd">보상: 마지막에만 1</button>
+          <button type="button" class="btn" id="pDense">보상: 매 step 1</button>
+          <button type="button" class="btn" id="pV0">Critic = 0</button>
+          <button type="button" class="btn" id="pVmc">Critic = MC return (정확)</button>
+          <button type="button" class="btn" id="pVhi">Critic 과대추정 (+0.5)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">Gamma γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="lambda"><span class="name">Lambda λ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="lambda" min="0" max="1" step="0.01" value="0.95"><input type="number" data-for="lambda" step="0.01" aria-label="lambda 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Trajectory 길이 H</span><span class="hint">2 – 8</span></label>
+              <div class="control__row"><input type="range" id="H" min="2" max="8" step="1" value="5"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="tsel"><span class="name">계산 과정을 볼 시점 t</span><span class="hint">0 – 7</span></label>
+              <div class="control__row"><input type="range" id="tsel" min="0" max="7" step="1" value="0"><input type="number" data-for="tsel" step="1" aria-label="tsel 값"></div>
+            </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>λ = 0.</b> Â<sup>GAE</sup> = δ<sub>t</sub>이므로 y<sup>GAE</sup> = δ<sub>t</sub> + V(s<sub>t</sub>) = r<sub>t</sub> + γV(s<sub>t+1</sub>) = y<sup>TD</sup>입니다.</li>
+        <li><b>λ = 1 (완전한 episode).</b> Σ γ<sup>l</sup>δ<sub>t+l</sub>에서 V 항이 연달아 소거되어(telescoping) Â = G<sub>t</sub> − V(s<sub>t</sub>)가 되고, y<sup>GAE</sup> = G<sub>t</sub> = Monte Carlo return입니다. 마지막 상태 뒤가 terminal(V = 0)이라 정확히 성립합니다.</li>
+        <li><b>“Critic = MC return” 버튼.</b> critic이 정확하면 모든 δ의 기댓값이 0이고, 이 결정적 예시에서는 δ가 정확히 0이라 세 target이 모두 V와 같아집니다(loss 0).</li>
+        <li><b>“Critic 과대추정”.</b> TD target은 V(s′)의 오차를 그대로 가져와 target도 함께 높아지고, λ를 1로 올릴수록 target이 실제 return 쪽으로 돌아옵니다.</li>
+        <li><b>가정.</b> 보상과 critic 예측을 직접 입력하는 결정적 예시라 분산은 보이지 않고, 각 target이 어떤 값을 섞는지만 보여줍니다. 분산 비교는 ①에서 확인하세요. 실제 PPO는 여러 trajectory로 critic을 minibatch 학습합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { gamma: RLW.control('gamma', update), lambda: RLW.control('lambda', update), H: RLW.control('H', onH), tsel: RLW.control('tsel', update) };
+      let r = [0, 0, 0, 0, 1, 0, 0, 0], V = [0.3, 0.4, 0.5, 0.6, 0.7, 0.5, 0.5, 0.5];
+      function buildInputs() {
+        const H = ctl.H.get(), tb = document.getElementById('tbl');
+        tb.innerHTML = '<thead><tr><th>t</th><th>보상 r<sub>t</sub></th><th>V(s<sub>t</sub>)</th><th>V(s<sub>t+1</sub>)</th><th>δ<sub>t</sub></th><th>TD target</th><th>Â<sup>GAE</sup></th><th>GAE target</th><th>MC target</th></tr></thead><tbody>' +
+          Array.from({ length: H }, (_, t) => '<tr data-t="' + t + '"><td class="mono">' + t + '</td><td><input type="number" step="0.1" data-k="r" data-i="' + t + '" value="' + r[t] + '" aria-label="보상 r' + t + '"></td><td><input type="number" step="0.1" data-k="V" data-i="' + t + '" value="' + V[t] + '" aria-label="critic V' + t + '"></td><td class="mono" data-c="vn"></td><td class="mono" data-c="d"></td><td class="mono" data-c="td"></td><td class="mono" data-c="a"></td><td class="mono" data-c="gae"></td><td class="mono" data-c="mc"></td></tr>').join('') + '</tbody>';
+        tb.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', () => { const x = parseFloat(inp.value); if (Number.isFinite(x)) { (inp.dataset.k === 'r' ? r : V)[+inp.dataset.i] = x; update(); } }));
+      }
+      function onH() { const H = ctl.H.get(); if (ctl.tsel.get() > H - 1) ctl.tsel.set(H - 1, true); buildInputs(); update(); }
+      function update() {
+        const H = ctl.H.get(), g = ctl.gamma.get(), lam = ctl.lambda.get(), t0 = Math.min(ctl.tsel.get(), H - 1), rr = r.slice(0, H), VV = V.slice(0, H), o = M.gaeTargets(rr, VV, g, lam), f = (x) => fmt(x, 3);
+        document.getElementById('tbl').querySelectorAll('tbody tr').forEach((tr, t) => { const set = (c, x) => { tr.querySelector('[data-c="' + c + '"]').textContent = f(x); }; set('vn', t + 1 < H ? VV[t + 1] : 0); set('d', o.delta[t]); set('td', o.yTD[t]); set('a', o.A[t]); set('gae', o.yGAE[t]); set('mc', o.G[t]); tr.classList.toggle('sel', t === t0); });
+        const eqTD = o.yGAE.every((y, t) => Math.abs(y - o.yTD[t]) < 1e-9), eqMC = o.yGAE.every((y, t) => Math.abs(y - o.G[t]) < 1e-9);
+        document.getElementById('stats').innerHTML = [stat('Critic loss vs TD target', f(o.loss.td), 'orange'), stat('vs GAE target', f(o.loss.gae), 'blue'), stat('vs MC target', f(o.loss.mc), 'green'), stat('GAE target = ?', eqTD && eqMC ? 'TD = MC' : eqTD ? 'TD target' : eqMC ? 'MC target' : 'TD와 MC 사이', '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = eqTD && eqMC ? '세 target이 모두 같습니다 (모든 δ = 0 — critic이 이 trajectory에서 정확).' : eqTD ? 'λ = 0: GAE target이 <b>1-step TD target과 정확히 같습니다</b>. critic의 V(s<sub>t+1</sub>)를 그대로 믿습니다.' : eqMC ? 'λ = 1: GAE target이 <b>Monte Carlo return과 정확히 같습니다</b>. V 항이 모두 소거되어 critic 예측과 무관합니다.' : 'λ = ' + fmt(lam, 2) + ': GAE target은 TD target(λ = 0)과 MC return(λ = 1) 사이를 (γλ)<sup>l</sup> 가중치로 섞습니다.';
+        v.className = 'callout';
+        // trajectory picture
+        const te = document.getElementById('traj'); clear(te); const W = Math.max(320, Math.min(760, te.clientWidth || 760)), Ht = 120, gap = (W - 60) / H; te.setAttribute('viewBox', '0 0 ' + W + ' ' + Ht);
+        for (let t = 0; t <= H; t++) { const x = 30 + t * gap, term = t === H;
+          svg('circle', { cx: x, cy: 52, r: 18, class: term ? 'fill-gray-bg stroke-gray' : t === t0 ? 'fill-blue-bg stroke-blue' : 'fill-bg stroke-border', 'stroke-width': 2 }, te);
+          svg('text', { x, y: 56, 'text-anchor': 'middle', 'font-size': 11, class: 't-strong', text: term ? 'end' : 's' + t }, te);
+          svg('text', { x, y: 88, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: 'V=' + fmt(term ? 0 : VV[t], 2) }, te);
+          if (!term) { svg('line', { x1: x + 19, x2: x + gap - 19, y1: 52, y2: 52, class: 'stroke-gray', 'stroke-width': 1.5 }, te);
+            svg('text', { x: x + gap / 2, y: 44, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-green', text: 'r=' + fmt(rr[t], 2) }, te);
+            svg('text', { x: x + gap / 2, y: 108, 'text-anchor': 'middle', 'font-size': 10.5, class: Math.abs(o.delta[t]) < 1e-9 ? 'label-muted' : o.delta[t] > 0 ? 'fill-green' : 'fill-red', text: 'δ=' + fmt(o.delta[t], 2) }, te); } }
+        // targets chart
+        const ce = document.getElementById('tg'), w2 = Math.max(260, Math.min(440, ce.clientWidth || 440)), all = [...VV, ...o.yTD, ...o.yGAE, ...o.G];
+        RLW.xyChart(ce, { width: w2, height: 220, xDomain: [0, Math.max(1, H - 1)], yDomain: [Math.min(0, ...all) - 0.1, Math.max(...all) + 0.15], xLabel: '시점 t', yFormat: (q) => fmt(q, 1), xFormat: (q) => fmt(q, 0),
+          lines: [{ points: VV.map((x, t) => [t, x]), className: 'stroke-gray', width: 2, dots: true, dotClass: 'fill-gray' }, { points: o.yTD.map((x, t) => [t, x]), className: 'stroke-orange', width: 2, dots: true, dotClass: 'fill-orange' }, { points: o.yGAE.map((x, t) => [t, x]), className: 'stroke-blue', width: 2.5, dots: true, dotClass: 'fill-blue' }, { points: o.G.map((x, t) => [t, x]), className: 'stroke-green', width: 2, dashed: true }],
+          vlines: [{ x: t0, className: 'stroke-gray' }] });
+        // breakdown
+        document.getElementById('tSel').textContent = String(t0);
+        let cum = 0; const rows = [];
+        for (let l = 0; t0 + l < H; l++) { const w = (g * lam) ** l, term = w * o.delta[t0 + l]; cum += term; rows.push('<tr><td class="mono">' + l + '</td><td class="mono">(γλ)<sup>' + l + '</sup> = ' + f(w) + '</td><td class="mono">δ<sub>' + (t0 + l) + '</sub> = ' + f(o.delta[t0 + l]) + '</td><td class="mono">' + f(term) + '</td><td class="mono">' + f(cum) + '</td></tr>'); }
+        document.getElementById('brk').innerHTML = '<thead><tr><th>l</th><th>가중치</th><th>TD error</th><th>곱</th><th>누적 Â</th></tr></thead><tbody>' + rows.join('') + '</tbody>';
+        document.getElementById('brkNote').innerHTML = 'Â<sub>' + t0 + '</sub><sup>GAE</sup> = ' + f(o.A[t0]) + ', &nbsp; y<sup>GAE</sup> = Â + V(s<sub>' + t0 + '</sub>) = ' + f(o.A[t0]) + ' + ' + f(VV[t0]) + ' = <b>' + f(o.yGAE[t0]) + '</b> &nbsp;(TD ' + f(o.yTD[t0]) + ', MC ' + f(o.G[t0]) + ')';
+      }
+      const preset = (fn) => { fn(); buildInputs(); update(); };
+      document.getElementById('pEnd').addEventListener('click', () => preset(() => { const H = ctl.H.get(); r = r.map((_, t) => (t === H - 1 ? 1 : 0)); }));
+      document.getElementById('pDense').addEventListener('click', () => preset(() => { r = r.map(() => 1); }));
+      document.getElementById('pV0').addEventListener('click', () => preset(() => { V = V.map(() => 0); }));
+      document.getElementById('pVmc').addEventListener('click', () => preset(() => { const H = ctl.H.get(), G = M.gaeTargets(r.slice(0, H), V.slice(0, H), ctl.gamma.get(), 1).G; V = V.map((x, t) => (t < H ? +G[t].toFixed(6) : x)); }));
+      document.getElementById('pVhi').addEventListener('click', () => preset(() => { const H = ctl.H.get(), G = M.gaeTargets(r.slice(0, H), V.slice(0, H), ctl.gamma.get(), 1).G; V = V.map((x, t) => (t < H ? +(G[t] + 0.5).toFixed(6) : x)); }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); r = [0, 0, 0, 0, 1, 0, 0, 0]; V = [0.3, 0.4, 0.5, 0.6, 0.7, 0.5, 0.5, 0.5]; buildInputs(); update(); });
+      buildInputs();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

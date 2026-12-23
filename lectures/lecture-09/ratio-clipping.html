@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importance Ratio Clipping · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="old·new policy의 행동 확률, importance ratio, ε를 조절해 원래 ratio와 clip(ρ, 1−ε, 1+ε)를 한 그래프에 비교하고, clipping이 실제 policy의 확률과 ratio가 아니라 목적함수에서 쓰는 weight만 바꾼다는 점을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html" aria-current="page">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 18</div>
+      <h1>Importance Ratio Clipping</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — ratio를 자르는 것은 policy가 아니라 목적함수다</h2>
+      <p>PPO의 첫 아이디어는 importance ratio가 1에서 너무 멀어지면 그 값을 1 ± ε로 잘라서 목적함수에 쓰는 것입니다. 많이 오해하는 부분은 “clip을 하면 policy가 1 ± ε 안으로 묶인다”는 생각입니다. clip은 목적함수 계산에만 들어가므로 new policy의 확률과 실제 ratio는 그대로입니다. ratio가 범위 밖에 있으면 clip된 값이 상수가 되어 gradient가 0이 되고, 그래서 그 샘플이 policy를 더 밀지 않게 될 뿐입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Importance Ratio Clipping widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Importance ratio clipping</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">ρ = π<sub>new</sub>(<var>a</var>|<var>s</var>) / π<sub>old</sub>(<var>a</var>|<var>s</var>), &nbsp; ρ<sub><var>c</var></sub> = clip(ρ, 1 − ε, 1 + ε) = min(max(ρ, 1 − ε), 1 + ε)</div>
+          <div class="eq eq--wrap">clip은 policy를 바꾸지 않습니다. π<sub>new</sub>와 ρ는 그대로이고, <b>목적함수를 계산할 때 곱하는 weight</b>만 ρ<sub><var>c</var></sub>로 바뀝니다.</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">원래 ratio ρ → clip된 ratio ρ<sub>c</sub></div>
+          <svg class="viz" id="chart" role="img" aria-label="원래 importance ratio와 clip된 ratio의 관계, clip 범위 음영"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-gray">- - <span class="muted">원래 ratio (y = ρ)</span></span>
+            <span class="legend__item t-blue">— <span class="muted">clip(ρ, 1−ε, 1+ε)</span></span>
+            <span class="legend__item t-green">▬ <span class="muted">clip 범위 [1−ε, 1+ε]</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">실제 행동 확률 vs 목적함수에서 쓰는 weight</div>
+          <svg class="viz" id="bars" role="img" aria-label="old 확률, new 확률, 원래 ratio, clip된 weight 막대"></svg>
+          <div class="table-wrap" style="margin-top:6px"><table class="data" id="tbl"></table></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pO"><span class="name">Old policy 행동 확률 π<sub>old</sub>(a|s)</span><span class="hint">0.02 – 1</span></label>
+              <div class="control__row"><input type="range" id="pO" min="0.02" max="1" step="0.01" value="0.2"><input type="number" data-for="pO" step="0.01" aria-label="pO 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pN"><span class="name">New policy 행동 확률 π<sub>new</sub>(a|s)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pN" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="pN" step="0.01" aria-label="pN 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="rho"><span class="name">Importance ratio ρ (π<sub>new</sub>를 함께 바꿈)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="rho" min="0" max="3" step="0.01" value="1.5"><input type="number" data-for="rho" step="0.01" aria-label="rho 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.01 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.01" max="0.5" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> π<sub>old</sub> = 0.2, π<sub>new</sub> = 0.3이면 ρ = 1.5입니다. ε = 0.2라서 목적함수에는 ρ<sub>c</sub> = 1.2를 씁니다. 하지만 new policy가 이 행동을 고를 확률은 여전히 0.3입니다.</li>
+        <li><b>범위 안(1 − ε ≤ ρ ≤ 1 + ε)</b>에서는 ρ<sub>c</sub> = ρ라 clip이 아무 일도 하지 않습니다. 범위 밖에서는 그래프가 평평해져 dρ<sub>c</sub>/dρ = 0입니다.</li>
+        <li><b>clip만으로는 부족합니다.</b> clip(ρ)A는 나쁜 행동의 확률이 커질 때도 불이익을 자릅니다(㉑ Bad trade). PPO는 여기에 min을 더해 이 문제를 고칩니다(㉒).</li>
+        <li><b>가정.</b> 상태 하나·행동 하나의 확률만 보는 개념 위젯입니다. ρ 슬라이더는 π<sub>new</sub> = ρ·π<sub>old</sub>로 바꾸며, π<sub>new</sub> ≤ 1을 넘으면 1로 둡니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pO: RLW.control('pO', fromP), pN: RLW.control('pN', fromP), rho: RLW.control('rho', fromRho), eps: RLW.control('eps', update) };
+      function fromP() { ctl.rho.set(Math.min(3, ctl.pN.get() / ctl.pO.get()), true); update(); }
+      function fromRho() { ctl.pN.set(Math.min(1, ctl.rho.get() * ctl.pO.get()), true); update(); }
+      function update() {
+        const pO = ctl.pO.get(), pN = ctl.pN.get(), eps = ctl.eps.get(), rho = pN / pO, rc = M.clipRatio(rho, eps), inside = rho >= 1 - eps && rho <= 1 + eps;
+        document.getElementById('stats').innerHTML = [stat('π<sub>old</sub> → π<sub>new</sub> (실제 확률)', fmt(pO, 2) + ' → ' + fmt(pN, 2), ''), stat('원래 ratio ρ', fmt(rho, 3), inside ? '' : 'red'),
+          stat('clip 범위', '[' + fmt(1 - eps, 2) + ', ' + fmt(1 + eps, 2) + ']', 'green'), stat('목적함수 weight ρ<sub>c</sub>', fmt(rc, 3), 'blue'), stat('dρ<sub>c</sub> / dρ', inside ? '1' : '0', inside ? '' : 'red')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = inside ? 'ρ = ' + fmt(rho, 3) + '가 clip 범위 안이라 ρ<sub>c</sub> = ρ입니다. 목적함수와 gradient 모두 clip 전과 같습니다.'
+          : 'ρ = ' + fmt(rho, 3) + '가 범위 ' + (rho > 1 + eps ? '위' : '아래') + '라 목적함수에는 ρ<sub>c</sub> = ' + fmt(rc, 3) + '를 씁니다. 하지만 <b>new policy의 확률은 여전히 ' + fmt(pN, 2) + '</b>이고 실제 ratio도 ' + fmt(rho, 3) + '입니다. 바뀐 것은 이 샘플의 weight가 상수가 되어 gradient가 0이 된 것뿐입니다.';
+        v.className = inside ? 'callout' : 'callout callout--warn';
+        const el = document.getElementById('chart'), w = Math.max(260, Math.min(440, el.clientWidth || 440));
+        RLW.xyChart(el, { width: w, height: 260, xDomain: [0, 3], yDomain: [0, 3], xLabel: '원래 ratio ρ', yLabel: '목적함수에 쓰는 ratio', yFormat: (q) => fmt(q, 1),
+          bands: [{ x0: 1 - eps, x1: 1 + eps, className: 'fill-green-bg', label: 'clip 범위' }],
+          curves: [{ fn: (r) => r, className: 'stroke-gray', samples: 50, dashed: true }, { fn: (r) => M.clipRatio(r, eps), className: 'stroke-blue', samples: 400 }],
+          hlines: [{ y: 1 - eps, className: 'stroke-green', label: '1−ε', textClass: 'fill-green' }, { y: 1 + eps, className: 'stroke-green', label: '1+ε', textClass: 'fill-green' }],
+          points: [{ x: Math.min(3, rho), y: Math.min(3, rho), className: 'fill-gray', r: 5, label: 'ρ', labelClass: 'label-muted' }, { x: Math.min(3, rho), y: rc, className: 'fill-blue', r: 6, ring: true, label: 'ρc', labelClass: 'fill-blue' }] });
+        const be = document.getElementById('bars');
+        RLW.barChart(be, [{ label: 'π_old', value: pO, className: 'fill-orange', valueLabel: fmt(pO, 2) }, { label: 'π_new (실제)', value: pN, className: 'fill-blue', valueLabel: fmt(pN, 2) }, { label: 'ρ (실제)', value: Math.min(3, rho), className: 'fill-gray', valueLabel: fmt(rho, 2) }, { label: 'ρc (목적함수)', value: rc, className: 'fill-green', valueLabel: fmt(rc, 2) }],
+          { domain: [0, Math.max(1.3, Math.min(3, rho)) * 1.1], width: Math.max(260, Math.min(440, be.clientWidth || 440)), height: 200 });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>값</th><th>바뀌나?</th></tr></thead><tbody>' +
+          '<tr><th>new policy가 이 행동을 고를 확률</th><td class="mono">' + fmt(pN, 3) + '</td><td>clip과 무관 (실제 policy)</td></tr>' +
+          '<tr><th>실제 ratio ρ</th><td class="mono">' + fmt(rho, 3) + '</td><td>clip과 무관</td></tr>' +
+          '<tr><th>목적함수의 weight ρ<sub>c</sub></th><td class="mono t-blue">' + fmt(rc, 3) + '</td><td>' + (inside ? '= ρ' : '<span class="t-red">clip됨 → gradient 0</span>') + '</td></tr></tbody>';
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

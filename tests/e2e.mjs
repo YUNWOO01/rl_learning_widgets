@@ -1343,16 +1343,16 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
 }
 {
   const { page, ctx, errors } = await open(W9('pg-to-importance-sampling-map'));
-  check('L09-18 노드 12개, 시작 Vanilla PG, 번호 18', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 18'));
+  check('L09-26 노드 12개, 시작 Vanilla PG, 번호 26', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 26'));
   for (let i = 0; i < 11; i++) await page.click('#next');
-  check('L09-18 흐름 끝 → PPO, 다음 비활성, PPO clipping 링크', (await text(page, '#title')) === 'PPO' && (await page.isDisabled('#next')) && (await page.getAttribute('#link', 'href')) === 'ppo-clipping.html');
+  check('L09-26 흐름 끝 → GAE·Entropy, 다음 비활성, ㉔ 링크', (await text(page, '#title')).startsWith('GAE Critic Target') && (await page.isDisabled('#next')) && (await page.getAttribute('#link', 'href')) === 'gae-critic-target.html');
   await page.click('#map g.node[data-k="is"]');
   check('L09-6 IS 노드 → 관련 위젯 링크', (await page.getAttribute('#link', 'href')) === 'importance-sampling.html');
   const bad = [];
   for (const k of await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k))) { await page.click('#map g.node[data-k="' + k + '"]'); for (const hr of await page.$$eval('#link, #more a', (as) => as.map((a) => a.getAttribute('href')))) { const r = await page.request.get(BASE + 'lectures/lecture-09/' + hr); if (!r.ok()) bad.push(hr); } }
   check('L09-6 모든 링크가 실제 페이지', bad.length === 0, bad.join(','));
   const fl = await text(page, '.flow');
-  check('L09 flow nav 18개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 18 && fl.includes('PPO 알고리즘 개발'));
+  check('L09 flow nav 26개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 26 && fl.includes('PPO clipping과 구현'));
   const ord = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
   const eb = [];
   for (const [i, href] of ord.entries()) { await page.goto(BASE + W9(href.replace('.html', ''))); const e = await text(page, '.eyebrow'); if (+(e.match(/Widget (\d+)/) || [])[1] !== i + 1) eb.push(href + ':' + e); }
@@ -1530,12 +1530,15 @@ for (const width of [1000, 375]) {
 /* ---------- L09 PPO (12–17) ---------- */
 {
   const { page, ctx, errors } = await open(W9('pg-update-pipeline'));
-  check('L09-12 초기: 진행 0, 단계 8개씩', (await statVal(page, '진행')).startsWith('0 /') && (await page.locator('#pV li').count()) === 8 && (await page.locator('#pM li').count()) === 8);
+  check('L09-12 초기: 진행 0, 3열 × 12단계', (await statVal(page, '진행')).startsWith('0 /') && (await page.locator('#pV li').count()) === 12 && (await page.locator('#pM li').count()) === 12 && (await page.locator('#pP li').count()) === 12);
   for (let i = 0; i < 5; i++) await page.click('#step');
-  check('L09-12 5단계 후 vanilla actor 1번, multi는 old 고정 단계', (await statVal(page, 'Actor 업데이트')) === '1 / 0' && (await text(page, '#pM li.cur')).includes('Old policy 고정'));
+  check('L09-12 5단계 후 multi·PPO는 old 고정 단계', (await text(page, '#pM li.cur')).includes('Old policy') && (await text(page, '#pP li.cur')).includes('Old policy'));
+  await page.click('#step');
+  check('L09-12 6단계 후 actor 1 / 0 / 0', (await statVal(page, 'Actor 업데이트')) === '1 / 0 / 0');
+  check('L09-12 vanilla의 clip·min은 해당 없음, PPO는 사용', (await page.locator('#pV li.na').count()) === 5 && (await page.locator('#pM li.na').count()) === 2 && (await page.locator('#pP li.na').count()) === 0);
   await page.click('#toEnd');
-  check('L09-12 끝: actor 30/30, 수집 30/6, transition 600/120, 감소 80%', (await statVal(page, 'Actor 업데이트')) === '30 / 30' && (await statVal(page, '데이터 수집 횟수')) === '30 / 6' && (await statVal(page, '총 수집 transition')) === '600 / 120' && (await statVal(page, '감소율')) === '80.0%');
-  check('L09-12 성능 그래프 2개 + 설명', (await page.locator('#perfU path, #perfU polyline').count()) > 0 && (await text(page, '#perfNote')).includes('actor 30번 후'));
+  check('L09-12 끝: actor 30/30/30, 수집 30/6/6, transition 600/120/120, 감소 80%', (await statVal(page, 'Actor 업데이트')) === '30 / 30 / 30' && (await statVal(page, '데이터 수집 횟수')) === '30 / 6 / 6' && (await statVal(page, '총 수집 transition')) === '600 / 120 / 120' && (await statVal(page, '감소율')) === '80.0%');
+  check('L09-12 성능 그래프 + 설명 (PPO 포함)', (await page.locator('#perfU path, #perfU polyline').count()) > 0 && (await text(page, '#perfNote')).includes('PPO'));
   await setRange(page, 'K', 1);
   check('L09-12 K = 1 → 감소율 0%', (await statVal(page, '감소율')) === '0.0%');
   check('L09-12 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
@@ -1605,6 +1608,86 @@ for (const width of [1000, 375]) {
   await page.check('#useClip'); await page.click('#oneBatch');
   check('L09-17 고정 batch 하나 → 수집 1', (await statVal(page, '수집 횟수')) === '1');
   check('L09-17 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L09 PPO clipping lab (18–25) ---------- */
+{
+  const { page, ctx, errors } = await open(W9('ratio-clipping'));
+  check('L09-18 기본: ρ 1.5, ρc 1.2, gradient 0, π_new 그대로 0.30', (await statVal(page, '원래 ratio')) === '1.500' && (await statVal(page, '목적함수 weight')) === '1.200' && (await statVal(page, 'dρ')) === '0' && (await statVal(page, 'π<sub>old</sub>') ?? (await statVal(page, '실제 확률'))).includes('0.30'));
+  await setRange(page, 'rho', 1.1);
+  check('L09-18 ρ 1.1 → ρc = ρ', (await statVal(page, '목적함수 weight')) === '1.100' && (await statVal(page, 'dρ')) === '1');
+  check('L09-18 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('old-policy-anchoring'));
+  check('L09-19 기본: 직전 기준 0.531 (2.65×), clip 0번', (await statVal(page, '① 직전 기준: 최종 확률')).startsWith('0.531 (2.65×)') && (await statVal(page, '① clip된 step')) === '0 / 20');
+  check('L09-19 old 기준 0.243, 첫 gradient 0 step 5', (await statVal(page, '② old 기준: 최종 확률')).startsWith('0.243') && (await statVal(page, '② gradient 0이 된 첫 step')) === '5');
+  check('L09-19 표 20행, 🔒 열 값 동일', (await page.locator('#tbl tbody tr').count()) === 20 && new Set(await page.$$eval('#tbl tbody tr td:nth-child(5)', (a) => a.map((x) => x.textContent))).size === 1);
+  check('L09-19 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('clipped-is-bias-variance'));
+  check('L09-20 기본: J 5, bias 0 / −3.8, 분산 22.5 / 1.296, MSE 22.5 / 15.736', (await statVal(page, '실제 기대 보상')) === '5.000' && (await statVal(page, '이론 bias')) === '+0.000 / −3.800' && (await statVal(page, '이론 분산')) === '22.500 / 1.296' && (await statVal(page, 'MSE')) === '22.500 / 15.736');
+  await setRange(page, 'N', 20);
+  check('L09-20 N = 20 → IS가 MSE 더 작음', (await text(page, '#verdict')).includes('IS의 MSE가 더 작습니다'));
+  check('L09-20 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('simple-clip-bad-trade'));
+  check('L09-21 업데이트 전: 세 총합 −0.25', (await statVal(page, 'IS 총합')).startsWith('−0.250') && (await statVal(page, 'Simple clip 총합')).startsWith('−0.250') && (await statVal(page, 'PPO 총합')).startsWith('−0.250'));
+  await page.click('#bad');
+  check('L09-21 Bad trade: IS −9.5, Simple 0 (+0.25), PPO −9.5, 경고', (await statVal(page, 'IS 총합')).startsWith('−9.500') && (await statVal(page, 'Simple clip 총합')) === '0.000 (+0.250)' && (await statVal(page, 'PPO 총합')).startsWith('−9.500') && (await text(page, '#verdict')).includes('Bad trade'));
+  check('L09-21 min 단계: −15 선택', (await text(page, '#steps .stp:last-child')).includes('−15.000'));
+  check('L09-21 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('ppo-objective-graph'));
+  check('L09-22 기본 A = +1, ρ 1.5: PPO = clip 항 1.2, gradient 0', (await statVal(page, 'PPO = min')).startsWith('1.200 (clip 항)') && (await statVal(page, 'dL/dρ')) === '1.00 · 0.00 · 0.00');
+  await page.click('#neg');
+  check('L09-22 A = −1, ρ 1.5: PPO = 원래 항 −1.5, gradient −1 (simple 0)', (await statVal(page, 'PPO = min')).startsWith('−1.500 (원래 항)') && (await statVal(page, 'dL/dρ')) === '−1.00 · 0.00 · −1.00' && (await page.locator('#sit > div.on').count()) === 1);
+  check('L09-22 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('gaussian-policy-ppo'));
+  check('L09-23 초기 step 0, 타원 ≥ 4', (await statVal(page, 'step · batch')) === '0 · 1' && (await page.locator('#hm path').count()) >= 5);
+  for (let i = 0; i < 15; i++) await page.click('#sK');
+  const kl = (s) => parseFloat(s.split('·')[1]);
+  check('L09-23 300 step: IS KL > 1, PPO KL < 0.5, 경고', kl(await statVal(page, 'IS: J · KL')) > 1 && kl(await statVal(page, 'PPO: J · KL')) < 0.5 && (await text(page, '#verdict')).includes('IS는'));
+  await page.click('#reset'); await page.click('#loop');
+  check('L09-23 10 batch: batch 11, 표 3행', (await statVal(page, 'step · batch')) === '200 · 11' && (await page.locator('#tbl tbody tr').count()) === 3);
+  check('L09-23 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('gae-critic-target'));
+  check('L09-24 기본: 5행, 그래프', (await page.locator('#tbl tbody tr').count()) === 5 && (await page.locator('#tg path, #tg polyline').count()) > 0);
+  await setRange(page, 'lambda', 0);
+  check('L09-24 λ = 0 → TD target', (await statVal(page, 'GAE target = ?')) === 'TD target');
+  await setRange(page, 'lambda', 1);
+  check('L09-24 λ = 1 → MC target', (await statVal(page, 'GAE target = ?')) === 'MC target');
+  await page.click('#pVmc');
+  check('L09-24 critic = MC → loss 0', (await statVal(page, 'Critic loss vs TD target')) === '0.000' && (await statVal(page, 'GAE target = ?')) === 'TD = MC');
+  await page.fill('#tbl input[data-k="r"][data-i="0"]', '2');
+  check('L09-24 보상 입력 → 다시 계산', (await statVal(page, 'Critic loss vs TD target')) !== '0.000');
+  check('L09-24 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('entropy-regularization'));
+  await page.click('#uni');
+  check('L09-25 균등 → ℋ = log 4', (await statVal(page, '이산 ℋ(p)')) === '1.386');
+  await page.click('#det');
+  check('L09-25 결정론적 → ℋ = 0', (await statVal(page, '이산 ℋ(p)')) === '0.000');
+  check('L09-25 Gaussian σ 0.3 ℋ, 최적 σ > 0', (await statVal(page, 'Gaussian ℋ')) === '0.215' && parseFloat(await statVal(page, '최적 σ')) > 0);
+  await setRange(page, 'beta', 0);
+  check('L09-25 β = 0 → 최적 σ → 0', (await statVal(page, '최적 σ')) === '→ 0');
+  check('L09-25 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

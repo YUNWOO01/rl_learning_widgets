@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Old Policy Anchoring: Why the Old Log Probability Stays Fixed · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="같은 batch로 gradient step을 반복할 때 ratio의 분모를 직전 step policy로 두는 경우와 데이터를 모은 old policy로 고정하는 경우를 비교해, 매 step 변화가 작아도 전체 policy 변화가 누적될 수 있음과 inner loop 동안 old log probability를 고정하는 이유를 보여주는 위젯 (설명용 시뮬레이션)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    table.data td.fixed, table.data th.fixed { background: var(--c-gray-bg); }
+    table.data td.upd, table.data th.upd { background: var(--c-blue-bg); }
+    .tag-sim { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--c-orange-bg); color: var(--c-orange); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html" aria-current="page">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 19</div>
+      <h1>Old Policy Anchoring: Why the Old Log Probability Stays Fixed</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 작은 변화도 쌓이면 크다</h2>
+      <p>PPO는 같은 batch로 gradient step을 여러 번 합니다. 이때 ratio의 분모를 “바로 직전 step의 policy”로 두면, 매 step의 변화가 ε보다 작기만 하면 clip이 한 번도 걸리지 않습니다. 그런데 그 작은 변화가 20번 쌓이면 처음 데이터를 모은 policy와는 전혀 달라집니다. 그래서 PPO는 데이터를 모을 때의 log π<sub>θ<sub>old</sub></sub>를 rollout buffer에 저장해 두고(⑮), inner loop 내내 그 값을 분모로 씁니다. 그래야 “데이터를 모은 policy에서 얼마나 멀어졌나”를 잴 수 있습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Old Policy Anchoring: Why the Old Log Probability Stays Fixed widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">ratio의 분모를 무엇으로 두나</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">① 직전 step 기준: ρ<sub><var>k</var></sub> = π<sub>θ<sub><var>k</var></sub></sub>(<var>a</var>|<var>s</var>) / π<sub>θ<sub><var>k</var>−1</sub></sub>(<var>a</var>|<var>s</var>) &nbsp; — 분모가 매 step 바뀜</div>
+          <div class="eq eq--wrap">② Old policy 기준 (PPO): ρ<sub><var>k</var></sub> = π<sub>θ<sub><var>k</var></sub></sub>(<var>a</var>|<var>s</var>) / π<sub>θ<sub>old</sub></sub>(<var>a</var>|<var>s</var>) &nbsp; — log π<sub>θ<sub>old</sub></sub>는 inner loop 동안 🔒 고정</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">step별 ratio</div>
+          <svg class="viz" id="ratio" role="img" aria-label="두 기준의 importance ratio 변화와 clip 범위"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">— <span class="muted">① 직전 기준 ratio (clip 판단에 쓰는 값)</span></span>
+            <span class="legend__item t-red">- - <span class="muted">① 처음 policy 대비 누적 변화</span></span>
+            <span class="legend__item t-blue">— <span class="muted">② old 기준 ratio</span></span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">좋은 행동의 확률 π<sub>θ</sub>(a|s)</div>
+          <svg class="viz" id="prob" role="img" aria-label="두 기준에서 행동 확률의 변화"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-red">— <span class="muted">① 직전 기준</span></span>
+            <span class="legend__item t-blue">— <span class="muted">② old 기준</span></span>
+            <span class="legend__item t-orange">- - <span class="muted">π<sub>old</sub>·(1+ε)</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Inner loop 기록 — <span class="t-gray">회색 🔒 = 고정</span>, <span class="t-blue">파랑 = 매 step 변경</span></div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="p0"><span class="name">초기 행동 확률 π<sub>old</sub>(a|s)</span><span class="hint">0.02 – 0.9</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0.02" max="0.9" step="0.01" value="0.2"><input type="number" data-for="p0" step="0.01" aria-label="p0 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="T"><span class="name">Gradient step 수</span><span class="hint">1 – 50</span></label>
+              <div class="control__row"><input type="range" id="T" min="1" max="50" step="1" value="20"><input type="number" data-for="T" step="1" aria-label="T 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="c"><span class="name">step마다 확률의 상대 변화율</span><span class="hint">0.01 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="c" min="0.01" max="0.3" step="0.01" value="0.05"><input type="number" data-for="c" step="0.01" aria-label="c 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.05" max="0.5" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(초기 0.2, step 20번, 매번 +5%, ε = 0.2).</b> 직전 기준 ratio는 항상 1.05로 범위 [0.8, 1.2] 안이라 한 번도 clip되지 않고, 확률은 0.2 → 0.53(2.65배)까지 오릅니다. old 기준 ratio는 4번째 step에서 1.2를 넘고, 그 뒤로는 gradient가 0이라 확률이 0.243(1.22배)에서 멈춥니다.</li>
+        <li><b>멈춘 뒤에도 ratio는 1 + ε를 조금 넘습니다.</b> clip은 “넘은 다음” gradient를 끄는 것이라, 마지막 한 step만큼 넘칠 수 있습니다(㉒, ⑰).</li>
+        <li><b>직전 기준이면 clip이 아예 의미가 없습니다.</b> gradient를 계산하는 순간 분모와 분자가 같은 policy라 ratio는 항상 1이고, 변화율 c를 ε보다 크게 해도 clip되지 않습니다. 표의 ① ρ는 step 직후 잰 그 step만의 변화입니다.</li>
+        <li><b>표의 🔒 열.</b> ② old 기준에서는 log π<sub>θ<sub>old</sub></sub>가 모든 step에서 같은 값입니다. ① 직전 기준에서는 분모가 매 step 바뀌므로 저장해 둘 의미가 없고, 처음 policy를 기억하지 못합니다.</li>
+        <li><b><span class="tag-sim">설명용 시뮬레이션</span></b> 실제 gradient 계산이 아니라, “gradient가 0이 아니면 확률이 (1 + c)배가 되고, 기준 대비 ratio가 1 + ε를 넘으면 (좋은 행동이므로) gradient = 0”이라는 단순 규칙입니다. 확률은 0.999를 넘지 않게 둡니다. 실제 최적화 결과는 ⑰, ㉓에서 확인하세요.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p0: RLW.control('p0', update), T: RLW.control('T', update), c: RLW.control('c', update), eps: RLW.control('eps', update) };
+      function update() {
+        const p0 = ctl.p0.get(), T = ctl.T.get(), c = ctl.c.get(), eps = ctl.eps.get(), a = M.anchoring(p0, c, T, eps), P = a.prev, O = a.old;
+        const kO = O.clipped.indexOf(true), nP = P.clipped.filter(Boolean).length;
+        document.getElementById('stats').innerHTML = [
+          stat('① 직전 기준: 최종 확률 (배)', fmt(P.p[T], 3) + ' (' + fmt(P.p[T] / p0, 2) + '×)', P.p[T] / p0 > 1 + eps ? 'red' : ''),
+          stat('① clip된 step', nP + ' / ' + T, nP === 0 ? 'red' : ''),
+          stat('② old 기준: 최종 확률 (배)', fmt(O.p[T], 3) + ' (' + fmt(O.p[T] / p0, 2) + '×)', 'blue'),
+          stat('② gradient 0이 된 첫 step', kO < 0 ? '없음' : String(kO), 'blue'),
+          stat('log π<sub>θ<sub>old</sub></sub> (🔒 고정)', fmt(Math.log(p0), 3), '')].join('');
+        const v = document.getElementById('verdict');
+        if (P.p[T] / p0 > 1 + eps && nP === 0) { v.innerHTML = '⚠ ① 직전 기준에서는 매 step ratio가 ' + fmt(1 + c, 2) + '로 범위 안이라 <b>clip이 한 번도 걸리지 않았지만</b>, 확률은 처음의 ' + fmt(P.p[T] / p0, 2) + '배가 되었습니다. ② old 기준은 ' + (kO < 0 ? 'T step 안에 1 + ε를 넘지 않았습니다.' : kO + '번째 step부터 gradient가 0이 되어 ' + fmt(O.p[T] / p0, 2) + '배에서 멈췄습니다.'); v.className = 'callout callout--warn'; }
+        else { v.innerHTML = '아직 누적 변화가 1 + ε 안입니다. step 수나 변화율을 키워 보세요.'; v.className = 'callout'; }
+        const re = document.getElementById('ratio'), w = Math.max(260, Math.min(440, re.clientWidth || 440)), ymax = Math.max(1.5, Math.min(6, P.p[T] / p0)) * 1.05;
+        RLW.xyChart(re, { width: w, height: 230, xDomain: [0, T], yDomain: [Math.min(0.75, 1 - eps - 0.05), ymax], xLabel: 'gradient step', yLabel: 'ratio', yFormat: (q) => fmt(q, 1),
+          bands: [], hlines: [{ y: 1 + eps, className: 'stroke-green', label: '1+ε', textClass: 'fill-green' }, { y: 1 - eps, className: 'stroke-green', label: '1−ε', textClass: 'fill-green' }],
+          lines: [{ points: P.ratioPrev.map((r, t) => [t, r]), className: 'stroke-red', width: 2, dots: true, dotClass: 'fill-red' }, { points: P.p.map((q, t) => [t, Math.min(ymax, q / p0)]), className: 'stroke-red', width: 2, dashed: true }, { points: O.ratioOld.map((r, t) => [t, r]), className: 'stroke-blue', width: 2.5, dots: true, dotClass: 'fill-blue' }] });
+        const pe = document.getElementById('prob');
+        RLW.xyChart(pe, { width: w, height: 230, xDomain: [0, T], yDomain: [0, Math.min(1, Math.max(P.p[T], p0 * (1 + eps)) * 1.15)], xLabel: 'gradient step', yLabel: 'π(a|s)', yFormat: (q) => fmt(q, 2),
+          hlines: [{ y: p0 * (1 + eps), className: 'stroke-orange', label: 'π_old·(1+ε)', textClass: 'fill-orange' }],
+          lines: [{ points: P.p.map((q, t) => [t, q]), className: 'stroke-red', width: 2 }, { points: O.p.map((q, t) => [t, q]), className: 'stroke-blue', width: 2.5 }] });
+        const rows = []; for (let t = 1; t <= T; t++) rows.push('<tr><td class="mono">' + t + '</td><td class="mono upd">' + fmt(Math.log(P.p[t - 1]), 3) + '</td><td class="mono upd">' + fmt(P.ratioPrev[t], 3) + '</td><td class="mono">' + (P.clipped[t] ? '<span class="t-red">0</span>' : '≠ 0') + '</td><td class="mono fixed">' + fmt(Math.log(p0), 3) + '</td><td class="mono upd">' + fmt(Math.log(O.p[t]), 3) + '</td><td class="mono upd' + (O.ratioOld[t] > 1 + eps ? ' t-red' : '') + '">' + fmt(O.ratioOld[t], 3) + '</td><td class="mono">' + (O.clipped[t] ? '<span class="t-red">0</span>' : '≠ 0') + '</td></tr>');
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>step</th><th class="upd">① 분모 log π<sub>θ<sub>k−1</sub></sub></th><th class="upd">① 이번 step ρ</th><th>① grad</th><th class="fixed">② 🔒 log π<sub>θ<sub>old</sub></sub></th><th class="upd">② log π<sub>θ<sub>k</sub></sub></th><th class="upd">② ρ</th><th>② grad</th></tr></thead><tbody>' + rows.join('') + '</tbody>';
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

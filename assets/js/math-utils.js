@@ -1499,6 +1499,76 @@
     return { hist, collections: col, transitions: col * N };
   }
 
+  /* ---------- Lecture 9 Part 4: PPO clipping lab ---------- */
+  function clipRatio(r, eps) { return Math.min(Math.max(r, 1 - eps), 1 + eps); }
+  /** 행동 하나의 세 목적함수 값: IS ρA, simple clip(ρ)A, PPO min(ρA, clip(ρ)A) */
+  function objTerms(rho, A, eps) { const c = clipRatio(rho, eps) * A, u = rho * A; return { is: u, simple: c, ppo: Math.min(u, c), ppoClipped: c < u }; }
+  /** ρ에 대한 미분: IS = A, simple = A (1−ε < ρ < 1+ε) 아니면 0, PPO = clip 항이 선택되면 0 아니면 A */
+  function objGrads(rho, A, eps) {
+    const inside = rho > 1 - eps && rho < 1 + eps, ppoZero = (A > 0 && rho > 1 + eps) || (A < 0 && rho < 1 - eps);
+    return { is: A, simple: inside ? A : 0, ppo: ppoZero ? 0 : A };
+  }
+  /** 행동 2개 clipped IS: Ĵ_c = (1/N) Σ clip(ρ_i) r_i 의 이론적 평균·편향·분산·MSE (일반 IS와 비교) */
+  function clippedISAnalysis(qo, qn, rL, rR, N, eps) {
+    const rhoL = (1 - qn) / (1 - qo), rhoR = qn / qo, J = (1 - qn) * rL + qn * rR, cL = clipRatio(rhoL, eps), cR = clipRatio(rhoR, eps);
+    const mIS = (1 - qo) * rhoL * rL + qo * rhoR * rR, m2IS = (1 - qo) * (rhoL * rL) ** 2 + qo * (rhoR * rR) ** 2;
+    const mC = (1 - qo) * cL * rL + qo * cR * rR, m2C = (1 - qo) * (cL * rL) ** 2 + qo * (cR * rR) ** 2;
+    const vIS = (m2IS - mIS * mIS) / N, vC = (m2C - mC * mC) / N;
+    return { rhoL, rhoR, cL, cR, J, is: { mean: mIS, bias: mIS - J, var: vIS, mse: (mIS - J) ** 2 + vIS }, clip: { mean: mC, bias: mC - J, var: vC, mse: (mC - J) ** 2 + vC } };
+  }
+  function clippedISRepeat(qo, qn, rL, rR, N, eps, M, seed) {
+    const t = clippedISAnalysis(qo, qn, rL, rR, N, eps), rng = makeRng(seed), is = [], cl = [];
+    for (let m = 0; m < M; m++) { let nR = 0; for (let i = 0; i < N; i++) if (rng() < qo) nR++; const nL = N - nR; is.push((nL * t.rhoL * rL + nR * t.rhoR * rR) / N); cl.push((nL * t.cL * rL + nR * t.cR * rR) / N); }
+    const st = (a) => { const m = a.reduce((s, x) => s + x, 0) / a.length, v = a.reduce((s, x) => s + (x - m) ** 2, 0) / a.length; return { mean: m, bias: m - t.J, var: v, mse: a.reduce((s, x) => s + (x - t.J) ** 2, 0) / a.length }; };
+    return { is, clip: cl, isStat: st(is), clipStat: st(cl) };
+  }
+  /** Old policy anchoring (설명용 규칙): 좋은 행동 확률을 매 step (1 + c)배 올리려 하고, 기준 policy 대비 ratio > 1 + ε면 그 step의 gradient = 0 */
+  function anchoring(p0, c, T, eps) {
+    const run = (anchorOld) => {
+      const p = [p0], ratioPrev = [1], ratioOld = [1], clipped = [false];
+      for (let t = 1; t <= T; t++) {
+        const cur = p[t - 1], ref = anchorOld ? p0 : cur, rho = cur / ref; // 이번 step의 gradient를 계산하는 시점의 ratio
+        const zero = rho > 1 + eps, next = zero ? cur : Math.min(0.999, cur * (1 + c));
+        p.push(next); ratioPrev.push(next / cur); ratioOld.push(next / p0); clipped.push(zero);
+      }
+      return { p, ratioPrev, ratioOld, clipped };
+    };
+    return { prev: run(false), old: run(true), free: Array.from({ length: T + 1 }, (_, t) => Math.min(0.999, p0 * (1 + c) ** t)) };
+  }
+  /** GAE: rewards r[0..H−1], 값 V[0..H−1], 마지막 다음 상태는 terminal (V = 0) */
+  function gaeTargets(r, V, gamma, lambda) {
+    const H = r.length, Vn = (t) => (t + 1 < H ? V[t + 1] : 0), delta = r.map((x, t) => x + gamma * Vn(t) - V[t]);
+    const A = Array(H), G = Array(H); let a = 0, g = 0;
+    for (let t = H - 1; t >= 0; t--) { a = delta[t] + gamma * lambda * a; A[t] = a; g = r[t] + gamma * g; G[t] = g; }
+    const yTD = r.map((x, t) => x + gamma * Vn(t)), yGAE = A.map((x, t) => x + V[t]), mse = (y) => y.reduce((s, x, t) => s + (V[t] - x) ** 2, 0) / H;
+    return { delta, A, G, yTD, yGAE, yMC: G, loss: { td: mse(yTD), gae: mse(yGAE), mc: mse(G) } };
+  }
+  function entropyDiscrete(p) { return -p.reduce((s, x) => s + (x > 0 ? x * Math.log(x) : 0), 0); }
+  function entropyGauss(sigma) { return 0.5 * Math.log(2 * Math.PI * Math.E * sigma * sigma); }
+  /** max_p Σ p r + β H(p) 의 해 p = softmax(r / β) (β → 0이면 argmax) */
+  function softmaxTemp(r, beta) {
+    if (beta <= 1e-9) { const m = Math.max(...r), k = r.filter((x) => x === m).length; return r.map((x) => (x === m ? 1 / k : 0)); }
+    const m = Math.max(...r), e = r.map((x) => Math.exp((x - m) / beta)), s = e.reduce((a, b) => a + b, 0); return e.map((x) => x / s);
+  }
+  /** 2D Gaussian 세 목적함수(mode: 'is' | 'simple' | 'ppo') + entropy 보너스 β·H, H = log(2πe) + u1 + u2 */
+  function gauss2Entropy(p) { return Math.log(2 * Math.PI * Math.E) + p.u1 + p.u2; }
+  function surrogate2Mode(p, batch, mode, eps, beta = 0) {
+    const n = batch.length, g = [0, 0, 0, 0, 0], ratios = []; let L = 0, nz = 0;
+    batch.forEach((x) => {
+      const r = gauss2Grad(x.ax, x.ay, p), rho = Math.exp(r.lp - x.lpOld); ratios.push(rho);
+      const o = objTerms(rho, x.A, eps), gr = objGrads(rho, x.A, eps), term = mode === 'is' ? o.is : mode === 'simple' ? o.simple : o.ppo, dr = mode === 'is' ? gr.is : mode === 'simple' ? gr.simple : gr.ppo;
+      L += term; if (dr === 0) nz++; else for (let j = 0; j < 5; j++) g[j] += dr * rho * r.g[j]; // dL/dθ = (dL/dρ)·ρ·∇log π
+    });
+    const grad = g.map((v) => v / n); grad[2] += beta; grad[4] += beta;
+    return { L: L / n, obj: L / n + beta * gauss2Entropy(p), grad, ratios, zeroFrac: nz / n };
+  }
+  function surrogate2ModeStep(p, batch, mode, eps, beta, lr, maxNorm = 1) {
+    const s = surrogate2Mode(p, batch, mode, eps, beta), nrm = Math.hypot(...s.grad), f = nrm > maxNorm ? maxNorm / nrm : 1, k = ['mx', 'my', 'u1', 'l21', 'u2'];
+    const q = { ...p }; k.forEach((key, j) => { q[key] += lr * f * s.grad[j]; });
+    q.u1 = Math.max(Math.log(1e-3), q.u1); q.u2 = Math.max(Math.log(1e-3), q.u2);
+    return k.every((key) => Number.isFinite(q[key])) ? q : p;
+  }
+
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1552,6 +1622,7 @@
     banditJ, banditR, gaussKL, surrogate, banditSamples, stateActionRatio,
     chol2FromAxes, cov2, axes2, gauss2Grad, gauss2LogPdf, reward2, reward2J, gauss2Sample, gauss2KL, gauss2Batch, surrogate2, surrogate2Step, mahal2,
     twoActionIS, twoActionBatch, twoActionRepeat, BUF, bufP, bufLogP, bufRollout, bufFreeze, bufEval, ppoClipTerm, surrogateClip, ratioStats, trainBandit,
+    clipRatio, objTerms, objGrads, clippedISAnalysis, clippedISRepeat, anchoring, gaeTargets, entropyDiscrete, entropyGauss, softmaxTemp, gauss2Entropy, surrogate2Mode, surrogate2ModeStep,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

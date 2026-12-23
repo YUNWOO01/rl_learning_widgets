@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Bad Trade Problem of Simple Clipping · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="좋은 행동(advantage +5)과 나쁜 행동(−5) 두 샘플에서 IS, 단순 clipping, PPO clipped objective의 행동별 기여도와 총합을 업데이트 전후로 비교해, 단순 clipping에서는 나쁜 행동의 확률이 커져도 추가 불이익이 없는 bad trade 문제와 PPO의 min 연산이 이를 해결하는 과정을 단계별로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .steps3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+    .stp { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: var(--fs-sm); }
+    .stp .n { font-family: var(--font-mono); color: var(--fg-faint); font-size: 12px; }
+    .stp .v { font-family: var(--font-mono); font-size: 15px; margin-top: 2px; }
+    .stp.sel { border-color: var(--c-blue); background: var(--c-blue-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html" aria-current="page">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 21</div>
+      <h1>The Bad Trade Problem of Simple Clipping</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 단순 clipping은 나쁜 거래를 허락한다</h2>
+      <p>ratio를 단순히 자르기만 하면(clip(ρ)A) 문제가 생깁니다. 나쁜 행동(advantage &lt; 0)의 ratio가 1 + ε를 넘으면 그 항이 −(1 + ε)|A|에서 멈추므로, 나쁜 행동의 확률을 아무리 키워도 목적함수에 추가 불이익이 없습니다. 그러면 optimizer는 좋은 행동을 조금 더 올리는 대가로 나쁜 행동을 크게 올리는 “나쁜 거래(bad trade)”를 해도 목적함수가 오른다고 판단합니다. PPO는 원래 항 ρA와 clip된 항 중 <b>작은 값(min)</b>을 써서, 나쁜 방향의 손해는 자르지 않고 그대로 남깁니다.</p>
+    </section>
+
+    <section class="widget" aria-label="The Bad Trade Problem of Simple Clipping widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">세 목적함수 (샘플마다 계산해 더함)</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap"><var>L</var><sup>IS</sup> = ρ<var>A</var> &nbsp;·&nbsp; <var>L</var><sup>SimpleClip</sup> = clip(ρ, 1 − ε, 1 + ε)<var>A</var> &nbsp;·&nbsp; <var>L</var><sup>CLIP</sup> = min(ρ<var>A</var>, clip(ρ, 1 − ε, 1 + ε)<var>A</var>)</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="panel">
+        <div class="panel__title">행동별 기여도와 총합 — <span id="stateLabel"></span></div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">나쁜 행동에서 PPO의 min이 하는 일 (단계별)</div>
+          <div class="steps3" id="steps"></div>
+          <p id="stepNote" style="margin:8px 0 0;font-size:var(--fs-sm)"></p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">나쁜 행동의 ratio를 키우면 총합은? (좋은 행동은 고정)</div>
+          <svg class="viz" id="sweep" role="img" aria-label="나쁜 행동 ratio에 따른 세 목적함수의 총합"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-gray">— <span class="muted">IS</span></span>
+            <span class="legend__item t-red">— <span class="muted">Simple clip</span></span>
+            <span class="legend__item t-blue">- - <span class="muted">PPO</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-green">
+              <label class="control__label" for="Ag"><span class="name">좋은 행동의 advantage</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="Ag" min="0" max="10" step="0.5" value="5"><input type="number" data-for="Ag" step="0.5" aria-label="Ag 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="Ab"><span class="name">나쁜 행동의 advantage</span><span class="hint">-10 – 0</span></label>
+              <div class="control__row"><input type="range" id="Ab" min="-10" max="0" step="0.5" value="-5"><input type="number" data-for="Ab" step="0.5" aria-label="Ab 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="rg"><span class="name">좋은 행동의 ratio</span><span class="hint">0.5 – 3</span></label>
+              <div class="control__row"><input type="range" id="rg" min="0.5" max="3" step="0.01" value="1.05"><input type="number" data-for="rg" step="0.01" aria-label="rg 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="rb"><span class="name">나쁜 행동의 ratio</span><span class="hint">0.5 – 4</span></label>
+              <div class="control__row"><input type="range" id="rb" min="0.5" max="4" step="0.01" value="1.1"><input type="number" data-for="rb" step="0.01" aria-label="rb 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.01 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.01" max="0.5" step="0.01" value="0.1"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="before">업데이트 전 상태 (1.05, 1.10)</button>
+          <button type="button" class="btn btn--primary" id="bad">Bad trade 발생 (1.10, 3.00)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>업데이트 전 (좋은 1.05, 나쁜 1.10, ε = 0.1).</b> 둘 다 clip 범위 안이라 세 목적함수 모두 5.25 − 5.5 = −0.25로 같습니다.</li>
+        <li><b>Bad trade 후 (좋은 1.10, 나쁜 3.00).</b> IS: 5.5 − 15 = −9.5(크게 나빠짐). Simple clip: 나쁜 항이 clip(3.0) × (−5) = 1.1 × (−5) = −5.5에서 멈춰 총합 0 — 업데이트 전(−0.25)보다 <b>오히려 좋아졌다</b>고 평가합니다. PPO: 나쁜 항이 min(−15, −5.5) = −15라 총합 −9.5로 IS와 같습니다.</li>
+        <li><b>PPO의 min은 비대칭입니다.</b> 이득(좋은 행동을 많이 올림)은 1 + ε에서 자르고, 손해(나쁜 행동을 올림)는 자르지 않습니다. 그래서 오른쪽 그래프에서 나쁜 행동의 ratio가 커질수록 PPO 총합은 계속 내려가지만, simple clip은 1 + ε 이후 평평합니다.</li>
+        <li><b>min은 ratio가 아니라 목적함수 값에 적용됩니다.</b> min(ρ, clip(ρ))A가 아니라 min(ρA, clip(ρ)A)입니다. A &lt; 0이면 부호 때문에 둘의 결과가 달라집니다(㉒).</li>
+        <li><b>가정.</b> 샘플 두 개(좋은 행동 1개, 나쁜 행동 1개)의 기여를 그대로 더한 개념 예시입니다. ratio는 직접 지정한 값입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { Ag: RLW.control('Ag', update), Ab: RLW.control('Ab', update), rg: RLW.control('rg', update), rb: RLW.control('rb', update), eps: RLW.control('eps', update) };
+      const tot = (rg, rb, Ag, Ab, eps) => { const g = M.objTerms(rg, Ag, eps), b = M.objTerms(rb, Ab, eps); return { g, b, is: g.is + b.is, simple: g.simple + b.simple, ppo: g.ppo + b.ppo }; };
+      function update() {
+        const Ag = ctl.Ag.get(), Ab = ctl.Ab.get(), rg = ctl.rg.get(), rb = ctl.rb.get(), eps = ctl.eps.get();
+        const cur = tot(rg, rb, Ag, Ab, eps), pre = tot(1.05, 1.1, Ag, Ab, eps), d = (k) => cur[k] - pre[k], f = (x) => fmt(x, 3), sg = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3);
+        const isPre = Math.abs(rg - 1.05) < 1e-9 && Math.abs(rb - 1.1) < 1e-9;
+        document.getElementById('stateLabel').textContent = isPre ? '업데이트 전 (ratio 1.05, 1.10)' : '현재 ratio (' + fmt(rg, 2) + ', ' + fmt(rb, 2) + ') — 업데이트 전과 비교';
+        document.getElementById('stats').innerHTML = [stat('IS 총합 (Δ)', f(cur.is) + ' (' + sg(d('is')) + ')', d('is') < -1e-9 ? 'red' : ''), stat('Simple clip 총합 (Δ)', f(cur.simple) + ' (' + sg(d('simple')) + ')', rb > 1 + eps && d('simple') >= -1e-9 && Ab < 0 ? 'red' : ''), stat('PPO 총합 (Δ)', f(cur.ppo) + ' (' + sg(d('ppo')) + ')', 'blue'), stat('나쁜 행동 확률', '×' + fmt(rb, 2) + ' (old 대비)', rb > 1 + eps ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        if (Ab < 0 && rb > 1 + eps && d('simple') >= -1e-9) { v.innerHTML = '⚠ <b>Bad trade</b>: 나쁜 행동의 확률이 ' + fmt(rb, 2) + '배가 되었는데 simple clip 목적함수는 ' + f(pre.simple) + ' → ' + f(cur.simple) + '로 <b>오히려 ' + (d('simple') > 1e-9 ? '올랐습니다' : '그대로입니다') + '</b>. 나쁜 항이 ' + f(cur.b.simple) + '에서 멈춰 추가 불이익이 없기 때문입니다. PPO는 ' + f(pre.ppo) + ' → ' + f(cur.ppo) + '로 이 업데이트를 나쁘다고 평가합니다.'; v.className = 'callout callout--warn'; }
+        else if (isPre) { v.innerHTML = '업데이트 전: 두 ratio가 모두 [1 − ε, 1 + ε] = [' + fmt(1 - eps, 2) + ', ' + fmt(1 + eps, 2) + '] 근처라 세 목적함수가 ' + (Math.abs(cur.is - cur.simple) < 1e-9 && Math.abs(cur.is - cur.ppo) < 1e-9 ? '같습니다' : '거의 같습니다') + '. “Bad trade 발생”을 눌러 보세요.'; v.className = 'callout'; }
+        else { v.innerHTML = '세 목적함수의 차이를 표에서 확인하세요. Simple clip이 나쁜 거래를 허락하는 것은 나쁜 행동의 ratio가 1 + ε를 넘을 때입니다.'; v.className = 'callout'; }
+        const cell = (x, hl) => '<td class="mono' + (hl ? ' t-red' : '') + '">' + f(x) + '</td>';
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>A</th><th>ρ</th><th>clip(ρ)</th><th>IS: ρA</th><th>Simple: clip(ρ)A</th><th>PPO: min</th><th>PPO가 고른 항</th></tr></thead><tbody>' +
+          '<tr><th class="t-green">좋은 행동</th><td class="mono">' + f(Ag) + '</td><td class="mono">' + f(rg) + '</td><td class="mono">' + f(M.clipRatio(rg, eps)) + '</td>' + cell(cur.g.is) + cell(cur.g.simple) + cell(cur.g.ppo) + '<td>' + (cur.g.ppoClipped ? 'clip 항 (이득 제한)' : 'ρA') + '</td></tr>' +
+          '<tr><th class="t-red">나쁜 행동</th><td class="mono">' + f(Ab) + '</td><td class="mono">' + f(rb) + '</td><td class="mono">' + f(M.clipRatio(rb, eps)) + '</td>' + cell(cur.b.is) + cell(cur.b.simple, Ab < 0 && rb > 1 + eps) + cell(cur.b.ppo) + '<td>' + (cur.b.ppoClipped ? 'clip 항' : 'ρA (손해 유지)') + '</td></tr>' +
+          '<tr><th>총합</th><td></td><td></td><td></td><td class="mono"><b>' + f(cur.is) + '</b></td><td class="mono"><b>' + f(cur.simple) + '</b></td><td class="mono"><b>' + f(cur.ppo) + '</b></td><td></td></tr>' +
+          '<tr><th class="faint">업데이트 전 총합</th><td></td><td></td><td></td><td class="mono faint">' + f(pre.is) + '</td><td class="mono faint">' + f(pre.simple) + '</td><td class="mono faint">' + f(pre.ppo) + '</td><td></td></tr></tbody>';
+        const u = rb * Ab, c = M.clipRatio(rb, eps) * Ab, mn = Math.min(u, c);
+        document.getElementById('steps').innerHTML = '<div class="stp' + (mn === u ? ' sel' : '') + '"><div class="n">① 원래 항 ρA</div><div class="v">' + fmt(rb, 2) + ' × (' + fmt(Ab, 1) + ') = ' + f(u) + '</div></div>' +
+          '<div class="stp' + (mn === c && c !== u ? ' sel' : '') + '"><div class="n">② clip 항 clip(ρ)A</div><div class="v">' + fmt(M.clipRatio(rb, eps), 2) + ' × (' + fmt(Ab, 1) + ') = ' + f(c) + '</div></div>' +
+          '<div class="stp sel"><div class="n">③ min(①, ②)</div><div class="v">' + f(mn) + '</div></div>';
+        document.getElementById('stepNote').innerHTML = Ab < 0 && rb > 1 + eps ? 'A &lt; 0이라 ρ가 클수록 ρA가 더 작습니다(더 큰 손해). min은 ① 원래 항을 골라 <b>손해를 자르지 않습니다</b>. simple clip은 ②를 써서 손해를 ' + f(c) + '에서 멈춥니다.' : Ab < 0 && rb < 1 - eps ? 'A &lt; 0이고 ρ &lt; 1 − ε (나쁜 행동을 많이 줄임): min은 ② clip 항을 골라 <b>이득을 제한</b>합니다.' : 'ratio가 clip 범위 안이면 ①과 ②가 같습니다.';
+        const se = document.getElementById('sweep'), w = Math.max(260, Math.min(440, se.clientWidth || 440)), T = (r) => tot(rg, r, Ag, Ab, eps);
+        const ys = [0.5, 4].flatMap((r) => [T(r).is, T(r).simple, T(r).ppo]);
+        RLW.xyChart(se, { width: w, height: 230, xDomain: [0.5, 4], yDomain: [Math.min(...ys) - 1, Math.max(...ys) + 1], xLabel: '나쁜 행동의 ratio', yLabel: '목적함수 총합', yFormat: (q) => fmt(q, 0),
+          bands: [{ x0: 1 - eps, x1: 1 + eps, className: 'fill-green-bg' }],
+          curves: [{ fn: (r) => T(r).is, className: 'stroke-gray', samples: 100 }, { fn: (r) => T(r).simple, className: 'stroke-red', samples: 300 }, { fn: (r) => T(r).ppo, className: 'stroke-blue', samples: 300, dashed: true }],
+          points: [{ x: rb, y: cur.simple, className: 'fill-red', r: 5 }, { x: rb, y: cur.ppo, className: 'fill-blue', r: 5 }], hlines: [{ y: pre.simple, className: 'stroke-orange', label: '업데이트 전', textClass: 'fill-orange' }] });
+      }
+      const setR = (g, b) => { ctl.rg.set(g, true); ctl.rb.set(b, true); update(); };
+      document.getElementById('before').addEventListener('click', () => setR(1.05, 1.1));
+      document.getElementById('bad').addEventListener('click', () => setR(1.1, 3));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2D Gaussian Policy: IS vs Simple Clipping vs PPO · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="2D 보상 heatmap에서 같은 초기 Gaussian policy와 같은 샘플로 unclipped IS, simple clipping, PPO clipped objective(+entropy bonus)를 실제로 gradient 최적화해 평균·공분산 변화, surrogate, 실제 기대 보상, importance ratio 분포, KL, ESS를 비교하고 PPO가 과도한 변화를 막지만 항상 더 높은 성능을 보장하지는 않음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .hm-wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 720px) { .hm-wrap { grid-template-columns: minmax(0,1fr); } }
+    #hm { width: 100%; max-width: 440px; display: block; margin: 0 auto; }
+    .tag-opt { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--c-green-bg); color: var(--c-green); font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html" aria-current="page">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 23</div>
+      <h1>2D Gaussian Policy: IS vs Simple Clipping vs PPO</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — PPO는 고정된 샘플에 과적합하는 것을 막는다 — 대신 느리다</h2>
+      <p>⑬에서 본 과도한 최적화를 세 목적함수로 나란히 실험합니다. 세 알고리즘은 같은 초기 Gaussian policy에서 시작하고, 같은 샘플(새 batch도 같은 난수)로 평균과 공분산(Cholesky)을 실제로 gradient ascent 합니다. IS는 고정된 샘플 몇 개에 맞춰 policy를 크게 바꿀 수 있고, PPO는 ratio가 1 ± ε를 넘는 샘플의 gradient를 꺼서 이 변화를 제한합니다. 다만 PPO가 모든 환경에서 성능 향상을 보장하지는 않습니다 — 이 단순한 환경에서는 더 느리게 오릅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="2D Gaussian Policy: IS vs Simple Clipping vs PPO widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">같은 초기 policy, 같은 샘플, 세 가지 목적함수</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">IS: (1/<var>N</var>)Σ ρ<sub><var>i</var></sub><var>Â</var><sub><var>i</var></sub> &nbsp;·&nbsp; Simple: (1/<var>N</var>)Σ clip(ρ<sub><var>i</var></sub>)<var>Â</var><sub><var>i</var></sub> &nbsp;·&nbsp; PPO: (1/<var>N</var>)Σ min(ρ<sub><var>i</var></sub><var>Â</var><sub><var>i</var></sub>, clip(ρ<sub><var>i</var></sub>)<var>Â</var><sub><var>i</var></sub>) &nbsp; + &nbsp;β ℋ(π<sub>θ</sub>), &nbsp; ℋ = log(2πe) + ½ log det Σ</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+
+      <div class="hm-wrap">
+        <div class="panel">
+          <div class="panel__title">보상 heatmap과 세 policy (2σ 타원)</div>
+          <svg id="hm" role="img" aria-label="보상 heatmap 위의 old policy와 세 알고리즘의 new policy, 학습 샘플과 평가 샘플"></svg>
+          <div class="legend" style="margin-top:6px">
+            <span class="legend__item t-gray">- - <span class="muted">old policy (선택한 알고리즘)</span></span>
+            <span class="legend__item t-red">— <span class="muted">IS</span></span>
+            <span class="legend__item t-orange">— <span class="muted">Simple clip</span></span>
+            <span class="legend__item t-blue">— <span class="muted">PPO</span></span>
+          </div>
+          <p class="faint" style="margin:4px 0 0">● 학습 샘플(고정, 초록 = Â &gt; 0) · · 평가 샘플(선택한 알고리즘의 new policy에서 새로 뽑음) · ✕ 보상 peak</p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">Importance ratio 분포 (log₁₀ ρ, 현재 batch)</div>
+          <svg class="viz" id="strip" role="img" aria-label="세 알고리즘의 importance ratio 분포"></svg>
+          <div class="panel__title" style="margin-top:10px">실제 기대 보상 J(θ)</div>
+          <svg class="viz" id="jc" role="img" aria-label="gradient step에 따른 실제 기대 보상"></svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">Surrogate (각자의 목적함수, 현재 batch)</div><svg class="viz" id="lc" role="img" aria-label="surrogate objective 변화"></svg></div>
+        <div class="panel"><div class="panel__title">KL(π<sub>old</sub> ‖ π<sub>θ</sub>) — log scale, 새 batch마다 0에서 다시 시작</div><svg class="viz" id="kc" role="img" aria-label="KL divergence 변화"></svg></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">평균·공분산과 지표</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="s1">Step-by-step (1 step)</button>
+          <button type="button" class="btn btn--primary" id="sK">Gradient step K번</button>
+          <button type="button" class="btn" id="nb">새 batch 수집</button>
+          <button type="button" class="btn" id="loop">K step + 새 batch × 10</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+          <div class="seg" role="group" aria-label="보기"><button type="button" class="btn" data-v="is" aria-pressed="false">IS</button><button type="button" class="btn" data-v="simple" aria-pressed="false">Simple</button><button type="button" class="btn" data-v="ppo" aria-pressed="true">PPO</button></div>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-blue">
+              <label class="control__label" for="lr"><span class="name">Learning rate</span><span class="hint">0.01 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="lr" min="0.01" max="0.3" step="0.01" value="0.05"><input type="number" data-for="lr" step="0.01" aria-label="lr 값"></div>
+            </div>
+          <div class="control accent-red">
+              <label class="control__label" for="K"><span class="name">Gradient step 수 K</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="100" step="1" value="20"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.05" max="0.5" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="eps 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="N"><span class="name">Batch size N</span><span class="hint">5 – 100</span></label>
+              <div class="control__row"><input type="range" id="N" min="5" max="100" step="1" value="20"><input type="number" data-for="N" step="1" aria-label="N 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="beta"><span class="name">Entropy coefficient β</span><span class="hint">0 – 0.2</span></label>
+              <div class="control__row"><input type="range" id="beta" min="0" max="0.2" step="0.005" value="0"><input type="number" data-for="beta" step="0.005" aria-label="beta 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="5"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>batch 하나 (K step 버튼).</b> 기본값에서 K = 20번씩 눌러 300 step 정도 가면 IS는 KL이 수백, ratio 최대 수백 배로 한 샘플에 붙고, surrogate가 실제 J보다 훨씬 커집니다(⑬과 같은 현상). Simple과 PPO는 KL 0.1 이하에서 멈춥니다.</li>
+        <li><b>여러 batch (K step + 새 batch × 10).</b> 기본값(K = 20)에서 10 batch 후 실제 J는 IS ≈ 0.58, PPO ≈ 0.25입니다. 보상이 봉우리 하나인 이 쉬운 환경에서는 IS의 과감한 업데이트가 오히려 빨리 올라가고, PPO는 batch마다 조금씩만 움직입니다. 대신 IS는 공분산이 더 빨리 좁아집니다(주축 σ ≈ 0.43 / 0.31 vs PPO 0.77 / 0.57). learning rate나 K를 키우면(예: lr 0.1, K = 50) IS의 작은 주축 σ는 약 0.03까지 줄어 탐색을 거의 잃습니다. <b>PPO는 안정성을 위한 방법이지 항상 더 높은 성능을 보장하지 않습니다.</b></li>
+        <li><b>Simple vs PPO.</b> 이 실험에서는 거의 같습니다. Bad trade(㉑)는 나쁜 행동의 ratio가 1 + ε를 넘어야 생기는데, gradient가 나쁜 샘플의 확률을 줄이는 방향이라 잘 일어나지 않습니다.</li>
+        <li><b>Entropy coefficient β.</b> β를 키우면 ℋ = log(2πe) + u<sub>1</sub> + u<sub>2</sub>가 커지는 방향(공분산을 넓히는 방향)의 gradient가 더해져 타원이 덜 좁아집니다(㉕).</li>
+        <li><b>가정.</b> 1-step 2D Gaussian bandit, 보상 r(a) = exp(−‖a − (1.5, 1)‖²/(2·0.7²)) − 0.2, baseline = batch 평균 보상. 세 알고리즘 모두 gradient norm ≤ 1, Cholesky 대각 ≥ 10⁻³. 새 batch는 각 알고리즘이 자기 현재 policy에서 같은 난수로 뽑습니다. 실제 J는 Gaussian 적분으로 정확히 계산합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = {}; ['N', 'seed'].forEach((k) => { ctl[k] = RLW.control(k, resetAll); }); ['lr', 'K', 'eps', 'beta'].forEach((k) => { ctl[k] = RLW.control(k, update); });
+      const AL = ['is', 'simple', 'ppo'], NM = { is: 'IS', simple: 'Simple clip', ppo: 'PPO' }, CL = { is: 'red', simple: 'orange', ppo: 'blue' };
+      const RW = { x: 1.5, y: 1, sr: 0.7, Rmax: 1, c: 0.2 };
+      const VIR = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+      const col = (u) => { u = Math.max(0, Math.min(1, u)) * 4; const i = Math.min(3, Math.floor(u)), f = u - i, a = VIR[i], b = VIR[i + 1]; return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',') + ')'; };
+      let S, step, nCol, view = 'ppo';
+      function snap(a) { const s = M.surrogate2Mode(a.p, a.batch, a.mode, ctl.eps.get(), ctl.beta.get()), rs = s.ratios, sw = rs.reduce((x, y) => x + y, 0), sw2 = rs.reduce((x, y) => x + y * y, 0); return { k: step, J: M.reward2J(a.p, RW), L: s.L, kl: M.gauss2KL(a.pOld, a.p), ess: (sw * sw) / sw2, rmin: Math.min(...rs), rmax: Math.max(...rs), zero: s.zeroFrac, ax: M.axes2(a.p), H: M.gauss2Entropy(a.p), ratios: rs }; }
+      function collect() { AL.forEach((m) => { const a = S[m]; a.pOld = { ...a.p }; a.batch = M.gauss2Batch(a.pOld, RW, ctl.N.get(), ctl.seed.get() * 100 + nCol); a.hist.push(snap(a)); }); nCol++; }
+      function resetAll() { const p0 = M.chol2FromAxes(0, 0, 1, 1, 0); S = {}; AL.forEach((m) => { S[m] = { mode: m, p: { ...p0 }, hist: [] }; }); step = 0; nCol = 0; collect(); update(); }
+      function doSteps(n) { for (let i = 0; i < n; i++) { step++; AL.forEach((m) => { const a = S[m]; a.p = M.surrogate2ModeStep(a.p, a.batch, m, ctl.eps.get(), ctl.beta.get(), ctl.lr.get(), 1); a.hist.push(snap(a)); }); } }
+      function ellipse(el, X, Y, q, cls, dashed) {
+        const l11 = Math.exp(q.u1), l22 = Math.exp(q.u2); let d = '';
+        for (let i = 0; i <= 96; i++) { const t = (i / 96) * 2 * Math.PI, z1 = 2 * Math.cos(t), z2 = 2 * Math.sin(t); d += (i ? 'L' : 'M') + X(q.mx + l11 * z1).toFixed(1) + ',' + Y(q.my + q.l21 * z1 + l22 * z2).toFixed(1); }
+        const at = { d, fill: 'none', class: cls, 'stroke-width': dashed ? 2 : 2.6 }; if (dashed) at['stroke-dasharray'] = '6 4'; svg('path', at, el);
+        svg('circle', { cx: X(q.mx), cy: Y(q.my), r: 3.5, class: cls.replace('stroke', 'fill') }, el);
+      }
+      function update() {
+        const cur = Object.fromEntries(AL.map((m) => [m, snap(S[m])])), big = (x) => (x > 9999 ? x.toExponential(1) : fmt(x, 2)), eps = ctl.eps.get(), N = ctl.N.get();
+        document.getElementById('stats').innerHTML = [stat('step · batch', step + ' · ' + nCol, ''), ...AL.map((m) => stat(NM[m] + ': J · KL', fmt(cur[m].J, 3) + ' · ' + big(cur[m].kl), cur[m].kl > 1 ? 'red' : CL[m]))].join('');
+        const v = document.getElementById('verdict'), I = cur.is, P = cur.ppo;
+        if (step === 0) { v.innerHTML = '<span class="tag-opt">실제 최적화</span> 세 알고리즘이 같은 policy·같은 샘플에서 시작합니다. “Gradient step K번”을 눌러 보세요.'; v.className = 'callout'; }
+        else if (I.kl > 1 && P.kl < 0.5) { v.innerHTML = '<span class="tag-opt">실제 최적화</span> IS는 현재 batch에서 KL ' + big(I.kl) + ', ratio 최대 ' + big(I.rmax) + '배로 old에서 크게 벗어났고, surrogate ' + fmt(I.L, 2) + '는 실제 변화(' + fmt(I.J - M.reward2J(S.is.pOld, RW), 3) + ')보다 훨씬 큽니다. PPO는 KL ' + fmt(P.kl, 3) + '에서 ' + fmt(100 * P.zero, 0) + '% 샘플의 gradient가 0입니다. 실제 J: IS ' + fmt(I.J, 3) + ' vs PPO ' + fmt(P.J, 3) + (I.J > P.J ? ' — 이 환경에서는 IS가 더 높습니다(PPO가 항상 낫지는 않음).' : '.'); v.className = 'callout callout--warn'; }
+        else { v.innerHTML = '<span class="tag-opt">실제 최적화</span> 실제 J: IS ' + fmt(I.J, 3) + ', Simple ' + fmt(cur.simple.J, 3) + ', PPO ' + fmt(P.J, 3) + '. 현재 batch의 KL: ' + AL.map((m) => NM[m] + ' ' + big(cur[m].kl)).join(', ') + '.'; v.className = 'callout'; }
+        // heatmap
+        const el = document.getElementById('hm'); clear(el); const Sz = 420, pad = 30, D = [-3, 3], G = 42; el.setAttribute('viewBox', '0 0 ' + (Sz + pad) + ' ' + (Sz + pad));
+        const X = RLW.linearScale(D[0], D[1], pad, Sz + pad - 6), Y = RLW.linearScale(D[0], D[1], Sz - 6, 0), cw = (Sz - 6) / G;
+        for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const ax = D[0] + ((i + 0.5) / G) * 6, ay = D[0] + ((j + 0.5) / G) * 6; svg('rect', { x: pad + i * cw, y: Sz - 6 - (j + 1) * cw, width: cw + 0.4, height: cw + 0.4, fill: col((M.reward2(ax, ay, RW) + 0.2) / 1) }, el); }
+        [-3, -2, -1, 0, 1, 2, 3].forEach((t) => { svg('text', { x: X(t), y: Sz + 12, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: String(t) }, el); svg('text', { x: pad - 5, y: Y(t) + 3, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: String(t) }, el); });
+        svg('path', { d: 'M' + (X(RW.x) - 6) + ',' + (Y(RW.y) - 6) + 'l12,12m0,-12l-12,12', class: 'stroke-red', 'stroke-width': 2.5 }, el);
+        const sel = S[view], inb = (x, y) => x >= pad && x <= Sz + pad && y >= 0 && y <= Sz;
+        M.gauss2Sample(sel.p, 60, M.makeRng(4242)).forEach(([a, b]) => { const cx = X(a), cy = Y(b); if (inb(cx, cy)) svg('circle', { cx, cy, r: 1.8, fill: '#fff', opacity: 0.85 }, el); });
+        sel.batch.forEach((b) => { const cx = X(b.ax), cy = Y(b.ay); if (inb(cx, cy)) svg('circle', { cx, cy, r: 3.8, class: b.A > 0 ? 'fill-green' : 'fill-gray', stroke: '#fff', 'stroke-width': 1 }, el); });
+        ellipse(el, X, Y, sel.pOld, 'stroke-gray', true); AL.forEach((m) => ellipse(el, X, Y, S[m].p, 'stroke-' + CL[m], false));
+        // ratio strip
+        const se = document.getElementById('strip'); clear(se); const W = Math.max(280, Math.min(440, se.clientWidth || 440)), H = 130, L = 70, R = W - 10; se.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const xs = RLW.linearScale(-3, 3, L, R), lg = (r) => Math.max(-3, Math.min(3, Math.log10(Math.max(1e-300, r))));
+        svg('rect', { x: xs(Math.log10(1 - eps)), y: 6, width: xs(Math.log10(1 + eps)) - xs(Math.log10(1 - eps)), height: H - 28, class: 'fill-green-bg' }, se);
+        [-3, -2, -1, 0, 1, 2, 3].forEach((t) => svg('text', { x: xs(t), y: H - 6, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: t === 0 ? '1' : '10^' + t }, se));
+        AL.forEach((m, i) => { const y = 22 + i * 32; svg('text', { x: L - 6, y: y + 4, 'text-anchor': 'end', 'font-size': 11, class: 'fill-' + CL[m], text: NM[m] }, se); svg('line', { x1: L, x2: R, y1: y, y2: y, class: 'stroke-border' }, se);
+          cur[m].ratios.forEach((r, j) => svg('circle', { cx: xs(lg(r)), cy: y + ((j % 5) - 2) * 2, r: 3, class: 'fill-' + CL[m], opacity: m === view ? 0.9 : 0.45 }, se)); });
+        // history charts (전체 step)
+        const w2 = Math.max(260, Math.min(440, document.getElementById('jc').clientWidth || 440)), K = Math.max(20, step);
+        const line = (m, f) => ({ points: S[m].hist.map((h) => [h.k, f(h)]), className: 'stroke-' + CL[m], width: m === view ? 2.6 : 1.6 });
+        RLW.xyChart(document.getElementById('jc'), { width: w2, height: 180, xDomain: [0, K], yDomain: [-0.2, 0.85], xLabel: 'gradient step (전체)', yFormat: (q) => fmt(q, 1), lines: AL.map((m) => line(m, (h) => h.J)) });
+        const Ls = AL.flatMap((m) => S[m].hist.map((h) => h.L)), lmax = Math.min(20, Math.max(0.2, ...Ls));
+        RLW.xyChart(document.getElementById('lc'), { width: w2, height: 180, xDomain: [0, K], yDomain: [Math.min(0, ...Ls) - 0.02, lmax * 1.05], xLabel: 'gradient step (전체)', yFormat: (q) => fmt(q, 1), lines: AL.map((m) => line(m, (h) => Math.min(lmax, h.L))) });
+        const lk = (h) => Math.log10(Math.max(1e-4, h.kl));
+        RLW.xyChart(document.getElementById('kc'), { width: w2, height: 180, xDomain: [0, K], yDomain: [-4, Math.max(1, ...AL.flatMap((m) => S[m].hist.map(lk))) + 0.3], xLabel: 'gradient step (전체)', yLabel: 'log₁₀ KL', yFormat: (q) => fmt(q, 0), lines: AL.map((m) => line(m, lk)) });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>μ</th><th>주축 σ (큰/작은)</th><th>각도</th><th>엔트로피 ℋ</th><th>실제 J</th><th>Surrogate</th><th>KL</th><th>ESS</th><th>ratio 범위</th><th>gradient 0 비율</th></tr></thead><tbody>' +
+          AL.map((m) => { const c = cur[m], p = S[m].p; return '<tr><th class="t-' + CL[m] + '">' + NM[m] + '</th><td class="mono">(' + fmt(p.mx, 2) + ', ' + fmt(p.my, 2) + ')</td><td class="mono">' + fmt(c.ax.s1, 2) + ' / ' + fmt(c.ax.s2, 3) + '</td><td class="mono">' + fmt((c.ax.phi * 180) / Math.PI, 0) + '°</td><td class="mono">' + fmt(c.H, 2) + '</td><td class="mono">' + fmt(c.J, 3) + '</td><td class="mono">' + fmt(c.L, 3) + '</td><td class="mono">' + big(c.kl) + '</td><td class="mono">' + fmt(c.ess, 1) + '/' + N + '</td><td class="mono">' + big(c.rmin) + ' ~ ' + big(c.rmax) + '</td><td class="mono">' + fmt(100 * c.zero, 0) + '%</td></tr>'; }).join('') + '</tbody>';
+      }
+      document.getElementById('s1').addEventListener('click', () => { doSteps(1); update(); });
+      document.getElementById('sK').addEventListener('click', () => { doSteps(ctl.K.get()); update(); });
+      document.getElementById('nb').addEventListener('click', () => { collect(); update(); });
+      document.getElementById('loop').addEventListener('click', () => { for (let b = 0; b < 10; b++) { doSteps(ctl.K.get()); collect(); } update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); resetAll(); });
+      document.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.v; document.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); update(); }));
+      { const p0 = M.chol2FromAxes(0, 0, 1, 1, 0); S = {}; AL.forEach((m) => { S[m] = { mode: m, p: { ...p0 }, hist: [] }; }); step = 0; nCol = 0; collect(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

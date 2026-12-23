@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entropy Regularization: Discrete and Gaussian Policies · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="이산 policy와 1D Gaussian policy의 entropy를 비교하고 entropy coefficient β에 따라 E[r] + βℋ를 최대화하는 최적 policy(이산 softmax(r/β), Gaussian 최적 σ)가 어떻게 바뀌는지 보여주며, entropy bonus가 policy가 결정론적으로 변하는 것을 막아 탐색을 유지하는 역할을 설명하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">PPO 알고리즘 개발</div><ol><li><a href="pg-update-pipeline.html">⑫ 실행 흐름</a></li><li><a href="gaussian-policy-2d.html">⑬ 2D Gaussian policy</a></li><li><a href="importance-ratio-variance.html">⑭ Ratio와 분산</a></li><li><a href="rollout-buffer.html">⑮ Rollout buffer</a></li><li><a href="data-reuse-overfitting.html">⑯ 재사용과 과적합</a></li><li><a href="ppo-clipping.html">⑰ PPO clipping</a></li></ol><div class="flow__label">PPO clipping과 구현</div><ol><li><a href="ratio-clipping.html">⑱ Ratio clipping</a></li><li><a href="old-policy-anchoring.html">⑲ Old policy 고정</a></li><li><a href="clipped-is-bias-variance.html">⑳ Clipping bias-variance</a></li><li><a href="simple-clip-bad-trade.html">㉑ Bad trade</a></li><li><a href="ppo-objective-graph.html">㉒ PPO 목적함수 그래프</a></li><li><a href="gaussian-policy-ppo.html">㉓ IS vs Simple vs PPO</a></li><li><a href="gae-critic-target.html">㉔ GAE critic target</a></li><li><a href="entropy-regularization.html" aria-current="page">㉕ Entropy</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">㉖ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 25</div>
+      <h1>Entropy Regularization: Discrete and Gaussian Policies</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — entropy bonus는 policy가 너무 빨리 확신하지 않게 한다</h2>
+      <p>Policy gradient는 좋은 행동의 확률을 계속 올리므로, 학습이 진행될수록 policy가 한 행동에 몰리고(이산) σ가 작아집니다(Gaussian). entropy가 낮아지면 policy가 거의 결정론적이 되어 더 좋은 행동을 찾아볼 기회(탐색)가 사라집니다. PPO는 actor 목적함수에 β ℋ(π)를 더해, 같은 보상이라면 더 퍼진 policy를 선호하게 만듭니다. 이 위젯은 β가 최적 policy를 어떻게 바꾸는지 정확한 식으로 보여줍니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Entropy Regularization: Discrete and Gaussian Policies widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">Entropy와 entropy bonus</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">이산: ℋ(<var>p</var>) = −Σ<sub><var>x</var></sub> <var>p</var>(<var>x</var>) log <var>p</var>(<var>x</var>) &nbsp;·&nbsp; 1D Gaussian: ℋ(π) = ½ log(2πe σ²)</div>
+          <div class="eq eq--wrap"><var>L</var><sup>Actor</sup> = <var>L</var><sup>CLIP</sup> + β ℋ(π) &nbsp;— 아래 예시는 <var>L</var><sup>CLIP</sup> 자리에 실제 기대 보상 E<sub>π</sub>[<var>r</var>]를 넣어 β의 효과만 봅니다</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">이산 policy (행동 4개, 보상 1.0 / 0.8 / 0.3 / 0)</div>
+          <svg class="viz" id="dbar" role="img" aria-label="현재 행동 확률과 entropy bonus의 최적 확률"></svg>
+          <p class="faint" style="margin:4px 0 0">진한 막대 = 현재 확률, 옅은 막대 = E[r] + βℋ를 최대화하는 확률 softmax(r/β)</p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">β에 따른 최적 이산 policy의 entropy와 기대 보상</div>
+          <svg class="viz" id="dcurve" role="img" aria-label="beta에 따른 최적 policy의 entropy와 기대 보상"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-blue">— <span class="muted">ℋ(p*) / log 4</span></span><span class="legend__item t-green">— <span class="muted">E<sub>p*</sub>[r]</span></span></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">1D Gaussian policy와 보상</div>
+          <svg class="viz" id="gd" role="img" aria-label="Gaussian 분포와 보상 함수"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-blue">— <span class="muted">π = 𝒩(μ, σ²) (정규화)</span></span><span class="legend__item t-green">— <span class="muted">r(a) = exp(−(a − 1.5)²/(2·0.5²))</span></span></div>
+        </div>
+        <div class="panel">
+          <div class="panel__title">σ에 따른 목적함수: bonus 적용 전후 (μ 고정)</div>
+          <svg class="viz" id="gc" role="img" aria-label="sigma에 따른 기대 보상, entropy, bonus 적용 목적함수"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-green">— <span class="muted">E[r] (적용 전)</span></span><span class="legend__item t-blue">— <span class="muted">E[r] + βℋ (적용 후)</span></span><span class="legend__item t-gray">- - <span class="muted">ℋ(σ)</span></span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="det">이산: 결정론적 (1, 0, 0, 0)</button>
+          <button type="button" class="btn" id="uni">이산: 균등</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-blue">
+              <label class="control__label" for="w1"><span class="name">행동 1 가중치 (보상 1.0)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="w1" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="w1" step="0.01" aria-label="w1 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="w2"><span class="name">행동 2 가중치 (보상 0.8)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="w2" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="w2" step="0.01" aria-label="w2 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="w3"><span class="name">행동 3 가중치 (보상 0.3)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="w3" min="0" max="1" step="0.01" value="0.07"><input type="number" data-for="w3" step="0.01" aria-label="w3 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="w4"><span class="name">행동 4 가중치 (보상 0)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="w4" min="0" max="1" step="0.01" value="0.03"><input type="number" data-for="w4" step="0.01" aria-label="w4 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-green">
+              <label class="control__label" for="mu"><span class="name">Gaussian 평균 μ</span><span class="hint">-2 – 3</span></label>
+              <div class="control__row"><input type="range" id="mu" min="-2" max="3" step="0.05" value="1.5"><input type="number" data-for="mu" step="0.05" aria-label="mu 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="sigma"><span class="name">Gaussian 표준편차 σ</span><span class="hint">0.02 – 2</span></label>
+              <div class="control__row"><input type="range" id="sigma" min="0.02" max="2" step="0.01" value="0.3"><input type="number" data-for="sigma" step="0.01" aria-label="sigma 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="beta"><span class="name">Entropy coefficient β</span><span class="hint">0 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="beta" min="0" max="0.5" step="0.005" value="0.05"><input type="number" data-for="beta" step="0.005" aria-label="beta 값"></div>
+            </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>이산.</b> max<sub>p</sub> Σ p(x)r(x) + βℋ(p)의 해는 p*(x) ∝ exp(r(x)/β)입니다. β → 0이면 보상이 가장 큰 행동 하나(ℋ = 0, 결정론적), β가 크면 균등 분포(ℋ = log 4)에 가까워집니다. 기대 보상은 그만큼 조금 낮아집니다.</li>
+        <li><b>Gaussian의 entropy는 음수가 될 수 있습니다.</b> 연속 분포의 (미분) entropy라 σ &lt; 1/√(2πe) ≈ 0.242이면 ℋ &lt; 0입니다. 값보다 σ가 작아질수록 계속 낮아진다는 것이 중요합니다.</li>
+        <li><b>Gaussian 목적함수.</b> μ = 1.5(보상 peak)에서 E[r] = 0.5/√(0.25 + σ²)는 σ → 0일 때 최대(1)라 bonus가 없으면 σ를 끝까지 줄이려 합니다. bonus를 더하면 β/σ 항이 이를 막아 최적 σ가 양수가 됩니다(오른쪽 그래프의 점).</li>
+        <li><b>가정.</b> 보상 함수와 행동 보상은 설명용 예시입니다. 실제 PPO는 상태마다 entropy를 평균내 더하고, β는 보통 0.0 ~ 0.01 정도의 작은 값을 씁니다(환경에 따라 다름).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const RD = [1, 0.8, 0.3, 0];
+      const ctl = {}; ['w1', 'w2', 'w3', 'w4', 'mu', 'sigma', 'beta'].forEach((k) => { ctl[k] = RLW.control(k, update); });
+      function update() {
+        const w = ['w1', 'w2', 'w3', 'w4'].map((k) => ctl[k].get()), sw = w.reduce((a, b) => a + b, 0), p = sw > 0 ? w.map((x) => x / sw) : [0.25, 0.25, 0.25, 0.25];
+        const beta = ctl.beta.get(), mu = ctl.mu.get(), sig = ctl.sigma.get(), H = M.entropyDiscrete(p), Er = p.reduce((s, x, i) => s + x * RD[i], 0), ps = M.softmaxTemp(RD, beta);
+        const Hg = M.entropyGauss(sig), Jg = M.banditJ(mu, sig, 1.5, 0.5), f = (x) => fmt(x, 3);
+        const objG = (s) => M.banditJ(mu, s, 1.5, 0.5) + beta * M.entropyGauss(s); let best = 0.02, bv = -1e9; for (let s = 0.02; s <= 2; s += 0.002) { const v = objG(s); if (v > bv) { bv = v; best = s; } }
+        document.getElementById('stats').innerHTML = [stat('이산 ℋ(p) (최대 log 4 = 1.386)', f(H), H < 0.3 ? 'red' : 'blue'), stat('이산 E[r] · E[r] + βℋ', f(Er) + ' · ' + f(Er + beta * H), ''), stat('최적 p* = softmax(r/β)의 ℋ', f(M.entropyDiscrete(ps)), 'orange'),
+          stat('Gaussian ℋ = ½log(2πeσ²)', f(Hg), Hg < 0 ? 'red' : 'blue'), stat('Gaussian E[r] · + βℋ', f(Jg) + ' · ' + f(Jg + beta * Hg), ''), stat('bonus 적용 후 최적 σ (μ 고정)', beta > 0 ? fmt(best, 3) : '→ 0', 'orange')].join('');
+        const de = document.getElementById('dbar'), W = Math.max(260, Math.min(440, de.clientWidth || 440)), bars = [];
+        p.forEach((x, i) => { bars.push({ label: 'a' + (i + 1) + ' 현재', value: x, className: 'fill-blue', valueLabel: fmt(x, 2) }); bars.push({ label: 'p*', value: ps[i], className: 'fill-orange-bg', valueLabel: fmt(ps[i], 2) }); });
+        RLW.barChart(de, bars, { domain: [0, 1.05], width: W, height: 200 });
+        const lg4 = Math.log(4), bmax = 0.5;
+        RLW.xyChart(document.getElementById('dcurve'), { width: W, height: 200, xDomain: [0, bmax], yDomain: [0, 1.05], xLabel: 'β', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (b) => M.entropyDiscrete(M.softmaxTemp(RD, b)) / lg4, className: 'stroke-blue', samples: 200 }, { fn: (b) => M.softmaxTemp(RD, b).reduce((s, x, i) => s + x * RD[i], 0), className: 'stroke-green', samples: 200 }],
+          vlines: [{ x: beta, className: 'stroke-orange', label: 'β', textClass: 'fill-orange' }] });
+        const pdf = (a) => Math.exp(M.gaussLogPdf(a, mu, sig)), pk = pdf(mu);
+        RLW.xyChart(document.getElementById('gd'), { width: W, height: 200, xDomain: [-3, 4], yDomain: [0, 1.1], xLabel: 'action a', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (a) => M.banditR(a, 1.5, 0.5), className: 'stroke-green', samples: 300 }, { fn: (a) => pdf(a) / pk, className: 'stroke-blue', samples: 600 }] });
+        const ys = [];
+        for (let s = 0.05; s <= 2; s += 0.05) ys.push(M.banditJ(mu, s, 1.5, 0.5), objG(s), M.entropyGauss(s) * 0.3);
+        RLW.xyChart(document.getElementById('gc'), { width: W, height: 200, xDomain: [0.02, 2], yDomain: [Math.max(-1, Math.min(...ys)) - 0.05, Math.max(...ys) + 0.1], xLabel: 'σ', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (s) => M.banditJ(mu, s, 1.5, 0.5), className: 'stroke-green', samples: 300 }, { fn: objG, className: 'stroke-blue', samples: 300 }, { fn: (s) => Math.max(-1, M.entropyGauss(s) * 0.3), className: 'stroke-gray', samples: 200, dashed: true }],
+          vlines: [{ x: sig, className: 'stroke-orange', label: 'σ', textClass: 'fill-orange' }], points: beta > 0 ? [{ x: best, y: bv, className: 'fill-blue', r: 5, label: '최적', labelClass: 'fill-blue' }] : [] });
+      }
+      const setW = (a) => { ['w1', 'w2', 'w3', 'w4'].forEach((k, i) => ctl[k].set(a[i], true)); update(); };
+      document.getElementById('det').addEventListener('click', () => setW([1, 0, 0, 0]));
+      document.getElementById('uni').addEventListener('click', () => setW([0.5, 0.5, 0.5, 0.5]));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

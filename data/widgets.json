@@ -18,7 +18,7 @@
       "number": 9,
       "id": "lecture-09",
       "title": "Lecture 9",
-      "summary": "Vanilla policy gradient의 한계와 PPO의 등장: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율과 단계별 실행, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, ESS, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 상태 vs 행동 분포와 2D 상태 분포 mismatch, surrogate objective, 2D Gaussian policy 과도한 최적화, rollout buffer, 고정 batch 과적합, PPO clipping, PPO까지의 개념도"
+      "summary": "Vanilla policy gradient의 한계와 PPO의 등장: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율과 단계별 실행, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, ESS, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 상태 vs 행동 분포와 2D 상태 분포 mismatch, surrogate objective, 2D Gaussian policy 과도한 최적화, rollout buffer, 고정 batch 과적합, PPO clipping, ratio clipping과 old policy 고정, clipped IS의 bias-variance, 단순 clipping의 bad trade, PPO 목적함수 그래프, 2D Gaussian에서 IS·simple·PPO 비교, GAE critic target, entropy regularization, PPO까지의 개념도"
     }
   ],
   "widgets": [
@@ -1610,8 +1610,8 @@
       "id": "l09-pg-update-pipeline",
       "lecture": 9,
       "order": 12,
-      "title": "Vanilla vs Multi-step Policy Gradient: Step-by-step",
-      "description": "Vanilla policy gradient와 importance sampling 기반 multi-step policy gradient의 8단계(수집, critic target, critic 학습, GAE, old 고정, ratio, actor 업데이트, old 교체)를 나란히 단계별로 진행해 반복 구간과 수집·critic·actor 횟수, 데이터 감소율을 비교하고, 작은 Gaussian bandit 실제 학습으로 같은 actor 업데이트 수가 같은 성능을 보장하지 않음을 보여주는 위젯.",
+      "title": "Vanilla vs Multi-step vs PPO: Step-by-step Execution",
+      "description": "Vanilla policy gradient, importance sampling 기반 multi-step policy gradient, PPO의 12단계(수집, critic target, critic 학습, GAE, old policy·old log 확률 고정, new log 확률, ratio, clipped objective, min, gradient update, K회 반복, old 교체)를 나란히 단계별로 진행해 inner loop에서 고정되는 값과 바뀌는 값을 색으로 구분하고 수집·critic·actor 횟수, 데이터 감소율, 작은 Gaussian bandit 실제 학습 결과를 비교하는 위젯.",
       "path": "lectures/lecture-09/pg-update-pipeline.html",
       "concepts": [
         "policy gradient",
@@ -1716,11 +1716,151 @@
       "added": "2026-12-23"
     },
     {
-      "id": "l09-pg-to-importance-sampling-map",
+      "id": "l09-ratio-clipping",
       "lecture": 9,
       "order": 18,
+      "title": "Importance Ratio Clipping",
+      "description": "old·new policy의 행동 확률, importance ratio, ε를 조절해 원래 ratio와 clip(ρ, 1−ε, 1+ε)를 한 그래프에 비교하고, clipping이 실제 policy의 확률과 ratio가 아니라 목적함수에서 쓰는 weight만 바꾼다는 점을 보여주는 위젯.",
+      "path": "lectures/lecture-09/ratio-clipping.html",
+      "concepts": [
+        "PPO",
+        "importance sampling"
+      ],
+      "tags": [
+        "clipping",
+        "ratio"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-old-policy-anchoring",
+      "lecture": 9,
+      "order": 19,
+      "title": "Old Policy Anchoring: Why the Old Log Probability Stays Fixed",
+      "description": "같은 batch로 gradient step을 반복할 때 ratio의 분모를 직전 step policy로 두는 경우와 데이터를 모은 old policy로 고정하는 경우를 비교해, 매 step 변화가 작아도 전체 policy 변화가 누적될 수 있음과 inner loop 동안 old log probability를 고정하는 이유를 보여주는 위젯 (설명용 시뮬레이션).",
+      "path": "lectures/lecture-09/old-policy-anchoring.html",
+      "concepts": [
+        "PPO",
+        "off-policy"
+      ],
+      "tags": [
+        "old log probability",
+        "inner loop"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-clipped-is-bias-variance",
+      "lecture": 9,
+      "order": 20,
+      "title": "Clipping: Bias-Variance Trade-off of the Clipped IS Estimator",
+      "description": "왼쪽 보상 0, 오른쪽 보상 10인 두 행동 환경에서 일반 importance sampling 추정량과 clipped IS 추정량의 실제 기대 보상, 이론적·경험적 bias와 분산, MSE를 비교해 clipping이 편향을 도입하지만 극단적인 weight의 영향을 줄인다는 trade-off를 보여주는 위젯.",
+      "path": "lectures/lecture-09/clipped-is-bias-variance.html",
+      "concepts": [
+        "importance sampling",
+        "variance"
+      ],
+      "tags": [
+        "clipping",
+        "bias",
+        "MSE"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-simple-clip-bad-trade",
+      "lecture": 9,
+      "order": 21,
+      "title": "The Bad Trade Problem of Simple Clipping",
+      "description": "좋은 행동(advantage +5)과 나쁜 행동(−5) 두 샘플에서 IS, 단순 clipping, PPO clipped objective의 행동별 기여도와 총합을 업데이트 전후로 비교해, 단순 clipping에서는 나쁜 행동의 확률이 커져도 추가 불이익이 없는 bad trade 문제와 PPO의 min 연산이 이를 해결하는 과정을 단계별로 보여주는 위젯.",
+      "path": "lectures/lecture-09/simple-clip-bad-trade.html",
+      "concepts": [
+        "PPO",
+        "surrogate objective"
+      ],
+      "tags": [
+        "clipping",
+        "bad trade"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-ppo-objective-graph",
+      "lecture": 9,
+      "order": 22,
+      "title": "PPO Clipped Objective: Positive and Negative Advantage",
+      "description": "positive·negative advantage를 전환하며 advantage 크기, importance ratio, ε를 조절해 unclipped, simple clipped, PPO clipped objective와 ratio에 대한 미분을 한 그래프에서 비교하고, 좋은·나쁜 행동의 확률 증가·감소 네 가지 상황에서 min이 고르는 항과 gradient가 0이 되는 구간을 보여주는 위젯.",
+      "path": "lectures/lecture-09/ppo-objective-graph.html",
+      "concepts": [
+        "PPO",
+        "surrogate objective"
+      ],
+      "tags": [
+        "clipping",
+        "gradient"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-gaussian-policy-ppo",
+      "lecture": 9,
+      "order": 23,
+      "title": "2D Gaussian Policy: IS vs Simple Clipping vs PPO",
+      "description": "2D 보상 heatmap에서 같은 초기 Gaussian policy와 같은 샘플로 unclipped IS, simple clipping, PPO clipped objective(+entropy bonus)를 실제로 gradient 최적화해 평균·공분산 변화, surrogate, 실제 기대 보상, importance ratio 분포, KL, ESS를 비교하고 PPO가 과도한 변화를 막지만 항상 더 높은 성능을 보장하지는 않음을 보여주는 위젯.",
+      "path": "lectures/lecture-09/gaussian-policy-ppo.html",
+      "concepts": [
+        "PPO",
+        "policy gradient"
+      ],
+      "tags": [
+        "Gaussian policy",
+        "KL divergence",
+        "ESS",
+        "entropy"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-gae-critic-target",
+      "lecture": 9,
+      "order": 24,
+      "title": "GAE for the Critic Target",
+      "description": "짧은 trajectory의 보상과 critic 예측값을 직접 입력하고 γ, λ, 길이를 조절해 TD error, GAE 계산 과정, TD target, GAE target, Monte Carlo target과 critic MSE loss를 비교하고, λ = 0이면 1-step TD, 완전한 episode에서 λ = 1이면 Monte Carlo return과 같아짐을 보여주는 위젯.",
+      "path": "lectures/lecture-09/gae-critic-target.html",
+      "concepts": [
+        "GAE",
+        "actor-critic"
+      ],
+      "tags": [
+        "TD target",
+        "Monte Carlo",
+        "critic"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-entropy-regularization",
+      "lecture": 9,
+      "order": 25,
+      "title": "Entropy Regularization: Discrete and Gaussian Policies",
+      "description": "이산 policy와 1D Gaussian policy의 entropy를 비교하고 entropy coefficient β에 따라 E[r] + βℋ를 최대화하는 최적 policy(이산 softmax(r/β), Gaussian 최적 σ)가 어떻게 바뀌는지 보여주며, entropy bonus가 policy가 결정론적으로 변하는 것을 막아 탐색을 유지하는 역할을 설명하는 위젯.",
+      "path": "lectures/lecture-09/entropy-regularization.html",
+      "concepts": [
+        "PPO",
+        "exploration"
+      ],
+      "tags": [
+        "entropy",
+        "Gaussian policy"
+      ],
+      "added": "2026-12-24"
+    },
+    {
+      "id": "l09-pg-to-importance-sampling-map",
+      "lecture": 9,
+      "order": 26,
       "title": "From Vanilla Policy Gradient to PPO: Concept Map",
-      "description": "vanilla PG에서 sample efficiency, 재사용, 분포 불일치, importance sampling, 높은 variance, 두 가지 근사, multi-step PG, 과적합, 과도한 policy 변화, 변화 제한을 거쳐 PPO로 이어지는 흐름을 수식·관련 위젯 링크와 함께 보여주는 인터랙티브 개념도.",
+      "description": "vanilla PG에서 낮은 sample efficiency, importance sampling, 긴 ratio 곱, 두 가지 근사, multi-step PG, 과적합, clipping, 단순 clipping의 bad trade, min 연산, PPO clipped objective, GAE critic target과 entropy regularization까지의 흐름을 수식·관련 위젯 링크와 함께 보여주는 인터랙티브 개념도.",
       "path": "lectures/lecture-09/pg-to-importance-sampling-map.html",
       "concepts": [
         "policy gradient",
