@@ -39,10 +39,10 @@
 
   <main class="page">
     <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
-    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html" aria-current="page">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html" aria-current="page">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑫ 개념도</a></li></ol></nav>
 
     <header class="widget-header">
-      <div class="eyebrow">Lecture 9 · Widget 9</div>
+      <div class="eyebrow">Lecture 9 · Widget 10</div>
       <h1>State Distribution Mismatch in a 2D Robot World</h1>
     </header>
 
@@ -129,7 +129,7 @@
         <li><b>행동 확률이 바뀌면 방문 경로가 바뀝니다.</b> 기본값에서 old policy는 위쪽을 선호해 왼쪽 벽을 따라 올라가 위쪽 가장자리에 머물고, new policy는 오른쪽과 위로 고르게 움직여 목표 근처를 훨씬 많이 방문합니다. heatmap의 진한 영역이 달라지는 것이 상태 분포 mismatch입니다.</li>
         <li><b>상태 ratio와 행동 ratio는 다릅니다.</b> 이 환경의 policy는 상태와 무관해 행동 ratio는 어느 칸에서나 같지만, 상태 ratio는 칸마다 크게 다르고 0이나 ∞에 가까운 칸도 있습니다(클릭해 비교).</li>
         <li><b>근사 오차.</b> 상태 보정을 빼면 new policy의 행동을 old policy가 방문한 상태에서만 평가하게 됩니다. 기본값에서 실제 J(θ′) ≈ 0.547이지만 근사 J̃(θ′) ≈ 0.107로, 목표 근처에 가 보지 못한 old의 상태 분포 때문에 크게 과소평가됩니다.</li>
-        <li><b>두 policy가 비슷하면 오차가 작아집니다.</b> “New ≈ Old”를 누르면 ε이 작아지고, 상태 분포 차이가 2εt 이하로 묶여 근사 오차도 작아집니다. 이것이 policy 업데이트 폭을 제한해야 하는 이유이며, surrogate objective(⑩)와 TRPO/PPO로 이어집니다.</li>
+        <li><b>두 policy가 비슷하면 오차가 작아집니다.</b> “New ≈ Old”를 누르면 ε이 작아지고, 상태 분포 차이가 2εt 이하로 묶여 근사 오차도 작아집니다. 이것이 policy 업데이트 폭을 제한해야 하는 이유이며, surrogate objective(⑪)와 TRPO/PPO로 이어집니다.</li>
         <li><b>가정.</b> 6×6 grid, 상태와 무관한 policy, 목표 진입 시 reward 1, γ = 1, H step 제한입니다. 상태 분포와 J는 정확히 계산하고(확률 전파), rollout 5개만 seed 시뮬레이션입니다. 상한은 실제보다 느슨할 수 있습니다.</li>
       </ul>
     </section>

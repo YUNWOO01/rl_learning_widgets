@@ -1553,9 +1553,26 @@
       "added": "2026-12-22"
     },
     {
-      "id": "l09-state-distribution-mismatch-2d",
+      "id": "l09-state-vs-action-distribution",
       "lecture": 9,
       "order": 9,
+      "title": "State Distribution vs Action Distribution",
+      "description": "장애물을 왼쪽·오른쪽으로 도는 로봇에서 상태 S 방문 확률과 S에서의 행동 확률을 조절해, 정확한 state-action ratio(state ratio × action ratio)와 action ratio만 쓴 근사의 차이를 결합확률과 데이터 100개 세기로 보여주는 기초 위젯.",
+      "path": "lectures/lecture-09/state-vs-action-distribution.html",
+      "concepts": [
+        "distribution shift",
+        "importance sampling"
+      ],
+      "tags": [
+        "state ratio",
+        "action ratio"
+      ],
+      "added": "2026-12-23"
+    },
+    {
+      "id": "l09-state-distribution-mismatch-2d",
+      "lecture": 9,
+      "order": 10,
       "title": "State Distribution Mismatch in a 2D Robot World",
       "description": "장애물을 돌아 목표로 가는 2D 로봇에서 old/new policy의 rollout·상태 방문 heatmap, 상태 ratio vs 행동 ratio, 상태 보정 없는 근사의 오차와 2εt 조건을 보여준다.",
       "path": "lectures/lecture-09/state-distribution-mismatch-2d.html",
@@ -1572,7 +1589,7 @@
     {
       "id": "l09-surrogate-objective",
       "lecture": 9,
-      "order": 10,
+      "order": 11,
       "title": "Multi-step Policy Gradient and the Surrogate Objective",
       "description": "old policy 데이터로 ratio surrogate를 K번 최적화하며 log 확률, ratio, advantage, 실제 기대 보상 vs surrogate, KL, Gaussian policy 이동을 비교해 과도한 업데이트의 문제를 보여준다 (clipping 없음).",
       "path": "lectures/lecture-09/surrogate-objective.html",
@@ -1592,7 +1609,7 @@
     {
       "id": "l09-pg-to-importance-sampling-map",
       "lecture": 9,
-      "order": 11,
+      "order": 12,
       "title": "From Vanilla Policy Gradient to TRPO/PPO: Concept Map",
       "description": "vanilla PG의 분산·데이터 비효율에서 재사용, 분포 불일치, importance sampling, weight 폭발, 두 가지 근사, surrogate objective를 거쳐 TRPO/PPO로 이어지는 인과 흐름 개념도.",
       "path": "lectures/lecture-09/pg-to-importance-sampling-map.html",

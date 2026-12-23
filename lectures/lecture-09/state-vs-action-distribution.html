@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>State Distribution vs Action Distribution · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="장애물을 왼쪽·오른쪽으로 도는 로봇에서 상태 S 방문 확률과 S에서의 행동 확률을 조절해, state ratio × action ratio로 구한 정확한 가중치와 action ratio만 쓴 근사의 차이를 결합확률과 데이터 100개 세기로 보여주는 기초 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-3); }
+    @media (max-width: 600px) { .two { grid-template-columns: minmax(0,1fr); } }
+    .two svg { width: 100%; max-width: 320px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html" aria-current="page">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑫ 개념도</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 9 · Widget 9</div>
+      <h1>State Distribution vs Action Distribution</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 행동 확률만 보정하는 것과 상태 방문 확률까지 보정하는 것은 다르다</h2>
+      <p>Importance sampling으로 old 데이터를 new policy에 맞게 보정할 때, 샘플 (s, a)가 new policy에서 나올 확률은 <b>그 상태에 올 확률</b> × <b>그 상태에서 그 행동을 고를 확률</b>입니다. 그래서 정확한 가중치는 state ratio × action ratio입니다. 그런데 state ratio는 계산이 어려워서, 실제로는 action ratio만 쓰는 근사를 많이 씁니다. 이 위젯은 상태 하나, 행동 하나만 있는 가장 단순한 예로 두 방법의 차이를 숫자로 보여줍니다. 이 예제를 이해한 뒤 ⑩ 2D 로봇 위젯으로 넘어가면 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="State Distribution vs Action Distribution widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">상황</div>
+        <p style="margin:0;font-size:var(--fs-sm)">로봇이 START에서 출발해 장애물을 왼쪽 또는 오른쪽으로 돌아 목표(초록 점)로 갑니다. 왼쪽 길에는 상태 <b>S</b>가 있고, S에서 로봇은 “앞으로 이동” 행동을 일정 확률로 고릅니다. Old policy로 데이터를 모았고, 그 데이터로 New policy를 평가하려고 합니다. 데이터 속의 샘플 (S, 앞으로)에 얼마의 가중치를 줘야 할까요?</p>
+      </div>
+
+      <div class="two">
+        <div class="panel"><div class="panel__title t-orange">Old policy (데이터를 모은 policy)</div><svg id="mapO" role="img" aria-label="old policy의 경로 확률과 상태 S에서의 행동 확률"></svg></div>
+        <div class="panel"><div class="panel__title t-blue">New policy (평가하려는 policy)</div><svg id="mapN" role="img" aria-label="new policy의 경로 확률과 상태 S에서의 행동 확률"></svg></div>
+      </div>
+
+      <div class="panel panel--subtle">
+        <div class="panel__title">샘플 (S, 앞으로)에 줄 가중치</div>
+        <div class="eq-block">
+          <div class="eq eq--wrap">정확한 가중치 = <span class="t-green"><b>state ratio</b></span> × <span class="t-blue"><b>action ratio</b></span> = (<var>d</var><sub>new</sub>(S) / <var>d</var><sub>old</sub>(S)) × (π<sub>new</sub>(앞으로|S) / π<sub>old</sub>(앞으로|S))</div>
+          <div class="eq eq--wrap" id="eqNum"></div>
+          <div class="eq eq--wrap">근사 (state ratio를 1로 둠) = action ratio만 사용</div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel__title">한눈에 보는 확률</div>
+          <div class="table-wrap"><table class="data" id="tbl"></table></div>
+          <p id="story" style="margin:8px 0 0;font-size:var(--fs-sm)"></p>
+        </div>
+        <div class="panel">
+          <div class="panel__title">데이터 100개로 세어 보기 — (S, 앞으로)가 몇 번 나오나</div>
+          <svg class="viz" id="count" role="img" aria-label="new policy의 실제 횟수와 두 가지 보정 결과 비교"></svg>
+          <p class="faint" id="countNote" style="margin:6px 0 0"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="dO"><span class="name">Old: 상태 S 방문 확률 (왼쪽 길)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="dO" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="dO" step="0.01" aria-label="dO 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="dN"><span class="name">New: 상태 S 방문 확률 (왼쪽 길)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="dN" min="0" max="1" step="0.01" value="0.4"><input type="number" data-for="dN" step="0.01" aria-label="dN 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="control accent-orange">
+              <label class="control__label" for="pO"><span class="name">Old: S에서 앞으로 이동할 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pO" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="pO" step="0.01" aria-label="pO 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="pN"><span class="name">New: S에서 앞으로 이동할 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pN" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="pN" step="0.01" aria-label="pN 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="sameState">상태 방문 확률을 같게 (New = Old)</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+          <a class="btn" href="state-distribution-mismatch-2d.html">다음: ⑩ 2D 로봇에서 확인 →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본 예시.</b> New는 S에서 앞으로 이동을 더 많이 고르지만(50% → 70%, action ratio 1.4), 정작 S에는 덜 옵니다(80% → 40%, state ratio 0.5). 그래서 (S, 앞으로)의 실제 결합확률은 40% → 28%로 오히려 줄고, 정확한 가중치는 0.7입니다. action ratio만 쓰면 1.4로, 실제와 반대 방향(늘려야 할 것처럼)으로 2배 틀립니다.</li>
+        <li><b>세어 보면 분명합니다.</b> old 데이터 100개 중 (S, 앞으로)는 약 40개입니다. new라면 28개가 나와야 하는데, 40 × 0.7 = 28로 정확한 보정만 맞고, 40 × 1.4 = 56은 두 배로 부풀립니다.</li>
+        <li><b>상태 방문 확률이 같으면 문제없습니다.</b> “상태 방문 확률을 같게”를 누르면 state ratio = 1이 되어 action ratio만으로도 정확합니다. 이것이 수업의 근사가 성립하는 경우입니다.</li>
+        <li><b>상태 방문 확률은 왜 달라질까?</b> START에서 왼쪽 길을 고르는 것도 행동입니다. 즉 state ratio는 <b>그 이전 행동들의 ratio</b>가 쌓인 결과입니다(⑦의 “현재까지의 곱”). 실제 문제에서는 이전 step이 많아 state ratio를 구하기 어렵고 분산도 커서 1로 근사합니다. 이 근사는 두 policy가 비슷해 방문 분포가 크게 안 바뀔 때만 괜찮습니다 → ⑩에서 2D 로봇으로 확인합니다.</li>
+        <li><b>가정.</b> 상태 S 하나와 행동 하나만 보는 설명용 예시입니다. 데이터 100개의 횟수는 기댓값으로 계산했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { dO: RLW.control('dO', update), dN: RLW.control('dN', update), pO: RLW.control('pO', update), pN: RLW.control('pN', update) };
+      const pc = (v) => fmt(100 * v, 0) + '%';
+      const rf = (v) => (Number.isFinite(v) ? fmt(v, 3) : Number.isNaN(v) ? '정의 안 됨' : '∞');
+      function compute() { const v = Object.fromEntries(Object.entries(ctl).map(([k, c]) => [k, c.get()])); return { ...v, r: M.stateActionRatio(v.dO, v.dN, v.pO, v.pN) }; }
+      function drawMap(el, d, p) {
+        clear(el); const W = 320, H = 340; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const sx = 160, sy = 300, gx = 160, gy = 40, lx = 50, rx = 270, my = 170;
+        const wL = 3 + 22 * d, wR = 3 + 22 * (1 - d);
+        svg('path', { d: 'M' + sx + ',' + sy + ' C' + (lx - 20) + ',' + (sy - 40) + ' ' + (lx - 20) + ',' + (gy + 60) + ' ' + gx + ',' + gy, fill: 'none', class: 'stroke-blue', 'stroke-width': wL, 'stroke-linecap': 'round', opacity: 0.55 }, el);
+        svg('path', { d: 'M' + sx + ',' + sy + ' C' + (rx + 20) + ',' + (sy - 40) + ' ' + (rx + 20) + ',' + (gy + 60) + ' ' + gx + ',' + gy, fill: 'none', class: 'stroke-gray', 'stroke-width': wR, 'stroke-linecap': 'round', opacity: 0.55 }, el);
+        svg('rect', { x: 118, y: 135, width: 84, height: 80, rx: 8, class: 'fill-gray' }, el);
+        svg('text', { x: 160, y: 180, 'text-anchor': 'middle', 'font-size': 14, class: 'fill-bg', 'font-weight': 650, text: '장애물' }, el);
+        svg('circle', { cx: gx, cy: gy, r: 11, class: 'fill-green' }, el);
+        svg('text', { x: gx, y: gy - 16, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-green', text: '목표' }, el);
+        svg('circle', { cx: sx, cy: sy, r: 9, class: 'fill-gray' }, el);
+        svg('text', { x: sx, y: sy + 26, 'text-anchor': 'middle', 'font-size': 13, class: 't-strong', text: 'START' }, el);
+        svg('circle', { cx: 48, cy: my, r: 22, class: 'fill-blue-bg stroke-blue', 'stroke-width': 3 }, el);
+        svg('text', { x: 48, y: my + 6, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, class: 't-strong', text: 'S' }, el);
+        svg('text', { x: 96, y: my - 58, 'font-size': 14, class: 'fill-blue', 'font-weight': 650, text: '앞으로: ' + pc(p) }, el);
+        svg('text', { x: 36, y: 252, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 650, class: 't-strong', text: pc(d) }, el);
+        svg('text', { x: 284, y: 252, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 650, class: 'label-muted', text: pc(1 - d) }, el);
+      }
+      function render(s) {
+        const r = s.r;
+        drawMap(document.getElementById('mapO'), s.dO, s.pO); drawMap(document.getElementById('mapN'), s.dN, s.pN);
+        document.getElementById('eqNum').innerHTML = '= (' + pc(s.dN) + ' / ' + pc(s.dO) + ') × (' + pc(s.pN) + ' / ' + pc(s.pO) + ') = <span class="t-green">' + rf(r.sr) + '</span> × <span class="t-blue">' + rf(r.ar) + '</span> = <b>' + rf(r.exact) + '</b>';
+        const off = Number.isFinite(r.exact) && Number.isFinite(r.actionOnly) && r.exact > 0 ? r.actionOnly / r.exact : NaN;
+        document.getElementById('stats').innerHTML = [stat('State ratio = ' + pc(s.dN) + ' / ' + pc(s.dO), rf(r.sr), 'green'), stat('Action ratio = ' + pc(s.pN) + ' / ' + pc(s.pO), rf(r.ar), 'blue'),
+          stat('정확한 state-action ratio', rf(r.exact), ''), stat('Action ratio만 사용', rf(r.actionOnly), Math.abs(r.actionOnly - r.exact) > 1e-9 ? 'red' : 'green'),
+          stat('근사가 틀린 정도', Number.isFinite(off) ? (Math.abs(off - 1) < 1e-9 ? '정확함' : fmt(off, 2) + '배 ' + (off > 1 ? '과대' : '과소')) : '—', Number.isFinite(off) && Math.abs(off - 1) > 1e-9 ? 'red' : 'green')].join('');
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th class="t-orange">Old</th><th class="t-blue">New</th><th>비율</th></tr></thead><tbody>' +
+          '<tr><th>상태 S(왼쪽 길)에 방문할 확률</th><td class="mono">' + pc(s.dO) + '</td><td class="mono">' + pc(s.dN) + '</td><td class="mono t-green">' + rf(r.sr) + '</td></tr>' +
+          '<tr><th>S에서 앞으로 이동할 확률</th><td class="mono">' + pc(s.pO) + '</td><td class="mono">' + pc(s.pN) + '</td><td class="mono t-blue">' + rf(r.ar) + '</td></tr>' +
+          '<tr><th>결합확률 (S 방문 × 앞으로)</th><td class="mono">' + fmt(100 * r.jOld, 1) + '%</td><td class="mono">' + fmt(100 * r.jNew, 1) + '%</td><td class="mono"><b>' + rf(r.exact) + '</b></td></tr></tbody>';
+        let st;
+        if (Math.abs(s.dO - s.dN) < 1e-9) st = '두 policy가 S에 같은 확률로 방문하므로 state ratio = 1입니다. 이때는 action ratio만으로 정확합니다.';
+        else if ((s.pN - s.pO) * (s.dN - s.dO) < 0) st = 'New policy는 S에서 앞으로 이동을 ' + (s.pN > s.pO ? '더 많이' : '더 적게') + ' 고르지만, 정작 S 자체에는 ' + (s.dN < s.dO ? '더 적게' : '더 많이') + ' 방문합니다. 두 비율이 반대 방향이라, 행동 확률만 보면 결론이 뒤집힐 수 있습니다.';
+        else st = '상태 방문과 행동 선택이 같은 방향으로 바뀌어, 정확한 가중치는 action ratio보다 더 ' + (r.exact > r.actionOnly ? '큽니다' : '작습니다') + '.';
+        document.getElementById('story').innerHTML = st;
+        // 100개 세기
+        const N = 100, nOld = N * r.jOld, nNew = N * r.jNew, nEx = nOld * (Number.isFinite(r.exact) ? r.exact : 0), nAc = nOld * (Number.isFinite(r.actionOnly) ? r.actionOnly : 0);
+        const el = document.getElementById('count'); clear(el);
+        const W = Math.max(280, Math.min(460, el.clientWidth || 460)), H = 200, L = 10, R = W - 10, top = 16, bot = H - 40; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const items = [['old 데이터 속 개수', nOld, 'fill-orange'], ['new에서 실제 개수', nNew, 'fill-green'], ['정확한 보정', nEx, 'fill-blue'], ['action ratio만', nAc, 'fill-red']];
+        const ymax = Math.max(1, ...items.map((i) => i[1])) * 1.15, Y = RLW.linearScale(0, ymax, bot, top), gw = (R - L) / items.length, bw = Math.min(56, gw * 0.6);
+        items.forEach(([nm, v, c], i) => { const cx = L + gw * i + gw / 2; svg('rect', { x: cx - bw / 2, y: Y(v), width: bw, height: bot - Y(v), class: c, opacity: 0.85 }, el);
+          svg('text', { x: cx, y: Y(v) - 4, 'text-anchor': 'middle', 'font-size': 12, class: 'mono', text: fmt(v, 1) }, el);
+          svg('text', { x: cx, y: H - 22, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: nm.split(' ')[0] + ' ' + (nm.split(' ')[1] || '') }, el);
+          svg('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: nm.split(' ').slice(2).join(' ') }, el); });
+        document.getElementById('countNote').innerHTML = 'old 데이터 100개 중 (S, 앞으로)는 ' + fmt(nOld, 1) + '개. new라면 ' + fmt(nNew, 1) + '개여야 합니다. 정확한 보정: ' + fmt(nOld, 1) + ' × ' + rf(r.exact) + ' = <b>' + fmt(nEx, 1) + '</b>, action ratio만: ' + fmt(nOld, 1) + ' × ' + rf(r.actionOnly) + ' = <b class="t-red">' + fmt(nAc, 1) + '</b>.';
+      }
+      function update() { render(compute()); }
+      document.getElementById('sameState').addEventListener('click', () => { ctl.dN.set(ctl.dO.get(), true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

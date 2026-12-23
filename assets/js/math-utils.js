@@ -1343,6 +1343,12 @@
     const b = xs.reduce((s, x) => s + x.R, 0) / N;
     return xs.map((x) => ({ ...x, A: x.R - b }));
   }
+  /** 상태 S 방문 확률 d와 S에서 행동 a 확률 p로 state ratio, action ratio, 정확한 state-action ratio */
+  function stateActionRatio(dOld, dNew, pOld, pNew) {
+    const sr = dOld > 0 ? dNew / dOld : (dNew > 0 ? Infinity : NaN), ar = pOld > 0 ? pNew / pOld : (pNew > 0 ? Infinity : NaN);
+    const jOld = dOld * pOld, jNew = dNew * pNew;
+    return { sr, ar, jOld, jNew, exact: jOld > 0 ? jNew / jOld : (jNew > 0 ? Infinity : NaN), actionOnly: ar };
+  }
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1393,7 +1399,7 @@
     gaeAnalysis, gaeRollouts, histogram, meanVar, pgSchedule, binomialSample, stateVisitation, tvDistance, klDivergence,
     gaussLogPdf, gaussPolicyGrad, gaussPolicyStep, isAnalysis, isSampleEstimates, isRepeated,
     trajectoryProbs, causalTerms, weightMoments, sampleTrajWeights, gridPolicy, gridMarginals, gridApproxJ, l1, gridRollouts,
-    banditJ, banditR, gaussKL, surrogate, banditSamples,
+    banditJ, banditR, gaussKL, surrogate, banditSamples, stateActionRatio,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

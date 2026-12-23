@@ -91,6 +91,7 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 9 | Trajectory Probability and Cancellation of Dynamics | `lectures/lecture-09/trajectory-ratio-dynamics.html` |
 | 9 | Causality and Importance Weights | `lectures/lecture-09/causality-importance-weights.html` |
 | 9 | Importance Weight Explosion and Vanishing | `lectures/lecture-09/importance-weight-explosion.html` |
+| 9 | State Distribution vs Action Distribution | `lectures/lecture-09/state-vs-action-distribution.html` |
 | 9 | State Distribution Mismatch in a 2D Robot World | `lectures/lecture-09/state-distribution-mismatch-2d.html` |
 | 9 | Multi-step Policy Gradient and the Surrogate Objective | `lectures/lecture-09/surrogate-objective.html` |
 | 9 | From Vanilla Policy Gradient to TRPO/PPO: Concept Map | `lectures/lecture-09/pg-to-importance-sampling-map.html` |
@@ -252,6 +253,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L09 ⑤ Importance sampling**: 행동 2개, f는 고정 숫자. IS 추정의 per-sample 분산은 정확한 식, 히스토그램은 1000 batch 시뮬레이션입니다. π_old = 0인 행동은 ratio를 “정의 안 됨”으로 표시하고 기댓값이 참값과 달라짐을 보여줍니다.
 - **L09 ⑥ 개념도**: 마지막 노드의 “다음 방향”(policy 변화 제한, ratio clipping 등)은 일반적으로 알려진 방향의 소개이며 특정 강의 내용을 단정하지 않습니다.
 - **Lecture 9 Importance Sampling & Off-policy PG (2026-12-22 추가)**: 명세 Widget 1은 ⑤를 확장(행동 분포·보상 기여 막대, batch 추정 오차)했고, 마지막 개념도는 기존 개념도를 확장해 TRPO/PPO까지 잇고 표시 번호를 6 → 11로 옮겼습니다(경로·id 유지). Widget 2–6은 새 위젯 ⑥–⑩입니다.
+- **Lecture 9 State vs Action Distribution (2026-12-23 추가)**: 2D 위젯 앞에 보는 기초 예제로 새 ⑨를 넣고, 기존 ⑨ 2D·⑩ surrogate·⑪ 개념도의 표시 번호를 ⑩·⑪·⑫로 옮겼습니다(경로·id 유지). 상태 하나·행동 하나만 보는 설명용 예시이며, 데이터 100개 횟수는 기댓값입니다.
 - **L09 ⑥**: 1D 복도, 미끄러짐 dynamics. dynamics·초기 확률을 바꿔도 ratio가 불변임을 테스트합니다.
 - **L09 ⑦**: 각 ratio가 한 번씩만 곱해지도록 미래 보정을 Π_{t″=t+1}^{k}로 썼습니다(현재까지의 곱 Π_{1..t}에 w_t 포함). 자료에 따라 t부터 쓰는 표기도 있어 위젯 해설에 적었습니다.
 - **L09 ⑧**: E[W] = 1, Var[W] = (E[w²])^H − 1, 중앙값 ≈ exp(−H·KL(π_old‖π_new))는 정확한 식이며 샘플은 seed 시뮬레이션입니다. ESS = (ΣW)²/ΣW².

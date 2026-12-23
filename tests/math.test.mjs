@@ -992,3 +992,11 @@ test('L09-10: surrogate objective', () => {
   // MC 확인: banditJ
   let acc = 0; const rng = M.makeRng(5); for (let i = 0; i < 40000; i++) acc += M.banditR(0.3 + 0.8 * M.randn(rng), 1.5, 0.5); assert.ok(Math.abs(acc / 40000 - M.banditJ(0.3, 0.8, 1.5, 0.5)) < 0.01);
 });
+
+test('L09-9: state ratio × action ratio = 정확한 state-action ratio', () => {
+  const r = M.stateActionRatio(0.8, 0.4, 0.5, 0.7);
+  close(r.sr, 0.5); close(r.ar, 1.4); close(r.jOld, 0.4); close(r.jNew, 0.28); close(r.exact, 0.7); close(r.exact, r.sr * r.ar); close(r.actionOnly, 1.4);
+  const s = M.stateActionRatio(0.55, 0.7, 0.5, 0.7); close(s.exact, (0.7 / 0.55) * 1.4);
+  assert.equal(M.stateActionRatio(0, 0.4, 0.5, 0.7).sr, Infinity); assert.ok(Number.isNaN(M.stateActionRatio(0, 0, 0.5, 0.7).exact));
+  close(M.stateActionRatio(0.6, 0.6, 0.3, 0.9).exact, 3); // 상태 분포가 같으면 action ratio만으로 정확
+});

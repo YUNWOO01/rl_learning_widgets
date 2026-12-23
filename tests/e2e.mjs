@@ -1343,7 +1343,7 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
 }
 {
   const { page, ctx, errors } = await open(W9('pg-to-importance-sampling-map'));
-  check('L09-11 노드 12개, 시작 Vanilla PG, 번호 11', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 11'));
+  check('L09-12 노드 12개, 시작 Vanilla PG, 번호 12', (await page.locator('#map g.node').count()) === 12 && (await text(page, '#title')).startsWith('Vanilla Policy Gradient') && (await text(page, '.eyebrow')).includes('Widget 12'));
   for (let i = 0; i < 11; i++) await page.click('#next');
   check('L09-11 흐름 끝 → TRPO / PPO, 다음 비활성', (await text(page, '#title')).startsWith('TRPO / PPO') && (await page.isDisabled('#next')));
   await page.click('#map g.node[data-k="is"]');
@@ -1352,7 +1352,7 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
   for (const k of await page.$$eval('#map g.node', (gs) => gs.map((g) => g.dataset.k))) { await page.click('#map g.node[data-k="' + k + '"]'); const hr = await page.getAttribute('#link', 'href'); const r = await page.request.get(BASE + 'lectures/lecture-09/' + hr); if (!r.ok()) bad.push(hr); }
   check('L09-6 모든 링크가 실제 페이지', bad.length === 0, bad.join(','));
   const fl = await text(page, '.flow');
-  check('L09 flow nav 11개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 11 && fl.includes('근사와 surrogate objective'));
+  check('L09 flow nav 12개 링크, 순서 = 번호', (await page.locator('.flow a').count()) === 12 && fl.includes('근사와 surrogate objective'));
   const ord = await page.$$eval('.flow a', (as) => as.map((a) => a.getAttribute('href')));
   const eb = [];
   for (const [i, href] of ord.entries()) { await page.goto(BASE + W9(href.replace('.html', ''))); const e = await text(page, '.eyebrow'); if (+(e.match(/Widget (\d+)/) || [])[1] !== i + 1) eb.push(href + ':' + e); }
@@ -1408,6 +1408,20 @@ const statVal = (page, label) => page.$$eval('.stat', (els, l) => { const e = el
   check('L09-8 같은 policy → Var 0', (await statVal(page, 'Var[W] (정확)')) === '0');
   await page.click('#reset');
   check('L09-8 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W9('state-vs-action-distribution'));
+  check('L09-9b 기본: state 0.500, action 1.400, 정확 0.700', (await statVal(page, 'State ratio')) === '0.500' && (await statVal(page, 'Action ratio =')) === '1.400' && (await statVal(page, '정확한 state-action ratio')) === '0.700' && (await statVal(page, 'Action ratio만 사용')) === '1.400');
+  check('L09-9b 결합확률 40% → 28%, 근사 2배 과대', (await text(page, '#tbl')).includes('40.0%') && (await text(page, '#tbl')).includes('28.0%') && (await statVal(page, '근사가 틀린 정도')).includes('2.00배 과대'));
+  check('L09-9b 데이터 세기 28 vs 56', (await text(page, '#countNote')).includes('= 28.0') && (await text(page, '#countNote')).includes('= 56.0'));
+  await page.click('#sameState');
+  check('L09-9b 상태 확률 같게 → 정확', (await statVal(page, 'State ratio')) === '1.000' && (await statVal(page, '근사가 틀린 정도')) === '정확함');
+  await setRange(page, 'dO', 0);
+  check('L09-9b dO=0 → NaN 없이 ∞', (await statVal(page, 'State ratio')) === '∞');
+  await page.click('#reset');
+  check('L09-9b 다음 링크 → 2D', (await page.getAttribute('a[href="state-distribution-mismatch-2d.html"].btn', 'href')) !== null && (await text(page, '.eyebrow')).includes('Widget 9'));
+  check('L09-9b 에러 없음', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {

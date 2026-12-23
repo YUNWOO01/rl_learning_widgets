@@ -35,7 +35,7 @@
 
   <main class="page">
     <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 9</nav>
-    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html" aria-current="page">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-distribution-mismatch-2d.html">⑨ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑩ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑪ 개념도</a></li></ol></nav>
+    <nav class="flow standalone-only" aria-label="Lecture 9 위젯 흐름"><div class="flow__label">Vanilla policy gradient의 효율 문제</div><ol><li><a href="gae-bias-variance.html">① GAE bias·variance</a></li><li><a href="pg-sample-efficiency.html">② 학습 효율 비교</a></li></ol><div class="flow__label">데이터를 재사용하면 생기는 문제</div><ol><li><a href="data-distribution-mismatch.html">③ 분포 불일치</a></li><li><a href="gaussian-policy-divergence.html">④ Gaussian policy 발산</a></li></ol><div class="flow__label">Importance sampling</div><ol><li><a href="importance-sampling.html">⑤ Importance sampling</a></li><li><a href="trajectory-ratio-dynamics.html">⑥ Dynamics 상쇄</a></li><li><a href="causality-importance-weights.html">⑦ Causality</a></li><li><a href="importance-weight-explosion.html" aria-current="page">⑧ Weight 폭발</a></li></ol><div class="flow__label">근사와 surrogate objective</div><ol><li><a href="state-vs-action-distribution.html">⑨ 상태 vs 행동 분포</a></li><li><a href="state-distribution-mismatch-2d.html">⑩ 상태 분포 2D</a></li><li><a href="surrogate-objective.html">⑪ Surrogate objective</a></li></ol><div class="flow__label">전체 흐름</div><ol><li><a href="pg-to-importance-sampling-map.html">⑫ 개념도</a></li></ol></nav>
 
     <header class="widget-header">
       <div class="eyebrow">Lecture 9 · Widget 8</div>
@@ -120,7 +120,7 @@
         <li><b>평균은 정확히 1입니다.</b> support가 있으면 E[W] = 1이라 추정은 편향되지 않습니다. 문제는 분산 (E[w²])<sup>H</sup> − 1이 H에 대해 지수적으로 커진다는 것입니다(E[w²] ≥ 1, 두 policy가 같을 때만 1).</li>
         <li><b>전형적인 trajectory의 weight는 0으로 갑니다.</b> 중앙값은 exp(−H·KL(π<sub>old</sub>‖π<sub>new</sub>))로 줄어듭니다. 평균 1은 극소수의 거대한 weight가 떠받치는 것입니다.</li>
         <li><b>일부 샘플이 지배합니다.</b> “가장 큰 weight의 비중”과 effective sample size(ESS)를 보세요. 기본값(H = 20)에서도 trajectory 몇 개가 전체 weight의 대부분을 차지해, 나머지 데이터는 사실상 버려집니다. Linear scale로 바꾸면 막대 대부분이 바닥에 붙어 보입니다.</li>
-        <li><b>해결 방향.</b> policy를 비슷하게 유지하거나(비슷한 policy 버튼), causality로 곱의 길이를 줄이거나(⑦), 곱 자체를 근사로 없애는 것(⑨, ⑩)입니다.</li>
+        <li><b>해결 방향.</b> policy를 비슷하게 유지하거나(비슷한 policy 버튼), causality로 곱의 길이를 줄이거나(⑦), 곱 자체를 근사로 없애는 것(⑩, ⑪)입니다.</li>
         <li><b>가정.</b> 행동 2개, 모든 step에서 같은 행동 확률. 분산 곡선은 정확한 식, 막대는 seed로 재현 가능한 샘플입니다. ESS = (Σ W)² / Σ W².</li>
       </ul>
     </section>
