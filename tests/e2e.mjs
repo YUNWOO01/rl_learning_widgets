@@ -1608,6 +1608,28 @@ for (const width of [1000, 375]) {
   await ctx.close();
 }
 
+/* ---------- control dock ---------- */
+{
+  const { page, ctx, errors } = await open(W9('gaussian-policy-2d'));
+  const pos = await page.$eval('.panel--dock', (e) => getComputedStyle(e).position);
+  check('dock: Controls 패널 고정 (sticky), widget 마지막', pos === 'sticky' && (await page.$eval('.panel--dock', (e) => e === e.parentElement.lastElementChild)));
+  await page.evaluate(() => window.scrollTo(0, document.querySelector('.widget').getBoundingClientRect().top + scrollY));
+  const inView = await page.$eval('.panel--dock', (e) => { const r = e.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top < innerHeight; });
+  check('dock: 위젯 맨 위를 볼 때도 조작판이 화면 안', inView);
+  await page.click('.dock-toggle');
+  check('dock: 접기 → 슬라이더 숨김', (await page.$eval('.panel--dock', (e) => e.classList.contains('is-collapsed'))) && !(await page.isVisible('#lr')));
+  await page.click('.dock-toggle');
+  await page.click('#g10');
+  check('dock: 조작 후에도 동작', (await statVal(page, 'Gradient step')) === '10');
+  check('dock: 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx } = await open(W9('gaussian-policy-2d') + '?dock=off');
+  check('dock: ?dock=off → 고정 안 함', (await page.locator('.panel--dock').count()) === 0 && (await page.locator('#g10').count()) === 1);
+  await ctx.close();
+}
+
 /* ---------- theme override ---------- */
 {
   const { page, ctx } = await open(WIDGETS[0] + '?embed=true&theme=dark', { scheme: 'light' });

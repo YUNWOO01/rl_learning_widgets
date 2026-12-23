@@ -6,6 +6,7 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 - 프레임워크, 서버, 데이터베이스, API Key 없음 — HTML5 · CSS3 · Vanilla JavaScript · SVG
 - Standalone Mode / Embed Mode(`?embed=true`) 지원
 - Light / Dark Mode (OS 설정 자동 반영, `?theme=light|dark`로 강제 가능)
+- 조작판 고정(control dock): `Controls` 패널이 하나인 위젯은 조작판을 화면 아래에 고정해, 슬라이더·버튼을 조작하면서 위쪽 그래프를 바로 볼 수 있습니다. 자주 누르는 버튼 줄이 맨 위에 오고, “▾ 접기”로 접을 수 있으며(브라우저에 기억), `?dock=off`로 끌 수 있습니다. 2열 안에 조작판이 있던 위젯은 페이지가 한 화면보다 길 때만 아래로 옮깁니다.
 - Desktop · Mobile · Notion iframe 대응
 
 ## 위젯 목록
@@ -111,6 +112,7 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 Standalone:    https://YUNWOO01.github.io/rl_learning_widgets/lectures/lecture-07/bellman-max.html
 Notion Embed:  https://YUNWOO01.github.io/rl_learning_widgets/lectures/lecture-07/bellman-max.html?embed=true
 다크 테마 강제: ...bellman-max.html?embed=true&theme=dark
+조작판 고정 끄기: ...bellman-max.html?embed=true&dock=off
 ```
 
 ### Notion에 넣는 방법

@@ -433,12 +433,40 @@
     return { x, y, yDomain: yd };
   }
 
+  /* ------------------------------------------------------------ control dock */
+  /* 'Controls'로 시작하는 조작 패널이 하나뿐이면 .widget 끝으로 옮겨 화면 아래에 고정한다.
+     2열 grid 안에 있던 패널은 페이지가 한 화면보다 길 때만 옮긴다. ?dock=off 로 끌 수 있다. */
+  function initControlDock() {
+    if ((params.get('dock') || '').toLowerCase() === 'off') return;
+    const cands = $all('.widget .panel').filter((p) => {
+      const t = p.querySelector(':scope > .panel__title');
+      return t && /^Controls/.test(t.textContent.trim()) && p.querySelector('input, button, select');
+    });
+    if (cands.length !== 1) return;
+    const p = cands[0], widget = p.closest('.widget'), parent = p.parentElement;
+    if (!widget) return;
+    if (parent !== widget) {
+      if (document.documentElement.scrollHeight <= window.innerHeight + 80) return;
+      widget.appendChild(p);
+      if (parent.classList.contains('grid-2') && parent.children.length === 1) parent.classList.add('grid--solo');
+    } else if (p !== widget.lastElementChild) widget.appendChild(p);
+    p.classList.add('panel--dock');
+    const title = p.querySelector(':scope > .panel__title'), btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'dock-toggle'; title.appendChild(btn);
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('rlw:dock-collapsed') === '1'; } catch (e) { /* storage 불가 */ }
+    const apply = () => { p.classList.toggle('is-collapsed', collapsed); btn.textContent = collapsed ? '▴ 조작판 펼치기' : '▾ 접기'; btn.setAttribute('aria-expanded', String(!collapsed)); };
+    btn.addEventListener('click', () => { collapsed = !collapsed; apply(); try { localStorage.setItem('rlw:dock-collapsed', collapsed ? '1' : '0'); } catch (e) { /* 무시 */ } });
+    apply();
+    window.dispatchEvent(new Event('resize'));
+  }
+
   /* ------------------------------------------------------------ init */
   function onReady(fn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
     else fn();
   }
-  onReady(() => { initThemeToggle(); initPageCopyButtons(); });
+  onReady(() => { initThemeToggle(); initPageCopyButtons(); initControlDock(); });
 
   window.RLW = {
     isEmbed, params, $, $all, svg, clear, fmt, linearScale, niceTicks, niceDomain,

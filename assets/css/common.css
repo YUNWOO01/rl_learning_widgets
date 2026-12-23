@@ -441,3 +441,47 @@ html.is-embed .widget { border: none; padding: 0; }
 .bg-note { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--fg); line-height: 1.65; }
 .bg-note h2 { font-size: var(--fs-md); margin: 0 0 var(--sp-2); }
 .bg-note p { margin: 0 0 var(--sp-2); }
+
+/* ---------------------------------------------------------------- control dock
+ * 조작판(Controls)을 화면 아래에 고정해, 슬라이더·버튼을 조작하면서 위쪽 그래프를 같이 본다.
+ * common.js의 initControlDock()이 Controls 패널 하나를 .widget 끝으로 옮기고 .panel--dock을 붙인다. */
+.panel--dock {
+  position: sticky; bottom: 0; z-index: 30;
+  max-height: 40vh; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column;
+  padding: 0 var(--sp-3) var(--sp-2);
+  background: var(--bg);
+  border-color: var(--border-strong);
+  box-shadow: 0 -8px 20px -6px rgba(0, 0, 0, 0.18);
+}
+.panel--dock > .panel__title {
+  position: sticky; top: 0; z-index: 1; background: var(--bg);
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0 0 var(--sp-1); padding: 6px 0 4px;
+}
+.dock-toggle {
+  margin-left: auto; font: inherit; font-size: var(--fs-xs); font-weight: 550;
+  color: var(--fg-muted); background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border); border-radius: var(--radius-sm);
+  padding: 2px 8px; cursor: pointer; white-space: nowrap;
+}
+.dock-toggle:hover { color: var(--fg); }
+.panel--dock.is-collapsed { overflow: hidden; }
+.panel--dock.is-collapsed > :not(.panel__title) { display: none !important; }
+.panel--dock.is-collapsed > .panel__title { margin: 0; }
+/* 자주 누르는 버튼 줄을 위로 (슬라이더는 그 아래에서 스크롤) */
+.panel--dock > .panel__title { order: -2; }
+.panel--dock > .btn-row, .panel--dock > .preset-row { order: -1; }
+/* 조밀하게: 라벨·간격·버튼을 줄여 한 화면에 더 많은 그래프가 보이게 */
+.panel--dock .control { gap: 0; }
+.panel--dock .control__label { font-size: var(--fs-xs); }
+.panel--dock input[type="number"] { padding-top: 2px; padding-bottom: 2px; }
+.panel--dock .btn { min-height: 28px; padding: 3px 10px; font-size: var(--fs-xs); }
+.panel--dock .btn-row, .panel--dock .preset-row, .panel--dock .row2 { gap: 6px 12px; }
+.panel--dock > * { margin-top: 0 !important; margin-bottom: 6px !important; }
+.panel--dock .row2, .panel--dock .controls { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; }
+.panel--dock .row2 > .control, .panel--dock .controls > .control { flex: none; }
+/* 조작판을 옮긴 뒤 혼자 남은 2열 grid는 1열로 */
+.grid-2.grid--solo { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) { .panel--dock { max-height: 48vh; } }
+@media print { .panel--dock { position: static; max-height: none; box-shadow: none; } }
