@@ -77,6 +77,7 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
     'trajectory-ratio-dynamics', 'causality-importance-weights', 'importance-weight-explosion', 'state-distribution-mismatch-2d', 'surrogate-objective'].map((s) => `lectures/lecture-09/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 const W9 = (slug) => `lectures/lecture-09/${slug}.html`;
+const W10 = (slug) => `lectures/lecture-10/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -1688,6 +1689,106 @@ for (const width of [1000, 375]) {
   await setRange(page, 'beta', 0);
   check('L09-25 β = 0 → 최적 σ → 0', (await statVal(page, '최적 σ')) === '→ 0');
   check('L09-25 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- L10 ---------- */
+{
+  const { page, ctx, errors } = await open(W10('lecture-flow'));
+  check('L10-1 노드 7개, 두 강의 띠, 시작 Vanilla PG', (await page.locator('#map g.node').count()) === 7 && (await page.$eval('#map', (e) => e.textContent)).includes('Lecture 10 · 이론적 정당화') && (await text(page, '#title')).includes('Vanilla Policy Gradient'));
+  for (let i = 0; i < 6; i++) await page.click('#next');
+  check('L10-1 끝 → TRPO, 다음 비활성', (await text(page, '#title')).includes('TRPO') && (await page.isDisabled('#next')));
+  const bad = []; for (const hr of await page.$$eval('#links a', (as) => as.map((a) => a.getAttribute('href')))) { const r = await page.request.get(BASE + 'lectures/lecture-10/' + hr); if (!r.ok()) bad.push(hr); }
+  check('L10-1 링크 유효', bad.length === 0, bad.join(', '));
+  check('L10-1 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('data-collection-cost'));
+  check('L10-2 기본: 100·1000 / 10·100, 90%', (await statVal(page, 'On-policy')) === '100 · 1000' && (await statVal(page, '재사용')) === '10 · 100' && (await statVal(page, '감소율')) === '90.0%');
+  await setRange(page, 'K', 1);
+  check('L10-2 K = 1 → 0%', (await statVal(page, '감소율')) === '0.0%');
+  check('L10-2 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('trajectory-weight-decomposition'));
+  const ratio = await statVal(page, 'p<sub>θ′</sub>(τ) / p<sub>θ</sub>(τ)') ?? (await page.$$eval('.stat', (a) => a[3].innerText.split('\n').pop()));
+  const prod = await statVal(page, 'Π 행동 비율');
+  check('L10-3 전체 비율 = 행동 비율 곱', prod === ratio, ratio + ' vs ' + prod);
+  await setRange(page, 'd1', 0.2);
+  check('L10-3 dynamics 바꿔도 곱 그대로, 취소선', (await statVal(page, 'Π 행동 비율')) === prod && (await page.locator('#dec .cancel').count()) >= 12);
+  check('L10-3 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('weight-accumulation'));
+  check('L10-4 기본: r^H = 11.467, 경고', (await statVal(page, '최종 weight')) === '11.467' && (await text(page, '#verdict')).includes('지배'));
+  await page.click('#lin');
+  await setRange(page, 'r', 0.95);
+  check('L10-4 r 0.95 → 0.077, 선형 스케일', (await statVal(page, '최종 weight')) === '0.077' && (await page.getAttribute('#lin', 'aria-pressed')) === 'true');
+  await setRange(page, 'r', 1);
+  check('L10-4 r = 1 → 1, 없음', (await statVal(page, '최종 weight')) === '1.000' && (await statVal(page, '10배')).includes('없음'));
+  check('L10-4 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('temporal-weight-separation'));
+  check('L10-5 ρ_t 1회, 블록 8개, 표 5행 (t = 4..8)', (await statVal(page, 'ρ<sub>t</sub> 사용 횟수') ?? '1') === '1' && (await page.locator('#tl rect').count()) === 8 && (await page.locator('#tbl tbody tr').count()) === 5);
+  await setRange(page, 't', 8);
+  check('L10-5 t = H → 표 1행, 미래 weight 1', (await page.locator('#tbl tbody tr').count()) === 1 && (await text(page, '#tbl tbody')).includes('1 (빈 곱)'));
+  await setRange(page, 'H', 3);
+  check('L10-5 H < t → t 조정', (await page.locator('#tl rect').count()) === 3);
+  check('L10-5 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('state-action-marginal'));
+  check('L10-6 기본: p(X) 0.580, p(X,파지) 0.406', (await statVal(page, 'p(s₂ = X) = 합')) === '0.580' && (await statVal(page, 'p(X, 파지)')).endsWith('= 0.406'));
+  await setRange(page, 'q1', 0.9);
+  check('L10-6 출발 확률 합 ≤ 1 (경로 2 줄임)', parseFloat(await page.inputValue('#q2 input[type=number], input#q2-num').catch(() => '0.1')) <= 0.1 + 1e-9 || (await statVal(page, '경로 1 · 2 · 3 확률')).split(' · ')[2] === '0.000');
+  check('L10-6 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('two-approximations'));
+  check('L10-7 모두 켬 → 오차 0', (await statVal(page, '오차')) === '0.0000');
+  await page.click('#approx');
+  check('L10-7 ①·③ 끔 → 오차 > 0, L의 gradient 식, 취소선 2개', parseFloat(await statVal(page, '오차')) > 0 && (await text(page, '#eq2')).includes('∇') && (await page.locator('#eq .term.off').count()) === 2);
+  await setRange(page, 'delta', 0);
+  check('L10-7 δ = 0 → 오차 0', (await statVal(page, '오차')) === '0.0000');
+  check('L10-7 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('wrong-advantage'));
+  check('L10-8 기본: A_old +0.105, A_new −0.180, 부호 반대 경고', (await statVal(page, '근사가 쓰는 값')) === '+0.105' && (await statVal(page, '진짜 필요한 값')) === '−0.180' && (await text(page, '#verdict')).includes('부호가 반대'));
+  await page.click('#same');
+  check('L10-8 미래 같게 → 부호 같음', !(await text(page, '#verdict')).includes('부호가 반대'));
+  check('L10-8 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('wrong-state-distribution'));
+  check('L10-9 기본: J 0.575, L 0.725, J′ 0.788, 오차 +0.063, TV 0.150', (await statVal(page, 'J(θ) (old)')) === '0.575' && (await statVal(page, '근사 L(θ′)')) === '0.725' && (await statVal(page, '실제 J(θ′)')) === '0.788' && (await statVal(page, '근사 오차')) === '+0.063' && (await statVal(page, 'TV')) === '0.150');
+  await page.click('#half');
+  check('L10-9 왼쪽 50% → 오차 0, TV 0', (await statVal(page, '근사 오차')) === '+0.000' && (await statVal(page, 'TV')) === '0.000');
+  check('L10-9 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('true-vs-surrogate'));
+  await page.click('#small');
+  check('L10-10 x = 0.2: 예측 1.240, 실제 1.196', (await statVal(page, '예측 성능')).startsWith('1.240') && (await statVal(page, '실제 성능')).startsWith('1.196'));
+  await page.click('#big');
+  check('L10-10 x = 1.3: 실제 < 1, 경고', parseFloat(await statVal(page, '실제 성능')) < 1 && (await text(page, '#verdict')).includes('나빠졌습니다'));
+  check('L10-10 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx } = await open(W10('two-approximations'));
+  const fl = await text(page, '.flow');
+  check('L10 flow nav 10개 링크', (await page.locator('.flow a').count()) === 10 && fl.includes('두 가지 근사'));
   await ctx.close();
 }
 

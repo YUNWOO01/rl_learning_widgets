@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Decomposing the Trajectory Importance Weight · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="trajectory 확률을 초기 상태 확률, 행동 확률의 곱, 환경 dynamics 확률의 곱으로 분해하고, old·new policy의 trajectory 확률 비율에서 초기 상태 확률과 dynamics가 색과 취소선으로 상쇄되어 행동 확률 비율의 곱만 남는 과정을 숫자와 함께 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .dec { font-family: var(--font-serif, Georgia, serif); font-size: 15px; line-height: 2.1; overflow-x: auto; white-space: nowrap; }
+    .dec .f { display: inline-block; padding: 0 4px; border-radius: 4px; margin: 0 1px; }
+    .dec .old { background: var(--c-orange-bg); color: var(--c-orange); } .dec .new { background: var(--c-blue-bg); color: var(--c-blue); }
+    .dec .env { background: var(--c-gray-bg); color: var(--fg-muted); } .dec .cancel { text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--c-red); opacity: .55; }
+    .dec .row { display: flex; align-items: center; gap: 8px; } .dec .lab { width: 7.5em; font-family: var(--font-sans, sans-serif); font-size: 13px; color: var(--fg-muted); }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; } .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding-bottom: 1px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html" aria-current="page">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 3</div>
+      <h1>Decomposing the Trajectory Importance Weight</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 모르는 환경 확률은 약분된다</h2>
+      <p>importance sampling을 trajectory 단위로 하려면 p<sub>θ′</sub>(τ)/p<sub>θ</sub>(τ)가 필요합니다. trajectory 확률에는 초기 상태 확률과 dynamics가 들어 있는데, 로봇 학습에서는 이것을 모릅니다. 다행히 두 policy가 같은 환경에서 움직이므로 이 항들은 분자와 분모에 똑같이 들어가 약분되고, 우리가 아는 행동 확률의 비율만 남습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Decomposing the Trajectory Importance Weight widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> trajectory 확률은 초기 상태 확률 × 행동 확률의 곱 × dynamics 확률의 곱입니다. 두 policy의 비율에서는 policy와 무관한 항이 약분되어 행동 확률 비율의 곱만 남습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>p(τ)를 세 종류의 인수로 나눈다.</li><li>비율에서 p(s₁)과 p(s<sub>t+1</sub>|s<sub>t</sub>, a<sub>t</sub>)가 왜 상쇄되는지 설명한다.</li><li>그래서 환경 모델 없이도 importance weight를 계산할 수 있음을 이해한다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">분해와 상쇄 (H = 3)</div>
+        <div class="dec" id="dec"></div>
+        <div class="legend" style="margin-top:6px"><span class="legend__item t-orange">■ <span class="muted">old policy π<sub>θ</sub></span></span><span class="legend__item t-blue">■ <span class="muted">new policy π<sub>θ′</sub></span></span><span class="legend__item t-gray">■ <span class="muted">환경 (policy와 무관)</span></span><span class="legend__item t-red">— <span class="muted">취소선 = 약분</span></span></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="panel"><div class="panel__title">비율의 구성</div><svg class="viz" id="bars" role="img" aria-label="trajectory 확률과 비율"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="o1"><span class="name">π<sub>θ</sub>(a₁|s₁)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="o1" min="0.05" max="1" step="0.01" value="0.5"><input type="number" data-for="o1" step="0.01" aria-label="o1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="n1"><span class="name">π<sub>θ′</sub>(a₁|s₁)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="n1" min="0.05" max="1" step="0.01" value="0.6"><input type="number" data-for="n1" step="0.01" aria-label="n1 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="o2"><span class="name">π<sub>θ</sub>(a₂|s₂)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="o2" min="0.05" max="1" step="0.01" value="0.4"><input type="number" data-for="o2" step="0.01" aria-label="o2 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="n2"><span class="name">π<sub>θ′</sub>(a₂|s₂)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="n2" min="0.05" max="1" step="0.01" value="0.5"><input type="number" data-for="n2" step="0.01" aria-label="n2 값"></div>
+            </div>
+          <div class="control accent-orange">
+              <label class="control__label" for="o3"><span class="name">π<sub>θ</sub>(a₃|s₃)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="o3" min="0.05" max="1" step="0.01" value="0.7"><input type="number" data-for="o3" step="0.01" aria-label="o3 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="n3"><span class="name">π<sub>θ′</sub>(a₃|s₃)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="n3" min="0.05" max="1" step="0.01" value="0.6"><input type="number" data-for="n3" step="0.01" aria-label="n3 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-gray">
+              <label class="control__label" for="p1"><span class="name">초기 상태 p(s₁)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="p1" min="0.05" max="1" step="0.01" value="0.5"><input type="number" data-for="p1" step="0.01" aria-label="p1 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="d1"><span class="name">dynamics p(s₂|s₁,a₁)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="d1" min="0.05" max="1" step="0.01" value="0.8"><input type="number" data-for="d1" step="0.01" aria-label="d1 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="d2"><span class="name">dynamics p(s₃|s₂,a₂)</span><span class="hint">0.05 – 1</span></label>
+              <div class="control__row"><input type="range" id="d2" min="0.05" max="1" step="0.01" value="0.3"><input type="number" data-for="d2" step="0.01" aria-label="d2 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>환경 슬라이더(회색)를 움직여 보세요.</b> p<sub>θ</sub>(τ)와 p<sub>θ′</sub>(τ)는 바뀌지만 비율은 그대로입니다.</li>
+        <li><b>남는 것은 Π<sub>t</sub> π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</b>로, rollout buffer에 저장한 log 확률만으로 계산할 수 있습니다(9강 ⑮).</li>
+        <li><b>하지만 곱이 길어지면</b> 작은 차이가 누적되어 weight가 폭발하거나 사라집니다 → ④.</li>
+        <li><b>가정.</b> 한 trajectory의 3 step만 보는 예시입니다. 같은 9강 내용은 9강 ⑥에서 2-state 환경으로도 확인할 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ks = ['o1', 'n1', 'o2', 'n2', 'o3', 'n3', 'p1', 'd1', 'd2'], ctl = {}; ks.forEach((k) => { ctl[k] = RLW.control(k, update); });
+      const F = (cls, txt) => '<span class="f ' + cls + '">' + txt + '</span>';
+      function update() {
+        const v = Object.fromEntries(ks.map((k) => [k, ctl[k].get()])), o = [v.o1, v.o2, v.o3], n = [v.n1, v.n2, v.n3], env = v.p1 * v.d1 * v.d2;
+        const po = env * o[0] * o[1] * o[2], pn = env * n[0] * n[1] * n[2], r = n.map((x, i) => x / o[i]), prod = r[0] * r[1] * r[2], f2 = (x) => fmt(x, 2);
+        const seq = (pi, cls, cancel) => F('env' + (cancel ? ' cancel' : ''), 'p(s₁)') + '·' + F(cls, 'π(a₁|s₁)') + '·' + F('env' + (cancel ? ' cancel' : ''), 'p(s₂|s₁,a₁)') + '·' + F(cls, 'π(a₂|s₂)') + '·' + F('env' + (cancel ? ' cancel' : ''), 'p(s₃|s₂,a₂)') + '·' + F(cls, 'π(a₃|s₃)');
+        const num = (pi, cls, cancel) => F('env' + (cancel ? ' cancel' : ''), f2(v.p1)) + '·' + F(cls, f2(pi[0])) + '·' + F('env' + (cancel ? ' cancel' : ''), f2(v.d1)) + '·' + F(cls, f2(pi[1])) + '·' + F('env' + (cancel ? ' cancel' : ''), f2(v.d2)) + '·' + F(cls, f2(pi[2]));
+        document.getElementById('dec').innerHTML =
+          '<div class="row"><span class="lab">old trajectory</span>p<sub>θ</sub>(τ) = ' + seq(o, 'old', false) + '</div>' +
+          '<div class="row"><span class="lab">new trajectory</span>p<sub>θ′</sub>(τ) = ' + seq(n, 'new', false) + '</div>' +
+          '<div class="row"><span class="lab">비율 (기호)</span><span class="frac"><span>' + seq(n, 'new', true) + '</span><span>' + seq(o, 'old', true) + '</span></span></div>' +
+          '<div class="row"><span class="lab">비율 (숫자)</span><span class="frac"><span>' + num(n, 'new', true) + '</span><span>' + num(o, 'old', true) + '</span></span></div>' +
+          '<div class="row"><span class="lab">남는 것</span>' + r.map((x, i) => '<span class="frac"><span>' + F('new', f2(n[i])) + '</span><span>' + F('old', f2(o[i])) + '</span></span>').join(' × ') + ' = ' + r.map((x) => fmt(x, 3)).join(' × ') + ' = <b>' + fmt(prod, 4) + '</b></div>';
+        document.getElementById('stats').innerHTML = [stat('p<sub>θ</sub>(τ)', fmt(po, 5), 'orange'), stat('p<sub>θ′</sub>(τ)', fmt(pn, 5), 'blue'), stat('환경 항의 곱 (약분됨)', fmt(env, 4), ''), stat('p<sub>θ′</sub>(τ) / p<sub>θ</sub>(τ)', fmt(pn / po, 4), ''), stat('Π 행동 비율', fmt(prod, 4), 'green')].join('');
+        const be = document.getElementById('bars');
+        RLW.barChart(be, [{ label: 'step 1 비율', value: r[0], className: 'fill-blue', valueLabel: fmt(r[0], 2) }, { label: 'step 2 비율', value: r[1], className: 'fill-blue', valueLabel: fmt(r[1], 2) }, { label: 'step 3 비율', value: r[2], className: 'fill-blue', valueLabel: fmt(r[2], 2) }, { label: '곱 = 전체 비율', value: prod, className: 'fill-green', valueLabel: fmt(prod, 3) }],
+          { domain: [0, Math.max(1.5, ...r, prod) * 1.1], width: Math.max(300, Math.min(760, be.clientWidth || 760)), height: 190 });
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

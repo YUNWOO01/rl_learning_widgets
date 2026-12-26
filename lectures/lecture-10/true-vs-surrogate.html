@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>True Objective vs Surrogate Objective · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="예시 함수 J(x) = 1 + 1.2x − 1.1x²와 L(x) = 1 + 1.2x를 같은 그래프에 그리고 policy 업데이트 크기를 조절해 기존·예측·실제 성능을 비교하며, 작은 업데이트에서는 근사가 개선 방향을 잘 반영하지만 큰 업데이트에서는 실제 성능이 떨어질 수 있음을 보여주는 위젯 (PPO의 실제 목적함수나 보장식이 아님)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html" aria-current="page">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 10</div>
+      <h1>True Objective vs Surrogate Objective</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 근사는 old policy 근처에서만 믿을 수 있다</h2>
+      <p>⑦–⑨에서 본 두 가지 근사로 얻은 목적함수 L은 old policy에서 실제 목적함수 J와 값과 gradient가 같습니다(1차 근사). 그래서 작은 업데이트에서는 L이 오르면 J도 오릅니다. 하지만 L은 policy가 멀어질 때 생기는 상태 분포·advantage 변화(⑧, ⑨)를 반영하지 못해, 큰 업데이트에서는 L이 계속 오르는데 J는 떨어질 수 있습니다. Lecture 10은 두 policy가 충분히 가까우면 이 차이가 작다는 것을 보여 근사를 정당화하고, 그 “가까움”을 제한하는 방법으로 TRPO와 PPO를 다룹니다.</p>
+    </section>
+
+    <section class="widget" aria-label="True Objective vs Surrogate Objective widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 근사 목적함수 L은 old policy 근처에서 실제 목적함수 J와 같은 값·같은 기울기를 갖지만, 멀어질수록 차이가 커집니다. 그래서 “L을 올리면 J도 오른다”는 업데이트가 작을 때만 믿을 수 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>예측 성능 L(x)와 실제 성능 J(x)를 업데이트 크기 x에 따라 비교한다.</li><li>작은 업데이트에서는 개선 방향이 맞고, 큰 업데이트에서는 실제 성능이 떨어질 수 있음을 확인한다.</li><li>policy 변화를 제한하는 방법(TRPO, PPO)의 동기를 얻는다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">예시 함수: <var>J</var>(<var>x</var>) = 1 + 1.2<var>x</var> − 1.1<var>x</var>² (실제), &nbsp; <var>L</var>(<var>x</var>) = 1 + 1.2<var>x</var> (근사), &nbsp; old policy: <var>x</var> = 0</div>
+        <div class="eq eq--wrap"><var>L</var>(0) = <var>J</var>(0), &nbsp; <var>L</var>′(0) = <var>J</var>′(0) = 1.2, &nbsp; <var>J</var>(<var>x</var>) − <var>L</var>(<var>x</var>) = −1.1<var>x</var>² &nbsp;(차이는 x²에 비례)</div>
+      </div></div>
+      <div class="callout callout--warn">이 예시는 개념 설명용 1차원 함수입니다. PPO의 실제 목적함수나 이론적 성능 보장식(bound)을 나타내지 않습니다.</div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel">
+        <div class="panel__title">실제 목적함수 J와 근사 목적함수 L</div>
+        <svg class="viz" id="chart" role="img" aria-label="실제 목적함수와 근사 목적함수, 현재 업데이트 크기"></svg>
+        <div class="legend" style="margin-top:6px"><span class="legend__item t-green">— <span class="muted">J(x) 실제</span></span><span class="legend__item t-gray">- - <span class="muted">L(x) 근사</span></span><span class="legend__item t-orange">● <span class="muted">old policy (x = 0)</span></span><span class="legend__item t-blue">● <span class="muted">new policy</span></span><span class="legend__item t-green">▬ <span class="muted">J가 실제로 개선되는 구간</span></span></div>
+      </div>
+      <div class="panel"><div class="panel__title">기존 · 예측 · 실제 성능</div><svg class="viz" id="bars" role="img" aria-label="기존 성능, 예측 성능, 실제 성능 막대"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="small">작은 업데이트 (0.2)</button><button type="button" class="btn" id="best">J 최대 (≈ 0.545)</button><button type="button" class="btn" id="big">큰 업데이트 (1.3)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="x"><span class="name">Policy 업데이트 크기 x</span><span class="hint">0 – 1.5</span></label>
+              <div class="control__row"><input type="range" id="x" min="0" max="1.5" step="0.01" value="0.3"><input type="number" data-for="x" step="0.01" aria-label="x 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>작은 x.</b> x = 0.2에서 예측 개선 0.24, 실제 개선 0.196 — 방향이 맞고 크기도 비슷합니다.</li>
+        <li><b>J의 최대는 x = 1.2 / 2.2 ≈ 0.545</b>(J ≈ 1.327)입니다. 그 뒤로는 L이 계속 오르는데 J는 내려갑니다.</li>
+        <li><b>x &gt; 1.2 / 1.1 ≈ 1.09</b>이면 실제 성능이 old policy보다 낮아집니다(J(x) &lt; 1). 예측은 여전히 개선이라고 말합니다.</li>
+        <li><b>차이는 x²에 비례.</b> 실제 이론에서도 근사 오차는 두 policy의 차이(예: TV 거리 ε)가 작을 때 작게 묶입니다. 그래서 TRPO는 KL 제약으로, PPO는 clipping(9강 ⑰–㉓)으로 업데이트 크기를 제한합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { x: RLW.control('x', update) }, J = (x) => 1 + 1.2 * x - 1.1 * x * x, L = (x) => 1 + 1.2 * x;
+      function update() {
+        const x = ctl.x.get(), j = J(x), l = L(x), f = (v) => fmt(v, 3), sg = (v) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v), 3);
+        document.getElementById('stats').innerHTML = [stat('기존 성능 J(0)', '1.000', 'orange'), stat('예측 성능 L(x)', f(l) + ' (' + sg(l - 1) + ')', ''), stat('실제 성능 J(x)', f(j) + ' (' + sg(j - 1) + ')', j < 1 ? 'red' : 'blue'), stat('근사 오차 J − L', sg(j - l), Math.abs(j - l) > 0.1 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = x === 0 ? 'x = 0: old policy 그대로입니다.' : j < 1 ? '⚠ 예측은 ' + sg(l - 1) + ' 개선이지만 실제 성능은 ' + sg(j - 1) + '로 <b>old policy보다 나빠졌습니다</b>.' : x > 1.2 / 2.2 ? '⚠ 실제 성능은 아직 old보다 높지만 최대(x ≈ 0.545)를 지나 내려가는 중입니다. 근사는 계속 오른다고 예측합니다.' : '작은 업데이트: 예측 개선 ' + sg(l - 1) + ', 실제 개선 ' + sg(j - 1) + '로 방향이 맞습니다.';
+        v.className = x > 1.2 / 2.2 ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('chart'), W = Math.max(300, Math.min(760, el.clientWidth || 760));
+        RLW.xyChart(el, { width: W, height: 260, xDomain: [0, 1.5], yDomain: [0.5, 2.9], xLabel: 'policy 업데이트 크기 x', yLabel: '목적함수', yFormat: (q) => fmt(q, 1),
+          bands: [{ x0: 0, x1: 1.2 / 1.1, className: 'fill-green-bg', label: 'J > J(0)' }],
+          curves: [{ fn: L, className: 'stroke-gray', samples: 50, dashed: true }, { fn: J, className: 'stroke-green', samples: 200 }],
+          hlines: [{ y: 1, className: 'stroke-orange', label: 'J(0)', textClass: 'fill-orange' }],
+          lines: [{ points: [[x, j], [x, l]], className: 'stroke-red', width: 2 }],
+          points: [{ x: 0, y: 1, className: 'fill-orange', r: 6 }, { x, y: l, className: 'fill-gray', r: 5, label: '예측', labelClass: 'label-muted' }, { x, y: j, className: j < 1 ? 'fill-red' : 'fill-blue', r: 6, label: '실제', labelClass: j < 1 ? 'fill-red' : 'fill-blue' }] });
+        const be = document.getElementById('bars');
+        RLW.barChart(be, [{ label: '기존 J(0)', value: 1, className: 'fill-orange', valueLabel: '1.000' }, { label: '예측 L(x)', value: l, className: 'fill-gray', valueLabel: f(l) }, { label: '실제 J(x)', value: j, className: j < 1 ? 'fill-red' : 'fill-blue', valueLabel: f(j) }], { domain: [0, 3], width: Math.max(300, Math.min(760, be.clientWidth || 760)), height: 170 });
+      }
+      const setX = (x) => { ctl.x.set(x, true); update(); };
+      document.getElementById('small').addEventListener('click', () => setX(0.2));
+      document.getElementById('best').addEventListener('click', () => setX(0.55));
+      document.getElementById('big').addEventListener('click', () => setX(1.3));
+      document.getElementById('reset').addEventListener('click', () => { ctl.x.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

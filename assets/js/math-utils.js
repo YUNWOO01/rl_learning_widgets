@@ -1569,6 +1569,57 @@
     return k.every((key) => Number.isFinite(q[key])) ? q : p;
   }
 
+  /* ---------- Lecture 10: off-policy policy gradient의 이론적 정당화 ---------- */
+  /** 데이터 수집 비용: 전체 gradient step S, batch당 step K, batch당 episode E */
+  function dataCost(S, K, E) { const cOn = S, cRe = Math.ceil(S / K); return { on: { col: cOn, ep: cOn * E }, re: { col: cRe, ep: cRe * E }, reduction: 1 - cRe / cOn }; }
+  /** 2-step MDP: s0에서 a0 ∈ {0 왼쪽, 1 오른쪽} → s1 = a0 (sL, sR), 보상 r0[a0]; s1에서 a1 → 보상 r1[s1][a1], 끝.
+      π(1|s) = σ(θ_s), θ = [θ0, θL, θR] */
+  const MDP2 = { r0: [0.1, 0], r1: [[0.2, 1.0], [0.6, 0.3]] };
+  function sig(x) { return 1 / (1 + Math.exp(-x)); }
+  function mdp2Trajs(th) {
+    const out = [];
+    for (const a0 of [0, 1]) for (const a1 of [0, 1]) {
+      const p0 = a0 ? sig(th[0]) : 1 - sig(th[0]), s1 = a0, q = sig(th[1 + s1]), p1 = a1 ? q : 1 - q;
+      out.push({ a0, a1, s1, p: p0 * p1, pi: [p0, p1], r: [MDP2.r0[a0], MDP2.r1[s1][a1]] });
+    }
+    return out;
+  }
+  function mdp2J(th) { return mdp2Trajs(th).reduce((s, x) => s + x.p * (x.r[0] + x.r[1]), 0); }
+  /** ∇log π(a_t|s_t)를 θ 3차원으로 */
+  function mdp2GradLog(th, x, t) { const g = [0, 0, 0]; if (t === 0) g[0] = x.a0 - sig(th[0]); else g[1 + x.s1] = x.a1 - sig(th[1 + x.s1]); return g; }
+  /** 정확한 ∇J(θ′) (θ′의 분포로 열거) */
+  function mdp2GradExact(thN) {
+    const g = [0, 0, 0];
+    mdp2Trajs(thN).forEach((x) => { for (let t = 0; t < 2; t++) { const gl = mdp2GradLog(thN, x, t), rtg = x.r.slice(t).reduce((a, b) => a + b, 0); for (let j = 0; j < 3; j++) g[j] += x.p * gl[j] * rtg; } });
+    return g;
+  }
+  /** old 데이터(θ의 분포)로 계산한 off-policy gradient. on = {state, action, future}: 각 importance weight를 쓸지 */
+  function mdp2GradOff(thO, thN, on) {
+    const g = [0, 0, 0], tN = mdp2Trajs(thN);
+    mdp2Trajs(thO).forEach((x, i) => {
+      const rho = [tN[i].pi[0] / x.pi[0], tN[i].pi[1] / x.pi[1]];
+      for (let t = 0; t < 2; t++) {
+        const gl = mdp2GradLog(thN, x, t), ws = on.state ? rho.slice(0, t).reduce((a, b) => a * b, 1) : 1, wa = on.action ? rho[t] : 1;
+        let fut = 0; for (let tp = t; tp < 2; tp++) fut += x.r[tp] * (on.future ? rho.slice(t + 1, tp + 1).reduce((a, b) => a * b, 1) : 1);
+        for (let j = 0; j < 3; j++) g[j] += x.p * gl[j] * ws * wa * fut;
+      }
+    });
+    return g;
+  }
+  /** 장애물 앞 모바일 로봇: S에서 왼쪽(pL)/오른쪽 → L1/R1에서 빠르게(q)/천천히 → 보상, 끝.
+      보상: L1 빠르게 1.0, 천천히 0.6 / R1 빠르게 0.2, 천천히 0.5. 상태 분포 d는 시점 평균 (t = 0: S, t = 1: L1 또는 R1) */
+  const ROBOT = { rL: [0.6, 1.0], rR: [0.5, 0.2] };
+  function robotV(pi) { const vL = pi.qL * ROBOT.rL[1] + (1 - pi.qL) * ROBOT.rL[0], vR = pi.qR * ROBOT.rR[1] + (1 - pi.qR) * ROBOT.rR[0]; return { vL, vR, J: pi.pL * vL + (1 - pi.pL) * vR }; }
+  function robotSurrogate(old, nw) {
+    const Vo = robotV(old), Vn = robotV(nw);
+    // A^old(S, 왼/오) = V_old(L1/R1) − J_old,  A^old(L1, a) = r(L1, a) − V_old(L1)
+    const aS = [Vo.vL - Vo.J, Vo.vR - Vo.J], aL = [ROBOT.rL[0] - Vo.vL, ROBOT.rL[1] - Vo.vL], aR = [ROBOT.rR[0] - Vo.vR, ROBOT.rR[1] - Vo.vR];
+    const termS = nw.pL * aS[0] + (1 - nw.pL) * aS[1];
+    const inL = (1 - nw.qL) * aL[0] + nw.qL * aL[1], inR = (1 - nw.qR) * aR[0] + nw.qR * aR[1];
+    const Lold = Vo.J + termS + old.pL * inL + (1 - old.pL) * inR, exactViaNew = Vo.J + termS + nw.pL * inL + (1 - nw.pL) * inR;
+    return { Jold: Vo.J, Jnew: Vn.J, L: Lold, exact: exactViaNew, err: Vn.J - Lold, tv: Math.abs(nw.pL - old.pL) / 2, inL, inR, aS, aL, aR };
+  }
+
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1623,6 +1674,7 @@
     chol2FromAxes, cov2, axes2, gauss2Grad, gauss2LogPdf, reward2, reward2J, gauss2Sample, gauss2KL, gauss2Batch, surrogate2, surrogate2Step, mahal2,
     twoActionIS, twoActionBatch, twoActionRepeat, BUF, bufP, bufLogP, bufRollout, bufFreeze, bufEval, ppoClipTerm, surrogateClip, ratioStats, trainBandit,
     clipRatio, objTerms, objGrads, clippedISAnalysis, clippedISRepeat, anchoring, gaeTargets, entropyDiscrete, entropyGauss, softmaxTemp, gauss2Entropy, surrogate2Mode, surrogate2ModeStep,
+    dataCost, MDP2, mdp2Trajs, mdp2J, mdp2GradExact, mdp2GradOff, ROBOT, robotV, robotSurrogate,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

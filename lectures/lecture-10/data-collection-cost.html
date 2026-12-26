@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Collection Cost: On-policy vs Importance-Sampling Reuse · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="전체 gradient step 수, batch당 gradient step 수, batch당 episode 수를 조절해 on-policy policy gradient와 importance sampling 재사용 방식의 데이터 수집 횟수, episode 수, 수집량 감소율을 막대그래프로 비교하는 위젯 (같은 학습 성능을 보장하는 비교가 아님)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html" aria-current="page">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 2</div>
+      <h1>Data Collection Cost: On-policy vs Importance-Sampling Reuse</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 batch를 K번 쓰면 수집은 1/K</h2>
+      <p>On-policy policy gradient는 gradient step마다 현재 policy로 새 데이터를 모아야 합니다. importance sampling으로 보정하면 한 번 모은 batch로 K번 step을 할 수 있어, 수집 횟수가 약 1/K로 줄어듭니다. 실제 로봇에서는 수집이 가장 비싼 단계이므로 이 차이가 큽니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Data Collection Cost: On-policy vs Importance-Sampling Reuse widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> importance sampling으로 한 batch를 여러 gradient step에 재사용하면 환경과의 상호작용(데이터 수집) 횟수가 줄어듭니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>on-policy와 재사용 방식의 수집 횟수·episode 수를 계산한다.</li><li>수집량 감소율이 batch당 step 수 K에 따라 어떻게 변하는지 본다.</li><li>“데이터가 적다”가 “성능이 같다”를 뜻하지 않음을 구분한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle">
+        <div class="eq-block">
+          <div class="eq eq--wrap">On-policy: 수집 횟수 = <var>S</var>, &nbsp; episode = <var>S</var> · <var>E</var> &nbsp;·&nbsp; 재사용(IS): 수집 횟수 = ⌈<var>S</var> / <var>K</var>⌉, &nbsp; episode = ⌈<var>S</var> / <var>K</var>⌉ · <var>E</var></div>
+          <div class="eq eq--wrap">감소율 = 1 − ⌈<var>S</var>/<var>K</var>⌉ / <var>S</var></div>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="callout callout--warn">⚠ 이 비교는 <b>같은 gradient step 수를 얻는 데 드는 데이터</b>만 셉니다. 재사용한 gradient step은 새 정보가 없고 policy가 멀어지면 부정확해지므로, 같은 학습 성능을 보장하지 않습니다(⑩, 9강 ⑯).</div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">데이터 수집 횟수</div><svg class="viz" id="b1" role="img" aria-label="on-policy와 재사용의 데이터 수집 횟수"></svg></div>
+        <div class="panel"><div class="panel__title">수집하는 episode 수</div><svg class="viz" id="b2" role="img" aria-label="on-policy와 재사용의 episode 수"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">K에 따른 감소율 (S 고정)</div><svg class="viz" id="red" role="img" aria-label="batch당 gradient step 수에 따른 데이터 감소율"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-gray">
+              <label class="control__label" for="S"><span class="name">전체 gradient step 수 S</span><span class="hint">1 – 1000</span></label>
+              <div class="control__row"><input type="range" id="S" min="1" max="1000" step="1" value="100"><input type="number" data-for="S" step="1" aria-label="S 값"></div>
+            </div>
+          <div class="control accent-blue">
+              <label class="control__label" for="K"><span class="name">batch당 gradient step 수 K</span><span class="hint">1 – 50</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="50" step="1" value="10"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="E"><span class="name">batch당 episode 수 E</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="E" min="1" max="100" step="1" value="10"><input type="number" data-for="E" step="1" aria-label="E 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(S = 100, K = 10, E = 10).</b> on-policy는 수집 100번·episode 1000개, 재사용은 수집 10번·episode 100개로 90% 줄어듭니다.</li>
+        <li><b>감소율은 1 − 1/K에 가깝습니다.</b> K = 2면 50%, K = 10이면 90%. K를 키울수록 이득은 줄어들고(곡선이 평평), 대신 policy가 old에서 멀어지는 위험은 커집니다.</li>
+        <li><b>성능 비교가 아닙니다.</b> 9강 ⑫·⑯에서 같은 업데이트 수라도 재사용이 더 낮은 성능을 낼 수 있음을 실제 계산으로 확인할 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { S: RLW.control('S', update), K: RLW.control('K', update), E: RLW.control('E', update) };
+      function update() {
+        const S = ctl.S.get(), K = ctl.K.get(), E = ctl.E.get(), c = M.dataCost(S, K, E);
+        document.getElementById('stats').innerHTML = [stat('On-policy: 수집 · episode', c.on.col + ' · ' + c.on.ep, 'orange'), stat('재사용 (IS): 수집 · episode', c.re.col + ' · ' + c.re.ep, 'blue'), stat('데이터 수집량 감소율', fmt(100 * c.reduction, 1) + '%', 'green')].join('');
+        const w = Math.max(260, Math.min(440, document.getElementById('b1').clientWidth || 440));
+        RLW.barChart(document.getElementById('b1'), [{ label: 'On-policy', value: c.on.col, className: 'fill-orange', valueLabel: String(c.on.col) }, { label: '재사용 (IS)', value: c.re.col, className: 'fill-blue', valueLabel: String(c.re.col) }], { domain: [0, c.on.col * 1.1], width: w, height: 180 });
+        RLW.barChart(document.getElementById('b2'), [{ label: 'On-policy', value: c.on.ep, className: 'fill-orange', valueLabel: String(c.on.ep) }, { label: '재사용 (IS)', value: c.re.ep, className: 'fill-blue', valueLabel: String(c.re.ep) }], { domain: [0, c.on.ep * 1.1], width: w, height: 180 });
+        const re = document.getElementById('red');
+        RLW.xyChart(re, { width: Math.max(300, Math.min(760, re.clientWidth || 760)), height: 200, xDomain: [1, 50], yDomain: [0, 100], xLabel: 'batch당 gradient step 수 K', yLabel: '감소율 (%)', yFormat: (q) => fmt(q, 0), xFormat: (q) => fmt(q, 0),
+          lines: [{ points: Array.from({ length: 50 }, (_, i) => [i + 1, 100 * M.dataCost(S, i + 1, E).reduction]), className: 'stroke-green', width: 2 }], points: [{ x: K, y: 100 * c.reduction, className: 'fill-blue', r: 5 }] });
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

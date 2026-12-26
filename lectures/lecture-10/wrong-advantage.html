@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wrong Advantage: Same Action, Different Future · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="로봇 팔이 컵에 접근·파지·들어올리는 작업에서 old·new policy의 미래 행동 성공률을 조절해, 같은 현재 행동이라도 이후 policy에 따라 Q-value와 advantage(Q − V)가 달라지고 old advantage를 쓰는 근사가 부호까지 틀릴 수 있음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html" aria-current="page">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 8</div>
+      <h1>Wrong Advantage: Same Action, Different Future</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — advantage는 “그 뒤에 누가 운전하느냐”에 달려 있다</h2>
+      <p>Q<sup>π</sup>(s, a)는 “지금 a를 하고, 그 뒤로는 π를 따를 때의 기대 보상”입니다. 로봇 팔이 컵에 정면으로 접근하든 측면으로 접근하든, 이후 파지와 들어올림을 얼마나 잘하는지는 policy에 달려 있습니다. 근사 목적함수 L은 old policy의 advantage A<sup>π<sub>θ</sub></sup>를 쓰는데, new policy는 미래 행동도 바뀌므로 진짜로 필요한 A<sup>π<sub>θ′</sub></sup>와 다를 수 있습니다. 이것이 future reward weight를 버린 대가입니다(⑦ ③).</p>
+    </section>
+
+    <section class="widget" aria-label="Wrong Advantage: Same Action, Different Future widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 같은 상태에서 같은 행동을 해도, 그 뒤에 어떤 policy가 이어지느냐에 따라 기대 보상 Q와 advantage A가 달라집니다. 근사 목적함수는 old policy의 advantage A<sup>π<sub>θ</sub></sup>를 쓰므로, new policy에서의 advantage와 부호가 다를 수도 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>Q<sup>π</sup>(s, a)를 “이후 파지·들어올림 성공률”로 계산한다.</li><li>A<sup>π</sup> = Q<sup>π</sup> − V<sup>π</sup>를 따로 계산해 단순 성공률(Q)과 구분한다.</li><li>old advantage를 쓰는 근사가 틀릴 수 있는 상황을 찾는다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">Q<sup>π</sup>(<var>s</var>, <var>a</var>) = <var>g</var><sub>π</sub>(<var>a</var>) · <var>l</var><sub>π</sub> · 1 &nbsp;(파지 성공 확률 × 들어올림 성공 확률 × 보상 1) &nbsp;·&nbsp; V<sup>π</sup>(<var>s</var>) = Σ<sub><var>a</var></sub> π(<var>a</var>|<var>s</var>) Q<sup>π</sup>(<var>s</var>, <var>a</var>) &nbsp;·&nbsp; A<sup>π</sup> = Q<sup>π</sup> − V<sup>π</sup></div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel">
+        <div class="panel__title">컵 집기: 현재 행동(접근) → 미래 행동(파지 → 들어올림)</div>
+        <svg class="viz" id="task" role="img" aria-label="접근, 파지, 들어올림 단계별 성공률, old와 new policy"></svg>
+      </div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">Q (성공률)과 A (advantage)</div><svg class="viz" id="qa" role="img" aria-label="두 행동의 Q와 advantage, old와 new"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-orange">■ <span class="muted">old policy 기준</span></span><span class="legend__item t-blue">■ <span class="muted">new policy 기준</span></span></div></div>
+        <div class="panel"><div class="panel__title">계산 표</div><div class="table-wrap"><table class="data" id="tbl"></table></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-orange">
+              <label class="control__label" for="pof"><span class="name">old: 정면 접근 확률 π<sub>θ</sub>(정면|s)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pof" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="pof" step="0.01" aria-label="pof 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="gof"><span class="name">old: 정면 접근 후 파지 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gof" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="gof" step="0.01" aria-label="gof 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="gos"><span class="name">old: 측면 접근 후 파지 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gos" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="gos" step="0.01" aria-label="gos 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="lo"><span class="name">old: 들어올림 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="lo" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="lo" step="0.01" aria-label="lo 값"></div>
+            </div>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="control accent-blue">
+              <label class="control__label" for="pnf"><span class="name">new: 정면 접근 확률 π<sub>θ′</sub>(정면|s)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pnf" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="pnf" step="0.01" aria-label="pnf 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="gnf"><span class="name">new: 정면 접근 후 파지 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gnf" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="gnf" step="0.01" aria-label="gnf 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="gns"><span class="name">new: 측면 접근 후 파지 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gns" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gns" step="0.01" aria-label="gns 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="ln"><span class="name">new: 들어올림 성공</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="ln" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="ln" step="0.01" aria-label="ln 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="same">new의 미래 = old의 미래</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> old: Q(정면) = 0.8 × 0.7 = 0.56, Q(측면) = 0.35, V = 0.455, A(정면) = +0.105. new: 측면 파지를 잘하게 바뀌어 Q(정면) = 0.45, Q(측면) = 0.81, V = 0.63, A(정면) = −0.18. <b>부호가 반대</b>라 old advantage로는 정면 접근을 늘리는 쪽으로 업데이트합니다.</li>
+        <li><b>성공률 ≠ advantage.</b> 정면 접근의 성공률 Q는 new에서 0.45로 여전히 꽤 높지만, 측면(0.81)보다 낮아 advantage는 음수입니다. advantage는 “그 상태의 평균 V보다 얼마나 나은가”입니다.</li>
+        <li><b>“new의 미래 = old의 미래”</b>를 누르면 파지·들어올림 성공률이 같아져 Q가 같아지고, 현재 행동 확률만 다르면 V만 달라집니다. 행동이 두 개라 A(정면) = (1 − π(정면))·(Q(정면) − Q(측면))이므로 부호는 그대로이고 크기만 달라집니다.</li>
+        <li><b>가정.</b> 접근 → 파지 → 들어올림의 3단계, 성공 시 보상 1, 실패 시 0인 설명용 예시입니다. 실제 확률은 로봇과 컵 배치에 따라 다릅니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ks = ['pof', 'gof', 'gos', 'lo', 'pnf', 'gnf', 'gns', 'ln'], ctl = {}; ks.forEach((k) => { ctl[k] = RLW.control(k, update); });
+      const calc = (pf, gf, gs, l) => { const Qf = gf * l, Qs = gs * l, V = pf * Qf + (1 - pf) * Qs; return { Qf, Qs, V, Af: Qf - V, As: Qs - V }; };
+      function update() {
+        const v = Object.fromEntries(ks.map((k) => [k, ctl[k].get()])), O = calc(v.pof, v.gof, v.gos, v.lo), N = calc(v.pnf, v.gnf, v.gns, v.ln), f = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3), g = (x) => fmt(x, 3);
+        const flip = Math.sign(O.Af) !== Math.sign(N.Af) && Math.abs(O.Af) > 1e-9 && Math.abs(N.Af) > 1e-9;
+        document.getElementById('stats').innerHTML = [stat('Q(정면): old → new', g(O.Qf) + ' → ' + g(N.Qf), ''), stat('V: old → new', g(O.V) + ' → ' + g(N.V), ''), stat('A<sup>π<sub>θ</sub></sup>(정면) (근사가 쓰는 값)', f(O.Af), 'orange'), stat('A<sup>π<sub>θ′</sub></sup>(정면) (진짜 필요한 값)', f(N.Af), flip ? 'red' : 'blue'), stat('advantage 오차', f(O.Af - N.Af), Math.abs(O.Af - N.Af) > 0.05 ? 'red' : '')].join('');
+        const vd = document.getElementById('verdict');
+        vd.innerHTML = flip ? '⚠ <b>Wrong advantage</b>: 같은 “정면 접근”인데 old 기준 advantage는 ' + f(O.Af) + ', new 기준은 ' + f(N.Af) + '로 <b>부호가 반대</b>입니다. old advantage를 쓰는 근사 gradient는 정면 접근 확률을 ' + (O.Af > 0 ? '올리지만' : '내리지만') + ', new policy에서는 ' + (N.Af > 0 ? '올리는' : '내리는') + ' 것이 맞습니다.' : 'old와 new의 advantage 부호가 같습니다. 크기 차이 ' + fmt(Math.abs(O.Af - N.Af), 3) + '만큼 근사가 부정확합니다.';
+        vd.className = flip ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('task'); clear(el); const W = Math.max(320, Math.min(760, el.clientWidth || 760)), H = 200; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const cols = [W * 0.12, W * 0.38, W * 0.62, W * 0.86], box = (x, y, t, sub, cls) => { svg('rect', { x: x - 62, y: y - 22, width: 124, height: 44, rx: 8, class: cls, 'stroke-width': 1.5 }, el); svg('text', { x, y: y - 3, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: t }, el); svg('text', { x, y: y + 13, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: sub }, el); };
+        const arrow = (x1, x2, y, lab, cls) => { svg('line', { x1: x1 + 64, x2: x2 - 66, y1: y, y2: y, class: cls, 'stroke-width': 2 }, el); svg('path', { d: 'M' + (x2 - 66) + ',' + (y - 5) + ' l7,5 l-7,5', fill: 'none', class: cls, 'stroke-width': 2 }, el); svg('text', { x: (x1 + x2) / 2, y: y - 8, 'text-anchor': 'middle', 'font-size': 11, class: cls.replace('stroke', 'fill'), text: lab }, el); };
+        [[O, v.gof, v.lo, 'old', 55, 'stroke-orange', 'fill-orange-bg stroke-orange'], [N, v.gnf, v.ln, 'new', 150, 'stroke-blue', 'fill-blue-bg stroke-blue']].forEach(([X, gg, ll, nm, y, sc, bc]) => {
+          box(cols[0], y, '정면 접근', '현재 행동 (같음)', 'fill-bg stroke-border'); box(cols[1], y, '파지', nm + ' policy', bc); box(cols[2], y, '들어올림', nm + ' policy', bc); box(cols[3], y, '성공 Q = ' + fmt(X.Qf, 2), 'A = ' + f(X.Af), X.Af < 0 ? 'fill-red-bg stroke-red' : 'fill-green-bg stroke-green');
+          arrow(cols[0], cols[1], y, '', 'stroke-gray'); arrow(cols[1], cols[2], y, fmt(gg, 2), sc); arrow(cols[2], cols[3], y, fmt(ll, 2), sc); });
+        const qe = document.getElementById('qa');
+        RLW.barChart(qe, [{ label: 'Q 정면 old', value: O.Qf, className: 'fill-orange', valueLabel: g(O.Qf) }, { label: 'new', value: N.Qf, className: 'fill-blue', valueLabel: g(N.Qf) }, { label: 'Q 측면 old', value: O.Qs, className: 'fill-orange', valueLabel: g(O.Qs) }, { label: 'new', value: N.Qs, className: 'fill-blue', valueLabel: g(N.Qs) }, { label: 'A 정면 old', value: Math.abs(O.Af), className: O.Af < 0 ? 'fill-red' : 'fill-orange', valueLabel: f(O.Af) }, { label: 'new', value: Math.abs(N.Af), className: N.Af < 0 ? 'fill-red' : 'fill-blue', valueLabel: f(N.Af) }],
+          { domain: [0, 1.05], width: Math.max(260, Math.min(440, qe.clientWidth || 440)), height: 210 });
+        const row = (nm, X, cls) => '<tr><th class="' + cls + '">' + nm + '</th><td class="mono">' + g(X.Qf) + '</td><td class="mono">' + g(X.Qs) + '</td><td class="mono">' + g(X.V) + '</td><td class="mono' + (X.Af < 0 ? ' t-red' : '') + '">' + f(X.Af) + '</td><td class="mono' + (X.As < 0 ? ' t-red' : '') + '">' + f(X.As) + '</td></tr>';
+        document.getElementById('tbl').innerHTML = '<thead><tr><th></th><th>Q(정면)</th><th>Q(측면)</th><th>V</th><th>A(정면)</th><th>A(측면)</th></tr></thead><tbody>' + row('old π<sub>θ</sub>', O, 't-orange') + row('new π<sub>θ′</sub>', N, 't-blue') + '</tbody>';
+      }
+      document.getElementById('same').addEventListener('click', () => { ctl.gnf.set(ctl.gof.get(), true); ctl.gns.set(ctl.gos.get(), true); ctl.ln.set(ctl.lo.get(), true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

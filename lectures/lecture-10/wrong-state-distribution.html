@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wrong State Distribution: A Mobile Robot at an Obstacle · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="장애물 앞에서 왼쪽 또는 오른쪽으로 이동하는 모바일 로봇에서 old policy(50 : 50)와 new policy의 상태 방문 분포, 상태별 state importance ratio, total variation distance, 경로 두께를 비교하고, old 상태 분포를 쓰는 근사 목적함수가 실제 성능과 얼마나 달라지는지 계산하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html" aria-current="page">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 9</div>
+      <h1>Wrong State Distribution: A Mobile Robot at an Obstacle</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 어디를 지나가느냐가 바뀌면 평균의 가중치가 바뀐다</h2>
+      <p>모바일 로봇이 장애물 앞(S)에서 왼쪽 길(L1) 또는 오른쪽 길(R1)을 고르고, 그 길에서 “빠르게” 또는 “천천히” 지나갑니다. 왼쪽 길은 넓어 빠르게 가는 것이 좋고(보상 1.0 vs 0.6), 오른쪽 길은 좁아 천천히 가는 것이 좋습니다(0.5 vs 0.2). old policy는 반반입니다. 근사 목적함수는 각 길에서의 개선 효과를 old 방문 비율(50 : 50)로 더하지만, new policy가 왼쪽을 80% 고른다면 실제 비율은 80 : 20입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Wrong State Distribution: A Mobile Robot at an Obstacle widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 근사 목적함수는 old policy의 상태 분포 p<sub>θ</sub>(s)로 평균을 냅니다. new policy가 다른 길로 가면 실제로 방문하는 상태의 비율이 달라져, 근사가 각 상태의 개선 효과에 잘못된 가중치를 줍니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>old·new policy의 상태 방문 분포와 상태별 state importance ratio를 계산한다.</li><li>total variation distance로 분포 차이를 잰다.</li><li>policy 변화가 클수록 근사 오차가 커질 수 있음을 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap"><var>L</var>(θ′) = <var>J</var>(θ) + Σ<sub><var>t</var></sub> E<sub><var>s</var><sub><var>t</var></sub>~<span class="t-orange"><var>p</var><sub>θ</sub></span></sub> E<sub><var>a</var>~π<sub>θ′</sub></sub>[ A<sup>π<sub>θ</sub></sup>(<var>s</var><sub><var>t</var></sub>, <var>a</var>) ] &nbsp; vs &nbsp; <var>J</var>(θ′) = <var>J</var>(θ) + Σ<sub><var>t</var></sub> E<sub><var>s</var><sub><var>t</var></sub>~<span class="t-blue"><var>p</var><sub>θ′</sub></span></sub> E<sub><var>a</var>~π<sub>θ′</sub></sub>[ A<sup>π<sub>θ</sub></sup>(<var>s</var><sub><var>t</var></sub>, <var>a</var>) ]</div>
+        <div class="eq eq--wrap">TV(<var>d</var><sub>θ</sub>, <var>d</var><sub>θ′</sub>) = ½ Σ<sub><var>s</var></sub> |<var>d</var><sub>θ′</sub>(<var>s</var>) − <var>d</var><sub>θ</sub>(<var>s</var>)| &nbsp;(<var>d</var> = 시점 0, 1의 평균 상태 분포)</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title t-orange">Old policy (왼쪽 50%, 빠르게 50%)</div><svg class="viz" id="mo" role="img" aria-label="old policy의 경로 확률"></svg></div>
+        <div class="panel"><div class="panel__title t-blue">New policy</div><svg class="viz" id="mn" role="img" aria-label="new policy의 경로 확률"></svg></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">상태 방문 분포와 state importance ratio</div><div class="table-wrap"><table class="data" id="tbl"></table></div>
+          <p class="faint" id="tnote" style="margin:6px 0 0"></p></div>
+        <div class="panel"><div class="panel__title">J(θ), 근사 L(θ′), 실제 J(θ′)</div><svg class="viz" id="bars" role="img" aria-label="old 성능, 근사 예측, 실제 new 성능"></svg>
+          <svg class="viz" id="errc" role="img" aria-label="왼쪽 선택 확률에 따른 근사 오차" style="margin-top:6px"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="pL"><span class="name">new: S에서 왼쪽 선택 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pL" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="pL" step="0.01" aria-label="pL 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="qL"><span class="name">new: L1에서 “빠르게” 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="qL" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="qL" step="0.01" aria-label="qL 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="qR"><span class="name">new: R1에서 “빠르게” 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="qR" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="qR" step="0.01" aria-label="qR 값"></div>
+            </div></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="half">new 왼쪽 = 50% (상태 분포 같게)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(new: 왼쪽 0.8, 양쪽 모두 빠르게 0.8).</b> J(θ) = 0.575, 실제 J(θ′) = 0.788인데 근사 L = 0.725로 0.063 과소평가합니다. new가 빠르게 가는 것이 이득인 왼쪽(개선 +0.12)에 실제로 80% 가는데, 근사는 손해인 오른쪽(−0.09)을 50%로 셉니다.</li>
+        <li><b>오차 = (p<sub>L</sub><sup>new</sup> − 0.5)·(왼쪽 개선 − 오른쪽 개선).</b> 상태 분포가 같으면(왼쪽 50%) 근사가 정확하고, 왼쪽 선택 확률이 0.5에서 멀어질수록 선형으로 커집니다(아래 그래프).</li>
+        <li><b>TV와의 관계.</b> 여기서 TV = |p<sub>L</sub><sup>new</sup> − 0.5| / 2이고, 오차는 TV에 비례합니다. 일반적으로도 상태 분포 차이(TV)가 작으면 근사 오차가 작다는 것이 Lecture 10의 정당화 아이디어입니다(⑩).</li>
+        <li><b>가정.</b> 2-step 예시(S → L1/R1 → 끝)이고 상태 분포는 시점 0, 1의 평균입니다. 9강 ⑨는 같은 질문을 한 상태 비율로, 9강 ⑩은 2D 격자에서 다룹니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pL: RLW.control('pL', update), qL: RLW.control('qL', update), qR: RLW.control('qR', update) }, OLD = { pL: 0.5, qL: 0.5, qR: 0.5 };
+      function drawMap(el, P, cls) {
+        clear(el); const W = 320, H = 240; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const S = [160, 215], L1 = [62, 120], R1 = [258, 120], G = [160, 25];
+        svg('rect', { x: 118, y: 85, width: 84, height: 70, rx: 8, class: 'fill-gray' }, el); svg('text', { x: 160, y: 125, 'text-anchor': 'middle', 'font-size': 13, class: 'fill-bg', 'font-weight': 650, text: '장애물' }, el);
+        const ln = (a, b, w, lab) => { svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls, 'stroke-width': 1.5 + 18 * w, 'stroke-linecap': 'round', opacity: 0.6 }, el); svg('text', { x: (a[0] + b[0]) / 2 + (a[0] < 160 || b[0] < 160 ? -14 : 14), y: (a[1] + b[1]) / 2, 'text-anchor': 'middle', 'font-size': 11, class: 't-strong', text: lab }, el); };
+        ln(S, L1, P.pL, fmt(P.pL, 2)); ln(S, R1, 1 - P.pL, fmt(1 - P.pL, 2)); ln(L1, G, P.pL, ''); ln(R1, G, 1 - P.pL, '');
+        [[S, 'S'], [L1, 'L1'], [R1, 'R1'], [G, '끝']].forEach(([c, t]) => { svg('circle', { cx: c[0], cy: c[1], r: 17, class: 'fill-bg stroke-border', 'stroke-width': 2 }, el); svg('text', { x: c[0], y: c[1] + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: t }, el); });
+        svg('text', { x: L1[0], y: L1[1] + 34, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: '빠르게 ' + fmt(P.qL, 2) }, el); svg('text', { x: R1[0], y: R1[1] + 34, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: '빠르게 ' + fmt(P.qR, 2) }, el);
+      }
+      function update() {
+        const NW = { pL: ctl.pL.get(), qL: ctl.qL.get(), qR: ctl.qR.get() }, r = M.robotSurrogate(OLD, NW), f = (x) => fmt(x, 3), sg = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3);
+        document.getElementById('stats').innerHTML = [stat('J(θ) (old)', f(r.Jold), 'orange'), stat('근사 L(θ′)', f(r.L), ''), stat('실제 J(θ′)', f(r.Jnew), 'blue'), stat('근사 오차 J(θ′) − L(θ′)', sg(r.err), Math.abs(r.err) > 0.01 ? 'red' : 'green'), stat('TV(d<sub>θ</sub>, d<sub>θ′</sub>)', f(r.tv), r.tv > 0.1 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = Math.abs(r.err) < 1e-9 ? '상태 방문 분포가 같아(TV = 0) old 상태 분포를 써도 근사가 정확합니다.' : '⚠ new policy는 왼쪽 길을 ' + fmt(100 * NW.pL, 0) + '% 지나가는데 근사는 50%로 셉니다. 길별 개선 효과(왼쪽 ' + sg(r.inL) + ', 오른쪽 ' + sg(r.inR) + ')의 가중치가 틀려 근사가 실제 성능을 ' + fmt(Math.abs(r.err), 3) + ' ' + (r.err > 0 ? '과소평가' : '과대평가') + '합니다.';
+        v.className = Math.abs(r.err) > 0.01 ? 'callout callout--warn' : 'callout';
+        drawMap(document.getElementById('mo'), OLD, 'stroke-orange'); drawMap(document.getElementById('mn'), NW, 'stroke-blue');
+        const dO = { S: 0.5, L1: OLD.pL / 2, R1: (1 - OLD.pL) / 2 }, dN = { S: 0.5, L1: NW.pL / 2, R1: (1 - NW.pL) / 2 };
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>상태</th><th class="t-orange">d<sub>θ</sub>(s)</th><th class="t-blue">d<sub>θ′</sub>(s)</th><th>ratio d<sub>θ′</sub>/d<sub>θ</sub></th><th>|차이|</th></tr></thead><tbody>' +
+          ['S', 'L1', 'R1'].map((k) => { const ra = dN[k] / dO[k]; return '<tr><th>' + k + '</th><td class="mono">' + f(dO[k]) + '</td><td class="mono">' + f(dN[k]) + '</td><td class="mono' + (Math.abs(ra - 1) > 0.2 ? ' t-red' : '') + '">' + f(ra) + '</td><td class="mono">' + f(Math.abs(dN[k] - dO[k])) + '</td></tr>'; }).join('') + '</tbody>';
+        document.getElementById('tnote').innerHTML = '근사는 모든 상태의 ratio를 1로 둡니다. TV = ½ Σ|차이| = ' + f(r.tv) + '.';
+        const be = document.getElementById('bars'), w = Math.max(260, Math.min(440, be.clientWidth || 440));
+        RLW.barChart(be, [{ label: 'J(θ) old', value: r.Jold, className: 'fill-orange', valueLabel: f(r.Jold) }, { label: '근사 L(θ′)', value: r.L, className: 'fill-gray', valueLabel: f(r.L) }, { label: '실제 J(θ′)', value: r.Jnew, className: 'fill-blue', valueLabel: f(r.Jnew) }, { label: '|오차|', value: Math.abs(r.err), className: 'fill-red', valueLabel: sg(r.err) }], { domain: [0, 1.05], width: w, height: 170 });
+        const ef = (p) => M.robotSurrogate(OLD, { ...NW, pL: p }).err, ys = [0, 0.5, 1].map(ef);
+        RLW.xyChart(document.getElementById('errc'), { width: w, height: 170, xDomain: [0, 1], yDomain: [Math.min(0, ...ys) - 0.01, Math.max(0, ...ys) + 0.01], xLabel: 'new: 왼쪽 선택 확률', yLabel: 'J − L', yFormat: (q) => fmt(q, 2),
+          curves: [{ fn: ef, className: 'stroke-red', samples: 50 }], vlines: [{ x: 0.5, className: 'stroke-orange', label: 'old', textClass: 'fill-orange' }], points: [{ x: NW.pL, y: r.err, className: 'fill-red', r: 5 }] });
+      }
+      document.getElementById('half').addEventListener('click', () => { ctl.pL.set(0.5, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

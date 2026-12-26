@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Structure of the Two Approximations · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="off-policy policy gradient의 state importance weight, action importance weight, future reward importance weight를 켜고 끄며 2-step MDP에서 정확한 gradient와 비교하고, 첫 번째와 세 번째 항을 제거하면 old policy의 상태 분포와 advantage를 쓰는 근사 목적함수의 gradient가 남는 과정을 수식과 오차로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .term { display: inline-block; padding: 1px 6px; border-radius: 5px; margin: 0 2px; }
+    .term.st { background: var(--c-gray-bg); } .term.ac { background: var(--c-blue-bg); } .term.fu { background: var(--c-orange-bg); }
+    .term.off { text-decoration: line-through; text-decoration-color: var(--c-red); text-decoration-thickness: 2px; opacity: .45; }
+    .tg { display: flex; flex-wrap: wrap; gap: 14px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html" aria-current="page">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 7</div>
+      <h1>The Structure of the Two Approximations</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 세 weight 중 두 개를 버린다</h2>
+      <p>⑤에서 본 정확한 식을 더 나누면, 시점 t 항의 과거·현재 weight는 “s<sub>t</sub>에 올 확률의 비율”(state weight)과 “a<sub>t</sub>를 고를 확률의 비율”(action weight)로 갈라집니다. 여기에 미래 reward-to-go weight가 곱해집니다. state weight는 계산이 어렵고(⑥) 두 곱 모두 분산이 크므로(④), 실제로는 action weight만 남깁니다. 그러면 기댓값이 old policy의 상태 분포와 old policy의 advantage에 대한 것이 되어, 근사 목적함수 L의 gradient가 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="The Structure of the Two Approximations widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 정확한 off-policy gradient에는 세 weight — state weight, action weight, future reward weight — 가 곱해집니다. state weight와 future weight를 버리면 old policy의 상태 분포와 advantage를 쓰는 근사 목적함수 L의 gradient가 남습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>세 weight를 하나씩 켜고 끄며 정확한 gradient와의 차이를 본다.</li><li>모두 켜면 정확, 두 개를 버리면 근사가 됨을 수식으로 따라간다.</li><li>근사 오차가 policy 변화 크기에 따라 커짐을 확인한다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Off-policy policy gradient의 세 항</div>
+        <div class="eq-block"><div class="eq eq--wrap" id="eq"></div><div class="eq eq--wrap" id="eq2"></div></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">gradient 성분 비교 (θ′의 3개 parameter)</div><svg class="viz" id="bars" role="img" aria-label="정확한 gradient와 현재 조합의 gradient 성분"></svg></div>
+        <div class="panel"><div class="panel__title">policy 변화 크기에 따른 오차 ‖ĝ − ∇J(θ′)‖</div><svg class="viz" id="errc" role="img" aria-label="policy 변화에 따른 gradient 오차"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-red">— <span class="muted">현재 조합</span></span><span class="legend__item t-blue">- - <span class="muted">행동 weight만 (근사)</span></span><span class="legend__item t-gray">- - <span class="muted">weight 없음</span></span></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="tg">
+          <label class="toggle"><input type="checkbox" id="cs" checked> ① State importance weight</label>
+          <label class="toggle"><input type="checkbox" id="ca" checked> ② Action importance weight</label>
+          <label class="toggle"><input type="checkbox" id="cf" checked> ③ Future reward importance weight</label>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="all">모두 켬 (정확)</button>
+          <button type="button" class="btn btn--primary" id="approx">①·③ 끔 → 근사</button>
+          <button type="button" class="btn" id="none">모두 끔</button>
+          <button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="delta"><span class="name">policy 변화 크기 δ (θ′ = θ + δ·d)</span><span class="hint">0 – 3</span></label>
+              <div class="control__row"><input type="range" id="delta" min="0" max="3" step="0.05" value="1"><input type="number" data-for="delta" step="0.05" aria-label="delta 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>모두 켜면 정확합니다.</b> 세 weight를 모두 쓰면 old 데이터로 계산한 값이 ∇J(θ′)와 정확히 같습니다(오차 0). δ = 0(θ′ = θ)이면 모든 weight가 1이라 어떤 조합이든 정확합니다.</li>
+        <li><b>①·③을 끄면</b> ĝ = E<sub>s~p<sub>θ</sub>, a~π<sub>θ</sub></sub>[(π<sub>θ′</sub>/π<sub>θ</sub>) ∇log π<sub>θ′</sub> Q<sup>π<sub>θ</sub></sup>] = ∇<sub>θ′</sub>L(θ′)입니다. Q 대신 A<sup>π<sub>θ</sub></sup> = Q − V를 써도 E<sub>a~π<sub>θ</sub></sub>[(π<sub>θ′</sub>/π<sub>θ</sub>)∇log π<sub>θ′</sub>]V(s) = ∇Σ<sub>a</sub>π<sub>θ′</sub>(a|s)·V(s) = 0이라 기댓값은 같습니다.</li>
+        <li><b>δ가 커지면 방향이 어긋납니다.</b> 행동 weight만 쓰는 근사의 코사인 유사도는 δ = 0.25에서 0.99, δ = 1에서 0.89, δ = 3에서 0.64로 떨어집니다. 오차의 절대 크기는 δ ≈ 1 근처에서 가장 크고 그 뒤로는 정확한 gradient 자체가 작아지면서 줄어드므로, 상대 오차와 코사인을 함께 보세요. 이 오차의 원인이 ⑧(wrong advantage)과 ⑨(wrong state distribution)입니다.</li>
+        <li><b>가정.</b> 2-step 예시 MDP: s₀에서 왼쪽/오른쪽(보상 0.1 / 0) → sL 또는 sR에서 두 번째 행동(보상 sL: 0.2 / 1.0, sR: 0.6 / 0.3), π(오른쪽|s) = σ(θ<sub>s</sub>), θ = 0, d = (1, 1, −1). trajectory 4개를 모두 열거해 기댓값을 정확히 계산합니다(샘플링 오차 없음).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { delta: RLW.control('delta', update) }, cs = document.getElementById('cs'), ca = document.getElementById('ca'), cf = document.getElementById('cf');
+      [cs, ca, cf].forEach((c) => c.addEventListener('change', update));
+      const thO = [0, 0, 0], D = [1, 1, -1], thAt = (d) => thO.map((x, i) => x + d * D[i]), nrm = (v) => Math.hypot(...v), sub = (a, b) => a.map((x, i) => x - b[i]);
+      const T = (cls, on, html) => '<span class="term ' + cls + (on ? '' : ' off') + '">' + html + '</span>';
+      function update() {
+        const on = { state: cs.checked, action: ca.checked, future: cf.checked }, d = ctl.delta.get(), thN = thAt(d);
+        document.getElementById('eq').innerHTML = '∇<sub>θ′</sub>J(θ′) = E<sub>τ~p<sub>θ</sub></sub>[ Σ<sub>t</sub> ∇<sub>θ′</sub>log π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>) · ' + T('st', on.state, '① p<sub>θ′</sub>(s<sub>t</sub>)/p<sub>θ</sub>(s<sub>t</sub>) = Π<sub>t′&lt;t</sub> ρ<sub>t′</sub>') + ' · ' + T('ac', on.action, '② π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)') + ' · Σ<sub>t′≥t</sub> r<sub>t′</sub> ' + T('fu', on.future, '③ Π<sub>t&lt;t″≤t′</sub> ρ<sub>t″</sub>') + ' ]';
+        let res;
+        if (on.state && on.action && on.future) res = '모두 켬: 정확한 ∇<sub>θ′</sub>J(θ′) (분산이 큼)';
+        else if (!on.state && on.action && !on.future) res = '①·③ 끔: E<sub>s~p<sub>θ</sub>(s)</sub> E<sub>a~π<sub>θ</sub>(a|s)</sub>[ (π<sub>θ′</sub>(a|s)/π<sub>θ</sub>(a|s)) ∇<sub>θ′</sub>log π<sub>θ′</sub>(a|s) Â<sup>π<sub>θ</sub></sup>(s, a) ] = ∇<sub>θ′</sub> E<sub>s~p<sub>θ</sub></sub>E<sub>a~π<sub>θ′</sub></sub>[ Â<sup>π<sub>θ</sub></sup>(s, a) ] = ∇<sub>θ′</sub>L(θ′) &nbsp;— <b>old 상태 분포 + old advantage</b>';
+        else if (!on.state && !on.action && !on.future) res = '모두 끔: ∇log π<sub>θ′</sub>만 바꾼 on-policy 식을 old 데이터에 그대로 적용 (보정 없음)';
+        else res = '부분 보정: ' + ['①', '②', '③'].filter((_, i) => [on.state, on.action, on.future][i]).join('·') + '만 사용';
+        document.getElementById('eq2').innerHTML = res;
+        const ex = M.mdp2GradExact(thN), g = M.mdp2GradOff(thO, thN, on), err = nrm(sub(g, ex)), cos = nrm(g) * nrm(ex) > 0 ? g.reduce((s, x, i) => s + x * ex[i], 0) / (nrm(g) * nrm(ex)) : 1;
+        document.getElementById('stats').innerHTML = [stat('J(θ) → J(θ′)', fmt(M.mdp2J(thO), 3) + ' → ' + fmt(M.mdp2J(thN), 3), ''), stat('‖∇J(θ′)‖ 정확', fmt(nrm(ex), 4), 'blue'), stat('오차 ‖ĝ − ∇J(θ′)‖', fmt(err, 4), err > 1e-9 ? 'red' : 'green'), stat('코사인 유사도', fmt(cos, 3), cos < 0.9 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = err < 1e-9 ? '오차 0: ' + (d === 0 ? 'θ′ = θ라 모든 weight가 1입니다.' : '세 weight를 모두 써서 정확합니다.') : '오차 ' + fmt(err, 4) + ' (정확한 gradient 크기의 ' + fmt((100 * err) / Math.max(1e-12, nrm(ex)), 0) + '%). ' + (!on.state && on.action && !on.future ? '이것이 근사 목적함수 L의 gradient가 정확한 ∇J(θ′)와 다른 정도입니다.' : '');
+        v.className = err > 1e-9 ? 'callout callout--warn' : 'callout';
+        const be = document.getElementById('bars'), bars = [];
+        ['θ₀ (s₀)', 'θ_L (sL)', 'θ_R (sR)'].forEach((nm, i) => { bars.push({ label: nm + ' 정확', value: Math.abs(ex[i]), className: 'fill-blue', valueLabel: fmt(ex[i], 3) }); bars.push({ label: '현재', value: Math.abs(g[i]), className: err > 1e-9 ? 'fill-red' : 'fill-green', valueLabel: fmt(g[i], 3) }); });
+        RLW.barChart(be, bars, { domain: [0, Math.max(0.05, ...bars.map((b) => b.value)) * 1.15], width: Math.max(260, Math.min(440, be.clientWidth || 440)), height: 210 });
+        const ef = (o) => (x) => nrm(sub(M.mdp2GradOff(thO, thAt(x), o), M.mdp2GradExact(thAt(x)))), ce = document.getElementById('errc'), ys = [0, 0.75, 1.5, 2.25, 3].flatMap((x) => [ef(on)(x), ef({ action: true })(x), ef({})(x)]);
+        RLW.xyChart(ce, { width: Math.max(260, Math.min(440, ce.clientWidth || 440)), height: 210, xDomain: [0, 3], yDomain: [0, Math.max(0.02, ...ys) * 1.1], xLabel: 'δ', yFormat: (q) => fmt(q, 2),
+          curves: [{ fn: ef({}), className: 'stroke-gray', samples: 60, dashed: true }, { fn: ef({ action: true }), className: 'stroke-blue', samples: 60, dashed: true }, { fn: ef(on), className: 'stroke-red', samples: 60 }], vlines: [{ x: d, className: 'stroke-gray', label: 'δ', textClass: 'label-muted' }] });
+      }
+      const setOn = (s, a, f) => { cs.checked = s; ca.checked = a; cf.checked = f; update(); };
+      document.getElementById('all').addEventListener('click', () => setOn(true, true, true));
+      document.getElementById('approx').addEventListener('click', () => setOn(false, true, false));
+      document.getElementById('none').addEventListener('click', () => setOn(false, false, false));
+      document.getElementById('reset').addEventListener('click', () => { ctl.delta.reset(true); setOn(true, true, true); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

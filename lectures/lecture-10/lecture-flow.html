@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From Lecture 9 to Lecture 10: Derivation and Justification · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="vanilla policy gradient, importance sampling, 두 가지 근사, importance weight clipping, PPO(9강의 알고리즘 유도)와 policy improvement의 이론적 정당화, TRPO와 다른 형태의 PPO(10강의 이론적 정당화)를 두 줄로 나눠 연결하고, 노드를 누르면 설명·수식·관련 위젯으로 이동하는 다이어그램 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html" aria-current="page">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 1</div>
+      <h1>From Lecture 9 to Lecture 10: Derivation and Justification</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 유도에서 정당화로</h2>
+      <p>9강은 vanilla policy gradient의 데이터 비효율에서 출발해 importance sampling, 두 가지 근사, ratio clipping을 거쳐 PPO를 만들었습니다. 그 과정에서 “상태 분포와 advantage를 old policy 것으로 바꿔도 된다”는 근사를 했는데, 그 근거는 “policy가 조금만 바뀌면 괜찮다”는 직관뿐이었습니다. 10강은 이 직관을 policy improvement 식과 분포 차이의 bound로 정당화하고, 같은 아이디어를 KL 제약(TRPO)이나 KL penalty 형태로 구현하는 방법을 다룹니다.</p>
+    </section>
+
+    <section class="widget" aria-label="From Lecture 9 to Lecture 10: Derivation and Justification widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Lecture 9는 “어떻게 데이터를 재사용할까”에서 출발해 PPO라는 <b>알고리즘을 유도</b>했고, Lecture 10은 그 과정의 근사가 “왜 괜찮은가”를 <b>이론적으로 정당화</b>하고 TRPO와 다른 형태의 PPO로 이어집니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>9강의 유도 흐름과 10강의 정당화 흐름을 구분한다.</li><li>두 가지 근사가 두 강의를 잇는 지점임을 이해한다.</li><li>각 개념에서 관련 위젯으로 이동한다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">Lecture 9 → Lecture 10 — 노드를 누르세요</div>
+        <svg class="viz" id="map" role="img" aria-label="Lecture 9의 알고리즘 유도와 Lecture 10의 이론적 정당화를 잇는 다이어그램"></svg>
+      </div>
+      <div class="panel" aria-live="polite">
+        <div class="panel__title" id="title"></div>
+        <p id="desc" style="margin:0 0 8px"></p>
+        <div class="eq-block"><div class="eq eq--wrap" id="formula"></div></div>
+        <div class="btn-row" style="margin-top:10px" id="links"></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="prev">← 이전</button><button type="button" class="btn" id="next">다음 →</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>위 줄(주황)은 9강, 아래 줄(파랑)은 10강</b>입니다. 9강의 “두 가지 근사”가 10강의 “이론적 정당화”로 이어지는 점선이 두 강의의 연결점입니다.</li>
+        <li><b>정당화의 핵심 식.</b> J(θ′) − J(θ) = E<sub>τ~p<sub>θ′</sub></sub>[Σ<sub>t</sub> γ<sup>t</sup> A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)]에서 기댓값의 분포만 p<sub>θ</sub>로 바꾼 것이 근사 L이고, 두 policy가 ε만큼 가까우면 상태 분포 차이가 2εt 이하라 오차가 작게 묶입니다(9강 ⑩, 10강 ⑨·⑩).</li>
+        <li><b>“TRPO와 다른 형태의 PPO”</b>는 같은 아이디어(policy 변화 제한)를 KL 제약(TRPO)이나 KL penalty로 구현한 것입니다. 9강의 PPO는 clipping 형태입니다.</li>
+        <li><b>이 다이어그램은 위젯들을 정리한 요약</b>이며 강의 슬라이드를 직접 옮긴 것이 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const L9 = (s, t) => ['../lecture-09/' + s + '.html', '9강 ' + t], L10 = (s, t) => [s + '.html', '10강 ' + t];
+      const N = {
+        vpg: { x: 14, y: 50, lane: 9, t: 'Vanilla Policy Gradient', w: [L9('pg-sample-efficiency', '② 학습 효율'), L10('data-collection-cost', '② 수집 비용')], d: '현재 policy로 모은 데이터로 gradient를 한 번 계산. 정확하지만 데이터를 한 번만 씀.', f: '∇<sub>θ</sub>J(θ) ≈ (1/N) Σ<sub>i</sub>Σ<sub>t</sub> ∇<sub>θ</sub>log π<sub>θ</sub>(a<sub>i,t</sub>|s<sub>i,t</sub>) Â<sub>i,t</sub>' },
+        is: { x: 158, y: 50, lane: 9, t: 'Importance Sampling', w: [L9('importance-sampling', '⑤ IS'), L10('trajectory-weight-decomposition', '③ Weight 분해'), L10('weight-accumulation', '④ Weight 누적'), L10('temporal-weight-separation', '⑤ 시간적 분리')], d: 'old policy 데이터에 확률 비율을 곱해 재사용. trajectory weight는 dynamics가 약분되지만 곱이 길어 폭발.', f: 'p<sub>θ′</sub>(τ)/p<sub>θ</sub>(τ) = Π<sub>t</sub> π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)/π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)' },
+        approx: { x: 302, y: 50, lane: 9, t: '두 가지 근사', w: [L9('causality-importance-weights', '⑦ Causality'), L10('two-approximations', '⑦ 근사의 구조'), L10('wrong-advantage', '⑧ Wrong advantage'), L10('wrong-state-distribution', '⑨ Wrong state dist.'), L10('state-action-marginal', '⑥ Marginal')], d: 'state weight와 future reward weight를 버리고 행동 ratio만 남김 → old 상태 분포 + old advantage.', f: '∇<sub>θ′</sub>L(θ′) = E<sub>s~p<sub>θ</sub>, a~π<sub>θ</sub></sub>[(π<sub>θ′</sub>/π<sub>θ</sub>) ∇<sub>θ′</sub>log π<sub>θ′</sub> Â<sup>π<sub>θ</sub></sup>]' },
+        clip: { x: 446, y: 50, lane: 9, t: 'Importance Weight Clipping', w: [L9('ratio-clipping', '⑱ Ratio clipping'), L9('simple-clip-bad-trade', '㉑ Bad trade'), L9('ppo-objective-graph', '㉒ 목적함수 그래프')], d: 'ratio를 1 ± ε로 잘라 policy 변화의 이득을 제한. 단순 clip은 bad trade가 있어 min이 필요.', f: 'clip(ρ, 1 − ε, 1 + ε)' },
+        ppo: { x: 590, y: 50, lane: 9, t: 'PPO', w: [L9('ppo-clipping', '⑰ PPO clipping'), L9('gaussian-policy-ppo', '㉓ IS vs PPO')], d: '같은 batch로 여러 번 업데이트해도 policy가 크게 벗어나지 않게 하는 clipped objective.', f: 'L<sup>CLIP</sup> = E[ min(ρÂ, clip(ρ, 1 − ε, 1 + ε)Â) ]' },
+        theory: { x: 230, y: 220, lane: 10, t: 'Policy Improvement의 이론적 정당화', w: [L10('true-vs-surrogate', '⑩ J vs L'), L10('wrong-state-distribution', '⑨ Wrong state dist.'), L9('state-distribution-mismatch-2d', '⑩ 상태 분포 2D')], d: 'J(θ′) − J(θ)를 old policy의 advantage로 정확히 쓰고, 분포만 p<sub>θ</sub>로 바꾼 근사의 오차가 두 policy의 차이로 묶임을 보임.', f: 'J(θ′) − J(θ) = E<sub>τ~p<sub>θ′</sub></sub>[Σ<sub>t</sub> γ<sup>t</sup> A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)], &nbsp; |π<sub>θ′</sub> − π<sub>θ</sub>| ≤ ε ⇒ |p<sub>θ′</sub>(s<sub>t</sub>) − p<sub>θ</sub>(s<sub>t</sub>)| ≤ 2εt' },
+        trpo: { x: 500, y: 220, lane: 10, t: 'TRPO와 다른 형태의 PPO', w: [L10('true-vs-surrogate', '⑩ J vs L'), L9('ppo-clipping', '⑰ PPO clipping')], d: '근사가 정확한 범위 안에서만 L을 최대화. TRPO는 KL 제약, 다른 형태의 PPO는 KL penalty를 씀 (9강의 PPO는 clipping 형태).', f: 'TRPO: max<sub>θ′</sub> L(θ′) s.t. E<sub>s</sub>[KL(π<sub>θ</sub> ‖ π<sub>θ′</sub>)] ≤ δ &nbsp;·&nbsp; PPO-KL: max<sub>θ′</sub> L(θ′) − β·KL' },
+      };
+      const ORDER = ['vpg', 'is', 'approx', 'clip', 'ppo', 'theory', 'trpo'];
+      const E = [['vpg', 'is', ''], ['is', 'approx', ''], ['approx', 'clip', ''], ['clip', 'ppo', ''], ['approx', 'theory', '왜 괜찮은가?', true], ['theory', 'trpo', ''], ['ppo', 'trpo', '같은 아이디어, 다른 형태', true]];
+      let sel = 'vpg', BW = 130, BH = 58; const WIDE = ORDER.map((k) => [N[k].x, N[k].y]);
+      function layout(narrow) {
+        if (!narrow) { BW = 130; BH = 58; ORDER.forEach((k, i) => { N[k].x = WIDE[i][0]; N[k].y = WIDE[i][1]; }); return { W: 740, H: 300, b9: [14, 112], b10: [184, 112] }; }
+        BW = 232; BH = 44; ORDER.slice(0, 5).forEach((k, i) => { N[k].x = 42; N[k].y = 40 + i * 64; }); N.theory.x = 42; N.theory.y = 420; N.trpo.x = 42; N.trpo.y = 484;
+        return { W: 340, H: 545, b9: [14, 352], b10: [392, 150] };
+      }
+      function draw() {
+        const el = document.getElementById('map'); clear(el); const narrow = (el.clientWidth || 740) < 560, Lay = layout(narrow); el.setAttribute('viewBox', '0 0 ' + Lay.W + ' ' + Lay.H);
+        svg('rect', { x: 4, y: Lay.b9[0], width: Lay.W - 8, height: Lay.b9[1], rx: 10, class: 'fill-orange-bg' }, el); svg('text', { x: 14, y: Lay.b9[0] + 18, 'font-size': 12, 'font-weight': 700, class: 'fill-orange', text: 'Lecture 9 · 알고리즘 유도' }, el);
+        svg('rect', { x: 4, y: Lay.b10[0], width: Lay.W - 8, height: Lay.b10[1], rx: 10, class: 'fill-blue-bg' }, el); svg('text', { x: 14, y: Lay.b10[0] + 18, 'font-size': 12, 'font-weight': 700, class: 'fill-blue', text: 'Lecture 10 · 이론적 정당화' }, el);
+        const c = (k) => [N[k].x + BW / 2, N[k].y + BH / 2];
+        E.forEach(([a, b, lab0, dash]) => { let lab = lab0; const A = c(a), B = c(b); let x1 = A[0], y1 = A[1], x2 = B[0], y2 = B[1];
+          if (N[a].y === N[b].y) { x1 = N[a].x + BW; x2 = N[b].x; } else if (N[a].x === N[b].x && dash) { const side = a === 'approx' ? -1 : 1, xs = side < 0 ? N[a].x - 2 : N[a].x + BW + 2; x1 = xs; x2 = xs; y1 = N[a].y + BH / 2; y2 = N[b].y + BH / 2; svg('path', { d: 'M' + (side < 0 ? N[a].x : N[a].x + BW) + ',' + y1 + ' h' + side * 22 + ' V' + y2 + ' h' + -side * 20, fill: 'none', class: (a === sel || b === sel) ? 'stroke-green' : 'stroke-gray', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, el); x1 = side < 0 ? N[a].x - 22 : N[a].x + BW + 22; x2 = side < 0 ? N[b].x - 2 : N[b].x + BW + 2; y1 = y2; if (lab) svg('text', { x: side < 0 ? 6 : N[a].x + BW + 4, y: (N[a].y + N[b].y) / 2 + BH / 2, 'font-size': 10, class: 'label-muted', text: side < 0 ? '왜?' : '다른 형태', transform: '' }, el); lab = ''; } else { y1 = N[a].y + (N[a].y < N[b].y ? BH : 0); y2 = N[b].y + (N[a].y < N[b].y ? 0 : BH); }
+          const hot = a === sel || b === sel, at = { x1, y1, x2, y2, class: hot ? 'stroke-green' : 'stroke-gray', 'stroke-width': hot ? 2.4 : 1.5 }; if (dash) at['stroke-dasharray'] = '6 4'; svg('line', at, el);
+          const ang = Math.atan2(y2 - y1, x2 - x1); svg('path', { d: 'M' + x2 + ',' + y2 + ' l' + (-8 * Math.cos(ang - 0.4)) + ',' + (-8 * Math.sin(ang - 0.4)) + ' M' + x2 + ',' + y2 + ' l' + (-8 * Math.cos(ang + 0.4)) + ',' + (-8 * Math.sin(ang + 0.4)), class: hot ? 'stroke-green' : 'stroke-gray', 'stroke-width': 2, fill: 'none' }, el);
+          if (lab) { const right = a === 'ppo'; svg('text', { x: (x1 + x2) / 2 + (right ? -8 : 6), y: (y1 + y2) / 2 + 4, 'text-anchor': right ? 'end' : 'start', 'font-size': 11, class: 'label-muted', text: lab }, el); } });
+        ORDER.forEach((k) => { const n = N[k], g = svg('g', { class: 'node', tabindex: 0, role: 'button', 'aria-label': n.t, style: 'cursor:pointer' }, el);
+          svg('rect', { x: n.x, y: n.y, width: BW, height: BH, rx: 8, class: (k === sel ? (n.lane === 9 ? 'fill-orange-bg stroke-orange' : 'fill-blue-bg stroke-blue') : 'fill-bg stroke-border'), 'stroke-width': k === sel ? 3 : 1.5 }, g);
+          const words = n.t.split(' '), lines = []; let cur = ''; words.forEach((w) => { if ((cur + ' ' + w).trim().length > (BW > 200 ? 40 : 15) && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); lines.push(cur);
+          lines.forEach((ln, i) => svg('text', { x: n.x + BW / 2, y: n.y + BH / 2 + 4 + (i - (lines.length - 1) / 2) * 14, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 650, class: 't-strong', text: ln, 'pointer-events': 'none' }, g));
+          g.addEventListener('click', () => { sel = k; render(); }); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = k; render(); } }); });
+      }
+      function render() {
+        draw(); const n = N[sel], i = ORDER.indexOf(sel);
+        document.getElementById('title').textContent = (n.lane === 9 ? 'Lecture 9 · ' : 'Lecture 10 · ') + n.t;
+        document.getElementById('desc').innerHTML = n.d; document.getElementById('formula').innerHTML = n.f;
+        document.getElementById('links').innerHTML = n.w.map(([h, l], j) => '<a class="btn' + (j === 0 ? ' btn--primary' : '') + '" href="' + h + '">' + l + ' →</a>').join('');
+        window.addEventListener('resize', () => draw());
+      document.getElementById('prev').disabled = i === 0; document.getElementById('next').disabled = i === ORDER.length - 1;
+      }
+      document.getElementById('prev').addEventListener('click', () => { const i = ORDER.indexOf(sel); if (i > 0) { sel = ORDER[i - 1]; render(); } });
+      document.getElementById('next').addEventListener('click', () => { const i = ORDER.indexOf(sel); if (i < ORDER.length - 1) { sel = ORDER[i + 1]; render(); } });
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

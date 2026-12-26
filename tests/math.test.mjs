@@ -1099,3 +1099,22 @@ test('L09-P4: 2D 세 목적함수 gradient (수치 미분), IS 모드 = surrogat
   ['simple', 'ppo'].forEach((mode) => { const q = M.surrogate2Mode(p, B, mode, 0.2, 0.05);
     keys.forEach((k, j) => close(q.grad[j], (M.surrogate2Mode({ ...p, [k]: p[k] + h }, B, mode, 0.2, 0.05).obj - M.surrogate2Mode({ ...p, [k]: p[k] - h }, B, mode, 0.2, 0.05).obj) / (2 * h), 1e-5)); });
 });
+
+/* ---------- Lecture 10 ---------- */
+test('L10: 데이터 수집 비용', () => {
+  const c = M.dataCost(100, 10, 5); assert.equal(c.on.col, 100); assert.equal(c.re.col, 10); assert.equal(c.re.ep, 50); close(c.reduction, 0.9);
+  close(M.dataCost(10, 3, 1).reduction, 1 - 4 / 10);
+});
+test('L10: 2-step MDP — 세 weight 모두 쓰면 정확한 ∇J(θ′), θ′ = θ면 모든 조합이 같음', () => {
+  const thO = [0.2, -0.3, 0.5], thN = [0.9, 0.4, -0.6], h = 1e-6;
+  const ex = M.mdp2GradExact(thN);
+  ex.forEach((g, j) => { const a = [...thN], b = [...thN]; a[j] += h; b[j] -= h; close(g, (M.mdp2J(a) - M.mdp2J(b)) / (2 * h), 1e-6); });
+  const all = M.mdp2GradOff(thO, thN, { state: true, action: true, future: true }); all.forEach((g, j) => close(g, ex[j], 1e-12));
+  const ap = M.mdp2GradOff(thO, thN, { state: false, action: true, future: false }); assert.ok(Math.hypot(...ap.map((g, j) => g - ex[j])) > 1e-3);
+  for (const st of [false, true]) for (const ac of [false, true]) for (const fu of [false, true]) { const g = M.mdp2GradOff(thO, thO, { state: st, action: ac, future: fu }), e = M.mdp2GradExact(thO); g.forEach((x, j) => close(x, e[j], 1e-12)); }
+});
+test('L10: 모바일 로봇 surrogate — 상태 분포 같으면 정확, 다르면 오차 = (pL_new − pL_old)(inL − inR)', () => {
+  const old = { pL: 0.5, qL: 0.5, qR: 0.5 };
+  const n1 = { pL: 0.5, qL: 0.8, qR: 0.2 }, s1 = M.robotSurrogate(old, n1); close(s1.err, 0, 1e-12); close(s1.Jnew, M.robotV(n1).J);
+  const n2 = { pL: 0.9, qL: 0.8, qR: 0.2 }, s2 = M.robotSurrogate(old, n2); close(s2.exact, s2.Jnew, 1e-12); close(s2.err, (0.9 - 0.5) * (s2.inL - s2.inR), 1e-12); close(s2.tv, 0.2);
+});

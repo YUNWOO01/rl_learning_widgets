@@ -19,6 +19,12 @@
       "id": "lecture-09",
       "title": "Lecture 9",
       "summary": "Vanilla policy gradient의 한계와 PPO의 등장: GAE(bias–variance), vanilla vs multi-step policy gradient의 데이터 효율과 단계별 실행, data distribution mismatch(행동·상태 분포), 데이터 재사용 시 Gaussian policy 발산, importance sampling(ratio, 분산, ESS, π_old = 0), trajectory ratio와 dynamics 상쇄, causality, weight 폭발, 상태 vs 행동 분포와 2D 상태 분포 mismatch, surrogate objective, 2D Gaussian policy 과도한 최적화, rollout buffer, 고정 batch 과적합, PPO clipping, ratio clipping과 old policy 고정, clipped IS의 bias-variance, 단순 clipping의 bad trade, PPO 목적함수 그래프, 2D Gaussian에서 IS·simple·PPO 비교, GAE critic target, entropy regularization, PPO까지의 개념도"
+    },
+    {
+      "number": 10,
+      "id": "lecture-10",
+      "title": "Lecture 10",
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate"
     }
   ],
   "widgets": [
@@ -1872,6 +1878,169 @@
         "PPO"
       ],
       "added": "2026-12-22"
+    },
+    {
+      "id": "l10-lecture-flow",
+      "lecture": 10,
+      "order": 1,
+      "title": "From Lecture 9 to Lecture 10: Derivation and Justification",
+      "description": "vanilla policy gradient, importance sampling, 두 가지 근사, importance weight clipping, PPO(9강의 알고리즘 유도)와 policy improvement의 이론적 정당화, TRPO와 다른 형태의 PPO(10강의 이론적 정당화)를 두 줄로 나눠 연결하고, 노드를 누르면 설명·수식·관련 위젯으로 이동하는 다이어그램 위젯.",
+      "path": "lectures/lecture-10/lecture-flow.html",
+      "concepts": [
+        "policy gradient",
+        "PPO"
+      ],
+      "tags": [
+        "TRPO",
+        "concept map"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-data-collection-cost",
+      "lecture": 10,
+      "order": 2,
+      "title": "Data Collection Cost: On-policy vs Importance-Sampling Reuse",
+      "description": "전체 gradient step 수, batch당 gradient step 수, batch당 episode 수를 조절해 on-policy policy gradient와 importance sampling 재사용 방식의 데이터 수집 횟수, episode 수, 수집량 감소율을 막대그래프로 비교하는 위젯 (같은 학습 성능을 보장하는 비교가 아님).",
+      "path": "lectures/lecture-10/data-collection-cost.html",
+      "concepts": [
+        "sample efficiency",
+        "importance sampling"
+      ],
+      "tags": [
+        "data reuse"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-trajectory-weight-decomposition",
+      "lecture": 10,
+      "order": 3,
+      "title": "Decomposing the Trajectory Importance Weight",
+      "description": "trajectory 확률을 초기 상태 확률, 행동 확률의 곱, 환경 dynamics 확률의 곱으로 분해하고, old·new policy의 trajectory 확률 비율에서 초기 상태 확률과 dynamics가 색과 취소선으로 상쇄되어 행동 확률 비율의 곱만 남는 과정을 숫자와 함께 보여주는 위젯.",
+      "path": "lectures/lecture-10/trajectory-weight-decomposition.html",
+      "concepts": [
+        "importance sampling"
+      ],
+      "tags": [
+        "trajectory",
+        "dynamics"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-weight-accumulation",
+      "lecture": 10,
+      "order": 4,
+      "title": "Accumulation of the Importance Weight: r^H",
+      "description": "시점별 행동 확률 비율 r과 trajectory 길이 H를 조절해 전체 trajectory를 보정하는 importance weight r^H가 시점에 따라 지수적으로 누적되는 모습을 선형·로그 스케일로 보여주고, 현재 행동만 보정하는 방식과 비교하는 위젯 (일정한 비율 가정).",
+      "path": "lectures/lecture-10/weight-accumulation.html",
+      "concepts": [
+        "importance sampling",
+        "variance"
+      ],
+      "tags": [
+        "weight explosion"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-temporal-weight-separation",
+      "lecture": 10,
+      "order": 5,
+      "title": "Temporal Separation of the Importance Weight",
+      "description": "trajectory 타임라인에서 현재 시점 t를 골라 과거·현재 상태·행동 확률 보정(1…t, 파랑)과 미래 reward-to-go 보정(t+1…t′, 주황)을 나누고, 현재 행동의 비율이 두 weight에 중복되지 않음을 수식과 표로 보여주는 위젯.",
+      "path": "lectures/lecture-10/temporal-weight-separation.html",
+      "concepts": [
+        "importance sampling",
+        "off-policy"
+      ],
+      "tags": [
+        "causality",
+        "reward-to-go"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-state-action-marginal",
+      "lecture": 10,
+      "order": 6,
+      "title": "State-Action Marginal Distribution",
+      "description": "서로 다른 세 경로를 거쳐 같은 시점에 같은 상태에 도달하는 로봇 그래프에서 경로 확률을 조절해 상태 방문 확률과 다른 상태로 가는 나머지 확률을 계산하고, state-action marginal을 state 확률과 조건부 행동 확률의 곱으로 분해하는 위젯.",
+      "path": "lectures/lecture-10/state-action-marginal.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "state marginal"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-two-approximations",
+      "lecture": 10,
+      "order": 7,
+      "title": "The Structure of the Two Approximations",
+      "description": "off-policy policy gradient의 state importance weight, action importance weight, future reward importance weight를 켜고 끄며 2-step MDP에서 정확한 gradient와 비교하고, 첫 번째와 세 번째 항을 제거하면 old policy의 상태 분포와 advantage를 쓰는 근사 목적함수의 gradient가 남는 과정을 수식과 오차로 보여주는 위젯.",
+      "path": "lectures/lecture-10/two-approximations.html",
+      "concepts": [
+        "off-policy",
+        "policy gradient"
+      ],
+      "tags": [
+        "state weight",
+        "advantage"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-wrong-advantage",
+      "lecture": 10,
+      "order": 8,
+      "title": "Wrong Advantage: Same Action, Different Future",
+      "description": "로봇 팔이 컵에 접근·파지·들어올리는 작업에서 old·new policy의 미래 행동 성공률을 조절해, 같은 현재 행동이라도 이후 policy에 따라 Q-value와 advantage(Q − V)가 달라지고 old advantage를 쓰는 근사가 부호까지 틀릴 수 있음을 보여주는 위젯.",
+      "path": "lectures/lecture-10/wrong-advantage.html",
+      "concepts": [
+        "advantage",
+        "off-policy"
+      ],
+      "tags": [
+        "Q-value",
+        "robot arm"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-wrong-state-distribution",
+      "lecture": 10,
+      "order": 9,
+      "title": "Wrong State Distribution: A Mobile Robot at an Obstacle",
+      "description": "장애물 앞에서 왼쪽 또는 오른쪽으로 이동하는 모바일 로봇에서 old policy(50 : 50)와 new policy의 상태 방문 분포, 상태별 state importance ratio, total variation distance, 경로 두께를 비교하고, old 상태 분포를 쓰는 근사 목적함수가 실제 성능과 얼마나 달라지는지 계산하는 위젯.",
+      "path": "lectures/lecture-10/wrong-state-distribution.html",
+      "concepts": [
+        "distribution shift",
+        "off-policy"
+      ],
+      "tags": [
+        "total variation",
+        "mobile robot"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-true-vs-surrogate",
+      "lecture": 10,
+      "order": 10,
+      "title": "True Objective vs Surrogate Objective",
+      "description": "예시 함수 J(x) = 1 + 1.2x − 1.1x²와 L(x) = 1 + 1.2x를 같은 그래프에 그리고 policy 업데이트 크기를 조절해 기존·예측·실제 성능을 비교하며, 작은 업데이트에서는 근사가 개선 방향을 잘 반영하지만 큰 업데이트에서는 실제 성능이 떨어질 수 있음을 보여주는 위젯 (PPO의 실제 목적함수나 보장식이 아님).",
+      "path": "lectures/lecture-10/true-vs-surrogate.html",
+      "concepts": [
+        "surrogate objective"
+      ],
+      "tags": [
+        "trust region"
+      ],
+      "added": "2026-12-26"
     }
   ]
 }

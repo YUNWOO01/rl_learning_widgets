@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temporal Separation of the Importance Weight · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="trajectory 타임라인에서 현재 시점 t를 골라 과거·현재 상태·행동 확률 보정(1…t, 파랑)과 미래 reward-to-go 보정(t+1…t′, 주황)을 나누고, 현재 행동의 비율이 두 weight에 중복되지 않음을 수식과 표로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html" aria-current="page">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 5</div>
+      <h1>Temporal Separation of the Importance Weight</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 과거는 “여기까지 올 확률”, 미래는 “앞으로 받을 보상”</h2>
+      <p>trajectory 전체 weight(④)를 그대로 쓰지 않고 시점마다 나눠 보면, 시점 t의 gradient 항 ∇log π(a<sub>t</sub>|s<sub>t</sub>)에 필요한 보정은 두 부분입니다. (1) s<sub>t</sub>에 도달하고 a<sub>t</sub>를 고를 확률이 바뀐 것 — 1부터 t까지의 비율. (2) a<sub>t</sub> 이후의 보상이 새 policy에서 얼마나 달라지는지 — t+1부터 그 보상 시점까지의 비율. 미래의 행동은 과거에 영향을 줄 수 없으므로(causality) 과거 보상에는 보정이 필요 없습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Temporal Separation of the Importance Weight widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 시점 t의 gradient 항에는 두 종류의 importance weight가 붙습니다. 과거·현재(1…t)의 비율은 “s<sub>t</sub>, a<sub>t</sub>에 도달할 확률”을, 미래(t+1…t′)의 비율은 “그 뒤의 reward-to-go”를 보정합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>현재 시점 t를 기준으로 trajectory를 과거·현재와 미래로 나눈다.</li><li>ρ<sub>t</sub>가 두 weight에 중복으로 들어가지 않음을 확인한다.</li><li>미래 보정을 없애면 무엇이 근사되는지(⑦, ⑧) 연결한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">∇<sub>θ′</sub><var>J</var>(θ′) = E<sub>τ~<var>p</var><sub>θ</sub></sub>[ Σ<sub><var>t</var>=1</sub><sup><var>H</var></sup> ∇<sub>θ′</sub>log π<sub>θ′</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>) <span class="t-blue">( Π<sub><var>t</var>′=1</sub><sup><var>t</var></sup> ρ<sub><var>t</var>′</sub> )</span> ( Σ<sub><var>t</var>′=<var>t</var></sub><sup><var>H</var></sup> <var>r</var>(<var>s</var><sub><var>t</var>′</sub>, <var>a</var><sub><var>t</var>′</sub>) <span class="t-orange">Π<sub><var>t</var>″=<var>t</var>+1</sub><sup><var>t</var>′</sup> ρ<sub><var>t</var>″</sub></span> ) ], &nbsp; ρ<sub><var>k</var></sub> = π<sub>θ′</sub>(<var>a</var><sub><var>k</var></sub>|<var>s</var><sub><var>k</var></sub>) / π<sub>θ</sub>(<var>a</var><sub><var>k</var></sub>|<var>s</var><sub><var>k</var></sub>)</div>
+        <div class="eq eq--wrap"><span class="t-blue">파랑 = 과거·현재 상태·행동 확률 보정 (1 … t)</span> &nbsp;·&nbsp; <span class="t-orange">주황 = 미래 reward-to-go 보정 (t+1 … t′)</span> &nbsp;— 미래 곱은 t+1부터 시작해 ρ<sub>t</sub>를 다시 곱하지 않습니다</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title">Trajectory 타임라인</div>
+        <svg class="viz" id="tl" role="img" aria-label="현재 시점 기준으로 과거·현재와 미래 구간을 나눈 trajectory 타임라인"></svg>
+      </div>
+      <div class="panel">
+        <div class="panel__title">시점 t의 항에서 각 보상에 붙는 weight</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2"><div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Trajectory 길이 H</span><span class="hint">2 – 12</span></label>
+              <div class="control__row"><input type="range" id="H" min="2" max="12" step="1" value="8"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="t"><span class="name">현재 시점 t</span><span class="hint">1 – 12</span></label>
+              <div class="control__row"><input type="range" id="t" min="1" max="12" step="1" value="4"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="spread"><span class="name">시점별 비율의 변동 폭</span><span class="hint">0 – 0.4</span></label>
+              <div class="control__row"><input type="range" id="spread" min="0" max="0.4" step="0.01" value="0.15"><input type="number" data-for="spread" step="0.01" aria-label="spread 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="seed"><span class="name">비율 seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="seed 값"></div>
+            </div></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>ρ<sub>t</sub>는 한 번만.</b> 파란 곱(1…t)에 들어가고 주황 곱은 t+1부터라, 표의 “ρ<sub>t</sub> 사용 횟수”는 항상 1입니다. t′ = t인 보상의 미래 weight는 빈 곱 = 1입니다.</li>
+        <li><b>두 곱 모두 길어질 수 있습니다.</b> t가 크면 파란 곱이, H − t가 크면 주황 곱이 ④처럼 폭발합니다.</li>
+        <li><b>⑦의 두 근사.</b> 파란 곱을 “상태 weight(1…t−1) × 행동 weight(ρ<sub>t</sub>)”로 나누고, 상태 weight와 주황 곱을 버리면 ρ<sub>t</sub> 하나만 남습니다.</li>
+        <li><b>가정.</b> 시점별 비율은 seed로 만든 예시 값 exp(변동 폭 × 𝒩(0, 1))입니다. 보상 값은 weight만 보기 위해 표시하지 않았습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { H: RLW.control('H', onH), t: RLW.control('t', update), spread: RLW.control('spread', update), seed: RLW.control('seed', update) };
+      function onH() { if (ctl.t.get() > ctl.H.get()) ctl.t.set(ctl.H.get(), true); update(); }
+      function update() {
+        const H = ctl.H.get(), t = Math.min(ctl.t.get(), H), sp = ctl.spread.get(), rng = M.makeRng(ctl.seed.get() * 17 + 3), rho = [null];
+        for (let k = 1; k <= 12; k++) rho.push(Math.exp(sp * M.randn(rng)));
+        const prod = (a, b) => { let p = 1; for (let k = a; k <= b; k++) p *= rho[k]; return p; }, past = prod(1, t);
+        const futs = []; for (let tp = t; tp <= H; tp++) futs.push([tp, prod(t + 1, tp)]);
+        const uses = 1 + 0; // ρ_t은 과거 곱에만
+        document.getElementById('stats').innerHTML = [stat('과거·현재 weight Π<sub>1..t</sub> ρ', fmt(past, 3), 'blue'), stat('= 상태 weight Π<sub>1..t−1</sub> × 행동 weight ρ<sub>t</sub>', fmt(prod(1, t - 1), 3) + ' × ' + fmt(rho[t], 3), ''), stat('가장 먼 미래 weight Π<sub>t+1..H</sub> ρ', fmt(prod(t + 1, H), 3), 'orange'), stat('ρ<sub>t</sub> 사용 횟수', String(uses), 'green')].join('');
+        const el = document.getElementById('tl'); clear(el); const W = Math.max(320, Math.min(760, el.clientWidth || 760)), Hh = 150, L = 16, bw = (W - 2 * L) / H; el.setAttribute('viewBox', '0 0 ' + W + ' ' + Hh);
+        for (let k = 1; k <= H; k++) { const x = L + (k - 1) * bw, cur = k === t, pastK = k <= t;
+          svg('rect', { x: x + 2, y: 40, width: bw - 4, height: 46, rx: 6, class: (pastK ? 'fill-blue-bg stroke-blue' : 'fill-orange-bg stroke-orange'), 'stroke-width': cur ? 3.5 : 1.2 }, el);
+          svg('text', { x: x + bw / 2, y: 60, 'text-anchor': 'middle', 'font-size': 11, class: 't-strong', text: 's' + k + ', a' + k }, el);
+          svg('text', { x: x + bw / 2, y: 78, 'text-anchor': 'middle', 'font-size': 10.5, class: pastK ? 'fill-blue' : 'fill-orange', text: 'ρ=' + fmt(rho[k], 2) }, el);
+          if (cur) svg('text', { x: x + bw / 2, y: 30, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, class: 'fill-blue', text: '현재 t = ' + t }, el); }
+        const xb = L + t * bw;
+        svg('path', { d: 'M' + (L + 2) + ',96 v8 H' + (xb - 2) + ' v-8', fill: 'none', class: 'stroke-blue', 'stroke-width': 2 }, el);
+        svg('text', { x: (L + xb) / 2, y: 120, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-blue', text: '과거·현재 보정 Π₁..t = ' + fmt(past, 2) }, el);
+        if (t < H) { svg('path', { d: 'M' + (xb + 2) + ',96 v8 H' + (W - L - 2) + ' v-8', fill: 'none', class: 'stroke-orange', 'stroke-width': 2 }, el);
+          svg('text', { x: (xb + W - L) / 2, y: 120, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange', text: '미래 보정 Π(t+1..t′)' }, el); }
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>보상 시점 t′</th><th class="t-blue">과거·현재 weight</th><th class="t-orange">미래 weight Π<sub>t+1..t′</sub></th><th>보상 r<sub>t′</sub>에 곱해지는 전체 weight</th></tr></thead><tbody>' +
+          futs.map(([tp, f]) => '<tr><td class="mono">' + tp + (tp === t ? ' (현재)' : '') + '</td><td class="mono t-blue">' + fmt(past, 3) + '</td><td class="mono t-orange">' + (tp === t ? '1 (빈 곱)' : fmt(f, 3)) + '</td><td class="mono"><b>' + fmt(past * f, 3) + '</b> = Π<sub>1..' + tp + '</sub> ρ</td></tr>').join('') + '</tbody>';
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

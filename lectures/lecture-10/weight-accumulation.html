@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accumulation of the Importance Weight: r^H · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="시점별 행동 확률 비율 r과 trajectory 길이 H를 조절해 전체 trajectory를 보정하는 importance weight r^H가 시점에 따라 지수적으로 누적되는 모습을 선형·로그 스케일로 보여주고, 현재 행동만 보정하는 방식과 비교하는 위젯 (일정한 비율 가정)">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html" aria-current="page">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 4</div>
+      <h1>Accumulation of the Importance Weight: r^H</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 1.05도 50번 곱하면 11.5</h2>
+      <p>trajectory 전체에 대한 importance weight는 시점마다의 행동 확률 비율을 모두 곱한 것입니다(③). 각 비율이 1에 가까워도, 로봇 작업처럼 수십~수백 step이 이어지면 곱은 엄청나게 커지거나 0에 가까워집니다. 그러면 소수의 trajectory가 gradient를 지배하거나 대부분의 데이터가 무시되어 분산이 폭발합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Accumulation of the Importance Weight: r^H widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> trajectory 전체를 보정하는 importance weight는 시점별 비율의 곱이라 길이 H에 대해 지수적으로 커지거나 0으로 줄어듭니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>r<sup>H</sup>가 r이 1에서 조금만 벗어나도 폭발·소멸함을 확인한다.</li><li>현재 행동만 보정하는 weight r과 비교한다.</li><li>왜 두 가지 근사(⑦)가 필요한지 동기를 얻는다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">전체 trajectory 보정: <var>w</var><sub>traj</sub> = Π<sub><var>t</var>=1</sub><sup><var>H</var></sup> π<sub>θ′</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>) / π<sub>θ</sub>(<var>a</var><sub><var>t</var></sub>|<var>s</var><sub><var>t</var></sub>) = <var>r</var><sup><var>H</var></sup> &nbsp;(모든 시점 비율이 <var>r</var>이라고 가정) &nbsp;·&nbsp; 현재 행동만 보정: <var>w</var><sub>now</sub> = <var>r</var></div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel">
+        <div class="panel__title">시점에 따른 누적 importance weight</div>
+        <svg class="viz" id="chart" role="img" aria-label="time step에 따른 누적 importance weight"></svg>
+        <div class="legend" style="margin-top:6px"><span class="legend__item t-red">— <span class="muted">전체 trajectory 보정 r<sup>t</sup></span></span><span class="legend__item t-green">— <span class="muted">현재 행동만 보정 r</span></span><span class="legend__item t-gray">- - <span class="muted">weight = 1</span></span></div>
+      </div>
+      <div class="callout">이 위젯은 이해를 위해 <b>모든 시점의 비율이 같은 값 r</b>이라고 가정합니다. 실제 policy 비율은 시점마다 다르고 1보다 크기도 작기도 하지만, 곱이 길이에 대해 지수적으로 변하는 성질은 같습니다(9강 ⑧에서 무작위 비율로 확인).</div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" role="group" aria-label="세로축"><button type="button" class="btn" id="lin" aria-pressed="false">선형 스케일</button><button type="button" class="btn" id="log" aria-pressed="true">로그 스케일</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="r"><span class="name">시점별 비율 r</span><span class="hint">0.8 – 1.2</span></label>
+              <div class="control__row"><input type="range" id="r" min="0.8" max="1.2" step="0.01" value="1.05"><input type="number" data-for="r" step="0.01" aria-label="r 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Trajectory 길이 H</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="H" min="1" max="100" step="1" value="50"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값 r = 1.05, H = 50.</b> 전체 보정 weight는 1.05<sup>50</sup> ≈ 11.5이고, 현재 행동만 보정하면 1.05입니다.</li>
+        <li><b>r = 0.95면</b> 0.95<sup>50</sup> ≈ 0.077로, 그 trajectory는 거의 무시됩니다. 대칭처럼 보이는 1 ± 0.05가 곱에서는 전혀 대칭이 아닙니다(로그 스케일에서 대칭).</li>
+        <li><b>10배를 넘는 시점</b> t* = ln 10 / |ln r|. r = 1.1이면 약 24 step, r = 1.02면 약 116 step입니다.</li>
+        <li><b>해결 방향.</b> 미래 보정을 없애고(⑤, ⑦) 상태 분포 보정을 없애면 현재 행동의 비율 하나만 남습니다. 그 대가가 ⑧, ⑨의 근사 오차입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { r: RLW.control('r', update), H: RLW.control('H', update) }; let logS = true;
+      const bl = document.getElementById('lin'), bg = document.getElementById('log');
+      bl.addEventListener('click', () => { logS = false; bl.setAttribute('aria-pressed', 'true'); bg.setAttribute('aria-pressed', 'false'); update(); });
+      bg.addEventListener('click', () => { logS = true; bg.setAttribute('aria-pressed', 'true'); bl.setAttribute('aria-pressed', 'false'); update(); });
+      function update() {
+        const r = ctl.r.get(), H = ctl.H.get(), w = r ** H, ts = Math.abs(Math.log(r)) > 1e-12 ? Math.log(10) / Math.abs(Math.log(r)) : Infinity;
+        const ff = (x) => (x >= 1e4 || x < 1e-3 ? x.toExponential(2) : fmt(x, 3));
+        document.getElementById('stats').innerHTML = [stat('최종 weight r<sup>H</sup>', ff(w), w > 10 || w < 0.1 ? 'red' : 'blue'), stat('현재 행동만 보정 r', fmt(r, 2), 'green'), stat('log₁₀ r<sup>H</sup>', fmt(H * Math.log10(r), 2), ''), stat('10배(또는 1/10) 넘는 시점', Number.isFinite(ts) ? 't ≈ ' + fmt(ts, 1) : '없음 (r = 1)', '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = w > 10 ? '⚠ 이 trajectory 하나의 weight가 ' + ff(w) + '배입니다. batch에 이런 trajectory가 하나만 있어도 gradient를 지배합니다.' : w < 0.1 ? '⚠ weight가 ' + ff(w) + '로 거의 0입니다. 이 trajectory의 정보는 사실상 버려집니다.' : 'weight가 아직 [0.1, 10] 안입니다. H나 |r − 1|을 키워 보세요.';
+        v.className = w > 10 || w < 0.1 ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('chart'), W = Math.max(300, Math.min(760, el.clientWidth || 760)), pts = Array.from({ length: H + 1 }, (_, t) => [t, r ** t]);
+        if (logS) { const lv = pts.map(([, y]) => Math.log10(y)), lo = Math.min(-0.5, ...lv), hi = Math.max(0.5, ...lv);
+          RLW.xyChart(el, { width: W, height: 240, xDomain: [0, H], yDomain: [lo - 0.1, hi + 0.1], xLabel: 'time step t', yLabel: 'weight (log₁₀)', yFormat: (q) => '10^' + fmt(q, 1), xFormat: (q) => fmt(q, 0),
+            lines: [{ points: pts.map(([t, y]) => [t, Math.log10(y)]), className: 'stroke-red', width: 2.5 }, { points: [[0, Math.log10(r)], [H, Math.log10(r)]], className: 'stroke-green', width: 2 }], hlines: [{ y: 0, className: 'stroke-gray', label: '1', textClass: 'label-muted' }], points: [{ x: H, y: Math.log10(w), className: 'fill-red', r: 5 }] }); }
+        else { const hi = Math.max(1.5, w, r);
+          RLW.xyChart(el, { width: W, height: 240, xDomain: [0, H], yDomain: [0, hi * 1.05], xLabel: 'time step t', yLabel: 'weight', yFormat: (q) => fmt(q, 1), xFormat: (q) => fmt(q, 0),
+            lines: [{ points: pts, className: 'stroke-red', width: 2.5 }, { points: [[0, r], [H, r]], className: 'stroke-green', width: 2 }], hlines: [{ y: 1, className: 'stroke-gray', label: '1', textClass: 'label-muted' }], points: [{ x: H, y: w, className: 'fill-red', r: 5 }] }); }
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); bg.click(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>State-Action Marginal Distribution · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="서로 다른 세 경로를 거쳐 같은 시점에 같은 상태에 도달하는 로봇 그래프에서 경로 확률을 조절해 상태 방문 확률과 다른 상태로 가는 나머지 확률을 계산하고, state-action marginal을 state 확률과 조건부 행동 확률의 곱으로 분해하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html" aria-current="page">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 6</div>
+      <h1>State-Action Marginal Distribution</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 상태 확률은 경로들의 합</h2>
+      <p>off-policy gradient의 정확한 식에는 상태 weight p<sub>θ′</sub>(s<sub>t</sub>)/p<sub>θ</sub>(s<sub>t</sub>)가 들어갑니다. 그런데 p(s<sub>t</sub>)는 한 trajectory의 확률이 아니라, 그 상태에 도달하는 <b>모든 경로</b>의 확률을 더한 marginal입니다. 로봇 팔이 테이블 앞(상태 X)에 가는 길이 여러 개라면, 각 경로의 확률이 policy에 따라 바뀌고 그 합도 바뀝니다. 이 위젯에서는 경로 3개로 이 합과 분해를 직접 계산합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="State-Action Marginal Distribution widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 같은 시점 t에 같은 상태 s에 도달하는 경로는 여러 개입니다. state marginal p(s<sub>t</sub>)는 그 모든 경로 확률의 합이고, state-action marginal은 p(s<sub>t</sub>, a<sub>t</sub>) = p(s<sub>t</sub>) · π(a<sub>t</sub>|s<sub>t</sub>)로 나뉩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>여러 경로의 확률을 더해 상태 방문 확률을 계산한다.</li><li>state-action marginal을 state 확률과 조건부 행동 확률로 분해한다.</li><li>state weight p<sub>θ′</sub>(s<sub>t</sub>)/p<sub>θ</sub>(s<sub>t</sub>)는 모든 경로를 알아야 해서 계산이 어렵다는 점을 이해한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap"><var>p</var>(<var>s</var><sub>2</sub> = X) = Σ<sub>경로 <var>i</var></sub> π(<var>m</var><sub><var>i</var></sub>|<var>s</var><sub>0</sub>) · <var>p</var>(X|<var>m</var><sub><var>i</var></sub>) &nbsp;·&nbsp; <var>p</var>(X, <var>a</var>) = <var>p</var>(X) · π(<var>a</var>|X)</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title">로봇이 상태 X(테이블 앞)에 도달하는 경로 — 두께 ∝ 확률</div>
+        <svg class="viz" id="g" role="img" aria-label="세 경로를 거쳐 상태 X 또는 다른 상태에 도달하는 그래프"></svg>
+      </div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">p(s₂) 구성 — 경로별 기여</div><svg class="viz" id="bar" role="img" aria-label="경로별 상태 방문 확률 기여"></svg></div>
+        <div class="panel"><div class="panel__title">State-action marginal의 분해</div><div class="table-wrap"><table class="data" id="tbl"></table></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2">
+          <div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name">경로 1로 출발 π(m₁|s₀)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q1" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="q1" step="0.01" aria-label="q1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q2"><span class="name">경로 2로 출발 π(m₂|s₀)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q2" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="q2" step="0.01" aria-label="q2 값"></div>
+            </div>
+          <div class="control accent-gray">
+              <label class="control__label" for="p1"><span class="name">m₁ → X 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p1" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="p1" step="0.01" aria-label="p1 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="p2"><span class="name">m₂ → X 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p2" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="p2" step="0.01" aria-label="p2 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="p3"><span class="name">m₃ → X 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p3" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="p3" step="0.01" aria-label="p3 값"></div>
+            </div>
+          <div class="control accent-green">
+              <label class="control__label" for="pa"><span class="name">X에서 “파지” 행동 확률 π(a|X)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pa" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="pa" step="0.01" aria-label="pa 값"></div>
+            </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 경로 확률 0.5 × 0.6 = 0.30, 0.3 × 0.8 = 0.24, 0.2 × 0.2 = 0.04, 합 p(X) = 0.58. 나머지 0.42는 다른 상태로 가는 경로입니다. π(파지|X) = 0.7이면 p(X, 파지) = 0.406.</li>
+        <li><b>출발 확률은 합이 1.</b> 경로 3의 출발 확률은 1 − π(m₁) − π(m₂)로 자동 계산되며, 두 슬라이더의 합이 1을 넘으면 경로 2를 줄입니다.</li>
+        <li><b>state weight가 어려운 이유.</b> 실제 환경에서는 경로가 셀 수 없이 많고 dynamics p(X|m)도 모르므로 p<sub>θ</sub>(s<sub>t</sub>)를 직접 계산할 수 없습니다. 반면 π(a|s)는 policy이므로 바로 계산됩니다 — 그래서 ⑦에서 상태 weight를 버리고 행동 weight만 남깁니다.</li>
+        <li><b>가정.</b> 경로가 3개뿐인 설명용 예시입니다. 9강 ⑨에서 상태 비율 × 행동 비율을 숫자로 비교할 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { q1: RLW.control('q1', onQ1), q2: RLW.control('q2', onQ2), p1: RLW.control('p1', update), p2: RLW.control('p2', update), p3: RLW.control('p3', update), pa: RLW.control('pa', update) };
+      function onQ1() { if (ctl.q1.get() + ctl.q2.get() > 1) ctl.q2.set(+(1 - ctl.q1.get()).toFixed(2), true); update(); }
+      function onQ2() { if (ctl.q1.get() + ctl.q2.get() > 1) ctl.q2.set(+(1 - ctl.q1.get()).toFixed(2), true); update(); }
+      function update() {
+        const q = [ctl.q1.get(), ctl.q2.get()]; q.push(Math.max(0, 1 - q[0] - q[1])); const p = [ctl.p1.get(), ctl.p2.get(), ctl.p3.get()], pa = ctl.pa.get();
+        const path = q.map((x, i) => x * p[i]), pX = path.reduce((a, b) => a + b, 0), f = (x) => fmt(x, 3);
+        document.getElementById('stats').innerHTML = [stat('경로 1 · 2 · 3 확률', path.map(f).join(' · '), 'blue'), stat('p(s₂ = X) = 합', f(pX), 'blue'), stat('다른 상태로', f(1 - pX), ''), stat('p(X, 파지) = p(X)·π(a|X)', f(pX) + ' × ' + fmt(pa, 2) + ' = ' + f(pX * pa), 'green')].join('');
+        const el = document.getElementById('g'); clear(el); const W = Math.max(320, Math.min(760, el.clientWidth || 760)), H = 250; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const S0 = [50, 125], Ms = [[W * 0.42, 45], [W * 0.42, 125], [W * 0.42, 205]], X = [W - 120, 90], O = [W - 120, 200];
+        const edge = (a, b, w, cls, lab) => { svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls, 'stroke-width': Math.max(0.6, 2 + 14 * w), 'stroke-linecap': 'round', opacity: w > 0 ? 0.75 : 0.2 }, el); if (lab) svg('text', { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 6, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: lab }, el); };
+        Ms.forEach((m, i) => { edge(S0, m, q[i], 'stroke-blue', fmt(q[i], 2)); edge(m, X, q[i] * p[i], 'stroke-green', fmt(p[i], 2)); edge(m, O, q[i] * (1 - p[i]), 'stroke-gray', fmt(1 - p[i], 2)); });
+        const node = (c, t, cls, sub) => { svg('circle', { cx: c[0], cy: c[1], r: 22, class: cls, 'stroke-width': 2 }, el); svg('text', { x: c[0], y: c[1] + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: t }, el); if (sub) svg('text', { x: c[0], y: c[1] + 38, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: sub }, el); };
+        node(S0, 's₀', 'fill-bg stroke-border', '시작'); Ms.forEach((m, i) => node(m, 'm' + (i + 1), 'fill-bg stroke-border', '경로 ' + (i + 1)));
+        node(X, 'X', 'fill-green-bg stroke-green', 'p = ' + f(pX)); node(O, '기타', 'fill-gray-bg stroke-gray', 'p = ' + f(1 - pX));
+        svg('line', { x1: X[0] + 22, y1: X[1], x2: W - 20, y2: X[1], class: 'stroke-green', 'stroke-width': 2 + 10 * pX * pa }, el);
+        svg('text', { x: W - 22, y: X[1] - 8, 'text-anchor': 'end', 'font-size': 11, class: 'fill-green', text: '파지 ' + fmt(pa, 2) }, el);
+        const be = document.getElementById('bar');
+        RLW.barChart(be, [{ label: '경로 1', value: path[0], className: 'fill-blue', valueLabel: f(path[0]) }, { label: '경로 2', value: path[1], className: 'fill-blue', valueLabel: f(path[1]) }, { label: '경로 3', value: path[2], className: 'fill-blue', valueLabel: f(path[2]) }, { label: '합 p(X)', value: pX, className: 'fill-green', valueLabel: f(pX) }, { label: '기타', value: 1 - pX, className: 'fill-gray', valueLabel: f(1 - pX) }],
+          { domain: [0, 1.05], width: Math.max(260, Math.min(440, be.clientWidth || 440)), height: 200 });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>항</th><th>값</th><th>계산하려면</th></tr></thead><tbody>' +
+          '<tr><th>p(X) — state marginal</th><td class="mono">' + f(pX) + '</td><td>모든 경로의 확률 (dynamics 포함)</td></tr>' +
+          '<tr><th>π(파지|X) — 조건부 행동</th><td class="mono">' + fmt(pa, 3) + '</td><td>policy만 (바로 계산)</td></tr>' +
+          '<tr><th>p(X, 파지) = 곱</th><td class="mono"><b>' + f(pX * pa) + '</b></td><td>둘 다</td></tr>' +
+          '<tr><th>p(X, 다른 행동)</th><td class="mono">' + f(pX * (1 - pa)) + '</td><td>—</td></tr></tbody>';
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
