@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aligning Two Stochastic Policies with a Shared Seed · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="stochastic policy를 random seed를 받아 행동을 내는 함수로 보고, 독립 seed·같은 seed·최적 정렬의 세 방법에서 old와 new가 다른 행동을 할 확률을 비교해 최적 정렬(maximal coupling)에서 불일치 확률이 TV divergence와 같아짐을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html" aria-current="page">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 20 · 슬라이드 12</div>
+      <h1>Aligning Two Stochastic Policies with a Shared Seed</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 확률적인 두 policy가 “다르게 행동할 확률”이란</h2>
+      <p>둘 다 확률적이면 같은 policy끼리도 매번 다른 행동이 나올 수 있습니다. 그래서 강의에서는 policy를 “random seed를 받아 행동을 내는 함수”로 봅니다. seed를 행동에 배정하는 방법은 여러 가지이므로, 두 policy가 같은 seed에서 최대한 같은 행동을 내도록 고릅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Aligning Two Stochastic Policies with a Shared Seed widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> TV(old, new) ≤ ε이면, 각자의 행동 분포를 그대로 유지하면서 다르게 행동할 확률을 ε 이하로 만드는 정렬이 존재합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>같은 seed라도 배정 방법에 따라 불일치 확률이 달라짐을 본다.</li><li>최적 정렬의 불일치 확률이 TV와 같음을 확인한다.</li><li>정렬은 증명 도구일 뿐 분포를 바꾸지 않음을 안다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">TV(π<sub>θ</sub>, π<sub>θ′</sub>) = ½ Σ<sub><var>a</var></sub> |π<sub>θ′</sub>(<var>a</var>|<var>s</var>) − π<sub>θ</sub>(<var>a</var>|<var>s</var>)| = <span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel"><div class="panel__title ">Seed u ∈ [0, 1] → 행동 배정 (위: old, 아래: new, 빨강: 서로 다른 구간)</div><svg class="viz" id="strip" role="img" aria-label="seed 구간별 old와 new의 행동"></svg><p class="faint" id="sn" style="margin:6px 0 0"></p></div><div class="grid-2"><div class="panel"><div class="panel__title ">행동 확률: old(주황) vs new(파랑)</div><svg class="viz" id="pb" role="img" aria-label="행동별 확률"></svg></div><div class="panel"><div class="panel__title ">다르게 행동할 확률</div><svg class="viz" id="mb" role="img" aria-label="정렬 방법별 불일치 확률"></svg></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="mode" role="group" aria-label="정렬 방법"><button type="button" data-v="maximal" aria-pressed="true">최적 정렬</button><button type="button" data-v="cdf" aria-pressed="false">같은 seed, 순서대로</button><button type="button" data-v="independent" aria-pressed="false">독립 seed</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-orange">
+              <label class="control__label" for="p0"><span class="name">old: 왼쪽 비율</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0" max="1" step="0.05" value="0.5"><input type="number" data-for="p0" step="0.05" aria-label="old: 왼쪽 비율 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="p1"><span class="name">old: 직진 비율</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p1" min="0" max="1" step="0.05" value="0.3"><input type="number" data-for="p1" step="0.05" aria-label="old: 직진 비율 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q0"><span class="name">new: 왼쪽 비율</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q0" min="0" max="1" step="0.05" value="0.3"><input type="number" data-for="q0" step="0.05" aria-label="new: 왼쪽 비율 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name">new: 직진 비율</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q1" min="0" max="1" step="0.05" value="0.4"><input type="number" data-for="q1" step="0.05" aria-label="new: 직진 비율 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="u"><span class="name">seed u</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="u" min="0" max="1" step="0.01" value="0.55"><input type="number" data-for="u" step="0.01" aria-label="seed u 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> old = (0.5, 0.3, 0.2), new = (0.3, 0.4, 0.3)이면 TV = 0.2입니다. 최적 정렬에서는 20%만 다르게 행동하지만, 독립 seed에서는 67%가 다릅니다.</li>
+        <li><b>최적 정렬의 방법.</b> 두 확률의 겹치는 부분 min(old, new)에 같은 seed 구간을 먼저 배정합니다. 겹친 길이가 1 − TV이고, 나머지 구간에서만 행동이 갈립니다.</li>
+        <li><b>왜 필요한가.</b> “다르게 행동할 확률 ≤ ε”만 있으면 deterministic policy의 증명(⑲)을 그대로 쓸 수 있습니다.</li>
+        <li><b>슬라이드 메모.</b> 슬라이드의 “agrees with probability ε”는 오타이며, 교수님이 강의에서 “일치할 확률이 1 − ε”으로 정정했습니다. TV의 합도 상태가 아니라 행동에 대한 합입니다.</li>
+        <li><b>입력.</b> 세 비율의 합이 1을 넘으면 1이 되도록 나누고, 남는 확률은 오른쪽에 줍니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function pairBars(el, A, B, labels, W, H) {
+        clear(el); el.setAttribute('viewBox', '0 0 ' + W + ' ' + H); const m = { l: 32, r: 8, t: 18, b: 24 }, y = RLW.linearScale(0, 1, H - m.b, m.t), bw = (W - m.l - m.r) / A.length, gx = svg('g', { class: 'grid' }, el), ga = svg('g', { class: 'axis' }, el);
+        [0, 0.5, 1].forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t) }, gx); svg('text', { x: m.l - 5, y: y(t) + 4, 'text-anchor': 'end', text: fmt(t, 1) }, ga); });
+        labels.forEach((l, i) => { const cx = m.l + bw * (i + 0.5), w = Math.min(26, bw * 0.4); [[A[i], 'orange', -w], [B[i], 'blue', 0]].forEach(([v, c, dx]) => { svg('rect', { x: cx + dx, y: y(v), width: w - 1, height: Math.max(0.5, y(0) - y(v)), class: 'fill-' + c }, el); if (v > 0.004) svg('text', { x: cx + dx + w / 2, y: y(v) - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: fmt(v, 2) }, el); }); svg('text', { x: cx, y: H - 7, 'text-anchor': 'middle', 'font-size': 11, text: l }, el); });
+      }
+
+      const ctl = {}; ['p0', 'p1', 'q0', 'q1', 'u'].forEach((k) => { ctl[k] = RLW.control(k, update); }); const mode = segment('mode', update), N = ['왼쪽', '직진', '오른쪽'];
+      const mk = (a, b) => { const s = Math.max(1, a + b); return [a / s, b / s, Math.max(0, 1 - (a + b) / s)]; };
+      function update() {
+        const P = mk(ctl.p0.get(), ctl.p1.get()), Q = mk(ctl.q0.get(), ctl.q1.get()), md = mode.get(), c = M.couplings(P, Q), u = Math.min(0.9999, ctl.u.get()), dis = c[md], sg = M.couplingSegments(P, Q, md);
+        $('eqv').innerHTML = '½(' + P.map((p, i) => fmt(Math.abs(p - Q[i]), 2)).join(' + ') + ') = ' + fmt(c.tv, 3);
+        const ao = M.couplingAct(sg.old, u), an = M.couplingAct(sg.nw, u);
+        $('stats').innerHTML = stat('TV(old, new)', fmt(c.tv, 3)) + stat('다르게 행동할 확률', fmt(dis, 3), dis > c.tv + 1e-9 ? 'red' : 'green') + stat('같게 행동할 확률', fmt(1 - dis, 3)) + stat('seed u = ' + fmt(u, 2), md === 'independent' ? '각자 다른 seed' : N[ao] + ' / ' + N[an], ao === an ? 'green' : 'red');
+        say(md === 'maximal' ? '최적 정렬: 다르게 행동할 확률 ' + fmt(dis, 3) + ' = TV. 이보다 작게 만드는 방법은 없습니다.' : md === 'cdf' ? '같은 seed를 쓰지만 행동을 순서대로만 배정했습니다. 불일치 ' + fmt(dis, 3) + (dis > c.tv + 1e-9 ? '로 TV(' + fmt(c.tv, 3) + ')보다 큽니다.' : '로 이 경우에는 TV와 같습니다.') : '두 policy가 서로 다른 seed를 씁니다. 불일치 ' + fmt(dis, 3) + '에는 policy 차이가 아닌 우연한 차이도 섞여 있습니다.', dis > c.tv + 1e-9);
+        const el = $('strip'), W = Math.max(300, Math.min(900, el.clientWidth || 700)), H = 128, L = 44, Rr = 12, x = (q) => L + q * (W - L - Rr); clear(el); el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const fills = ['fill-orange-bg', 'fill-gray-bg', 'fill-green-bg'];
+        const row = (segs, y, lab, cls) => { svg('text', { x: 4, y: y + 22, 'font-size': 12, 'font-weight': 650, class: cls, text: lab }, el); segs.forEach((s) => { svg('rect', { x: x(s.u0), y, width: Math.max(0, x(s.u1) - x(s.u0)), height: 34, class: fills[s.a] + ' stroke-border', 'stroke-width': 1 }, el); if (x(s.u1) - x(s.u0) > 34) svg('text', { x: (x(s.u0) + x(s.u1)) / 2, y: y + 22, 'text-anchor': 'middle', 'font-size': 12, class: 't-strong', text: N[s.a] }, el); }); };
+        row(sg.old, 8, 'old', 'fill-orange'); row(sg.nw, 62, 'new', 'fill-blue');
+        if (md !== 'independent') { const cuts = [...new Set(sg.old.concat(sg.nw).flatMap((s) => [s.u0, s.u1]))].sort((a, b) => a - b); for (let i = 0; i + 1 < cuts.length; i++) { const m = (cuts[i] + cuts[i + 1]) / 2; if (cuts[i + 1] - cuts[i] > 1e-9 && M.couplingAct(sg.old, m) !== M.couplingAct(sg.nw, m)) svg('rect', { x: x(cuts[i]), y: 45, width: x(cuts[i + 1]) - x(cuts[i]), height: 14, class: 'fill-red' }, el); }
+          svg('line', { x1: x(u), x2: x(u), y1: 2, y2: 102, class: 'stroke-green', 'stroke-width': 2.5 }, el); svg('text', { x: x(u), y: 118, 'text-anchor': u > 0.9 ? 'end' : u < 0.1 ? 'start' : 'middle', 'font-size': 12, class: 'fill-green', text: 'u = ' + fmt(u, 2) }, el); }
+        $('sn').textContent = md === 'independent' ? 'old와 new가 각자 seed를 뽑으므로 위아래 구간을 맞춰 비교할 수 없습니다.' : '초록 선(seed u)이 위아래에서 같은 행동을 가리키면 두 policy가 같은 행동을 합니다.';
+        pairBars($('pb'), P, Q, N, wOf('pb'), 175);
+        RLW.barChart($('mb'), [['maximal', '최적 정렬'], ['cdf', '순서대로'], ['independent', '독립 seed']].map(([k, l]) => ({ label: l, value: c[k], className: k === md ? 'fill-blue' : 'fill-gray', valueLabel: fmt(c[k], 2) })), { domain: [0, 1], width: wOf('mb'), height: 175 });
+      }
+      onReset(() => { mode.reset(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

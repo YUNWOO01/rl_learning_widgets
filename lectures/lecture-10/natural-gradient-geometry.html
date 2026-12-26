@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gradient vs Natural Gradient: Ball vs Ellipse · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="파라미터 2개의 공간에서 vanilla gradient의 원형 제약과 KL 제약을 2차 근사한 Fisher 타원을 겹쳐 그리고, 파라미터 민감도와 gradient 방향을 조절해 두 step의 실제 KL과 선형 목적함수 개선량을 비교하며 step size 공식의 F와 F⁻¹ 차이까지 확인하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html" aria-current="page">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 24 · 슬라이드 24–28</div>
+      <h1>Gradient vs Natural Gradient: Ball vs Ellipse</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 파라미터를 같은 거리만큼 움직여도 policy가 바뀌는 정도는 다르다</h2>
+      <p>gradient ascent는 “파라미터 거리 ‖θ′ − θ‖² ≤ ε 안에서 가장 좋은 곳”으로 갑니다. 하지만 지키고 싶은 것은 policy 사이의 KL입니다. 어떤 파라미터는 조금만 바꿔도 확률이 크게 변합니다. KL을 2차로 근사하면 허용 영역이 원이 아니라 타원이 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Gradient vs Natural Gradient: Ball vs Ellipse widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 선형 목적함수를 타원 ½ΔᵀFΔ ≤ ε 안에서 최대화하면 방향이 F⁻¹∇J가 됩니다. 민감한 방향으로는 조금, 둔감한 방향으로는 많이 움직입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>민감도가 다르면 원과 타원의 최적 방향이 달라짐을 본다.</li><li>같은 KL에서 natural gradient의 개선이 항상 크거나 같음을 확인한다.</li><li>step size의 분모가 F⁻¹이어야 KL = ε이 됨을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-blue">θ′ = θ + α F<sup>−1</sup>∇<var>J</var></span>, &nbsp; α = <span class="sq">√</span>( 2ε / (∇<var>J</var><sup>T</sup> F<sup>−1</sup> ∇<var>J</var>) ) = <span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">파라미터 공간 (배경 선: 선형 목적함수의 등고선)</div><svg class="viz" id="geo" role="img" aria-label="원과 타원, 두 gradient step"></svg><div class="legend"><span class="legend__item t-gray">━ vanilla: 원</span><span class="legend__item t-blue">━ natural: KL 타원</span></div></div><div class="panel"><div class="panel__title ">비교</div><div class='table-wrap'><table class='data' id='tb'></table></div><p class='faint' id='tn' style='margin:6px 0 0'></p></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="eqs">두 민감도를 같게 (F ∝ I)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-red">
+              <label class="control__label" for="a"><span class="name">축 1의 민감도</span><span class="hint">0.2 – 8</span></label>
+              <div class="control__row"><input type="range" id="a" min="0.2" max="8" step="0.1" value="5"><input type="number" data-for="a" step="0.1" aria-label="축 1의 민감도 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="b"><span class="name">축 2의 민감도</span><span class="hint">0.2 – 8</span></label>
+              <div class="control__row"><input type="range" id="b" min="0.2" max="8" step="0.1" value="0.5"><input type="number" data-for="b" step="0.1" aria-label="축 2의 민감도 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="phi"><span class="name">타원의 회전 (°)</span><span class="hint">-90 – 90</span></label>
+              <div class="control__row"><input type="range" id="phi" min="-90" max="90" step="5" value="25"><input type="number" data-for="phi" step="5" aria-label="타원의 회전 (°) 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="g"><span class="name">∇J의 방향 (°)</span><span class="hint">-180 – 180</span></label>
+              <div class="control__row"><input type="range" id="g" min="-180" max="180" step="5" value="40"><input type="number" data-for="g" step="5" aria-label="∇J의 방향 (°) 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">KL 제약 ε</span><span class="hint">0.02 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.02" max="0.5" step="0.01" value="0.2"><input type="number" data-for="eps" step="0.01" aria-label="KL 제약 ε 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 축 1이 축 2보다 10배 민감합니다. 원 위의 vanilla step은 KL 제약을 넘지만, natural step은 타원 위에 정확히 놓입니다.</li>
+        <li><b>두 민감도를 같게 하면</b> 타원도 원이 되어 두 방향이 같아집니다. natural gradient가 필요한 이유는 파라미터마다 민감도가 다르기 때문입니다.</li>
+        <li><b>공정한 비교.</b> 표의 “Vanilla, KL = ε으로”는 방향은 그대로 두고 길이만 조정한 것입니다. 같은 KL이라면 natural step의 개선량이 항상 크거나 같습니다.</li>
+        <li><b>슬라이드 메모.</b> 슬라이드 28·30에는 α의 분모가 ∇JᵀF∇J로 적혀 있습니다. 표의 마지막 줄처럼 그 값을 쓰면 KL이 ε과 맞지 않습니다. ½(αF⁻¹∇J)ᵀF(αF⁻¹∇J) = ε을 풀면 분모는 ∇JᵀF⁻¹∇J입니다.</li>
+        <li><b>가정.</b> ‖∇J‖ = 1로 두었고, KL은 2차 근사값입니다. 실제 신경망에서는 F를 만들지 않고 conjugate gradient로 F⁻¹∇J를 구합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function arrow(g, x1, y1, x2, y2, c, w) {
+        const L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.5) return; const ux = (x2 - x1) / L, uy = (y2 - y1) / L, h = Math.min(L * 0.6, 3 + w * 2.6), bx = x2 - ux * h, by = y2 - uy * h;
+        svg('line', { x1, y1, x2: bx, y2: by, class: 'stroke-' + c, 'stroke-width': w }, g); svg('polygon', { points: [[x2, y2], [bx - uy * h * 0.5, by + ux * h * 0.5], [bx + uy * h * 0.5, by - ux * h * 0.5]].map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' '), class: 'fill-' + c }, g);
+      }
+
+      const ctl = {}; ['a', 'b', 'phi', 'g', 'eps'].forEach((k) => { ctl[k] = RLW.control(k, update); });
+      function update() {
+        const e = ctl.eps.get(), rad = Math.PI / 180, r = M.natural2d(ctl.a.get(), ctl.b.get(), ctl.phi.get() * rad, ctl.g.get() * rad, e), f = (q) => fmt(q, 3);
+        const same = Math.abs(ctl.a.get() - ctl.b.get()) < 1e-9, ang = Math.acos(M.clamp((r.van[0] * r.nat[0] + r.van[1] * r.nat[1]) / Math.hypot(...r.van) / Math.hypot(...r.nat), -1, 1)) / rad;
+        $('eqv').textContent = f(r.al);
+        $('stats').innerHTML = stat('두 방향의 각도 차', fmt(ang, 1) + '°') + stat('Vanilla step의 KL', f(r.vanKL), r.vanKL > e + 1e-9 ? 'red' : '') + stat('Natural step의 KL', f(r.natKL), 'blue') + stat('같은 KL에서 개선량 비율', fmt(r.gainNat / r.gainVanScaled, 2) + '배', 'green');
+        say(same ? '민감도가 같아 타원이 원이 되었고, 두 방향이 같습니다.' : r.vanKL > e ? '⚠ vanilla step은 KL이 ' + f(r.vanKL) + '로 제약 ' + fmt(e, 2) + '을 넘습니다. 파라미터 거리만 제한했기 때문입니다.' : 'vanilla step은 KL 제약을 넘지 않지만, 같은 KL까지 움직이면 natural step의 개선이 ' + fmt(r.gainNat / r.gainVanScaled, 2) + '배입니다.', !same && r.vanKL > e);
+        const el = $('geo'), S = 340, R = 1.5, x = (q) => S / 2 + (q / R) * (S / 2 - 8), y = (q) => S / 2 - (q / R) * (S / 2 - 8); clear(el); el.setAttribute('viewBox', '0 0 ' + S + ' ' + S); el.style.maxWidth = '300px'; el.style.margin = '0 auto';
+        const id = 'geo-clip', cp = svg('clipPath', { id }, svg('defs', null, el)); svg('rect', { x: 0, y: 0, width: S, height: S }, cp); const g = svg('g', { 'clip-path': 'url(#' + id + ')' }, el);
+        for (let c = -2; c <= 2.01; c += 0.25) { const q = [r.g[0] * c, r.g[1] * c], t = [-r.g[1] * 3, r.g[0] * 3]; svg('line', { x1: x(q[0] - t[0]), y1: y(q[1] - t[1]), x2: x(q[0] + t[0]), y2: y(q[1] + t[1]), class: 'stroke-border', 'stroke-width': 1 }, g); }
+        svg('line', { x1: 0, x2: S, y1: y(0), y2: y(0), class: 'stroke-gray', 'stroke-width': 0.8 }, g); svg('line', { x1: x(0), x2: x(0), y1: 0, y2: S, class: 'stroke-gray', 'stroke-width': 0.8 }, g);
+        const rr = (Math.sqrt(e) / R) * (S / 2 - 8); svg('circle', { cx: x(0), cy: y(0), r: rr, fill: 'none', class: 'stroke-gray', 'stroke-width': 2.5 }, g);
+        const cs = Math.cos(ctl.phi.get() * rad), sn = Math.sin(ctl.phi.get() * rad), A = Math.sqrt((2 * e) / ctl.a.get()), B = Math.sqrt((2 * e) / ctl.b.get()), pts = []; for (let i = 0; i <= 100; i++) { const t = (i / 100) * 2 * Math.PI, u = A * Math.cos(t), w = B * Math.sin(t); pts.push(x(u * cs - w * sn).toFixed(1) + ',' + y(u * sn + w * cs).toFixed(1)); }
+        svg('polyline', { points: pts.join(' '), fill: 'none', class: 'stroke-blue', 'stroke-width': 2.5 }, g);
+        arrow(g, x(0), y(0), x(r.van[0]), y(r.van[1]), 'gray', 3); arrow(g, x(0), y(0), x(r.nat[0]), y(r.nat[1]), 'blue', 3);
+        svg('circle', { cx: x(0), cy: y(0), r: 5, class: 'fill-orange' }, g); svg('text', { x: x(0) + 8, y: y(0) + 16, 'font-size': 12, class: 'fill-orange halo', text: 'θ (old)' }, g);
+        const row = (n, k, q, c) => '<tr><th>' + n + '</th><td class="mono' + (Math.abs(k - e) > 1e-6 ? ' t-red' : ' t-green') + '">' + f(k) + '</td><td class="mono">' + (q === null ? '—' : f(q)) + '</td></tr>';
+        $('tb').innerHTML = '<thead><tr><th>Step</th><th>KL (목표 ' + fmt(e, 2) + ')</th><th>개선량</th></tr></thead><tbody>' + row('Vanilla (‖Δ‖² = ε)', r.vanKL, r.gainVan) + row('Vanilla, KL = ε으로', e, r.gainVanScaled) + row('Natural (분모 F⁻¹)', r.natKL, r.gainNat) + row('Natural (분모 F)', r.slideKL, r.gainNat * r.alSlide / r.al) + '</tbody>';
+        $('tn').textContent = '초록은 KL이 목표와 같은 경우, 빨강은 다른 경우입니다. 마지막 줄은 슬라이드 28에 적힌 분모 F를 그대로 쓴 결과입니다. 이때는 민감도에 따라 KL이 목표보다 작거나 커집니다.';
+      }
+      $('eqs').addEventListener('click', () => { ctl.b.set(ctl.a.get(), true); update(); });
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

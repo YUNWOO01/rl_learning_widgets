@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is This a Problem in Practice? A Two-Parameter Robot · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="r = −s² − a², a ~ N(ks, σ²)인 1차원 로봇 문제에서 (k, σ) 평면의 vanilla·natural policy gradient 방향을 정확한 식으로 그리고, 같은 출발점에서 두 방법의 학습 경로를 비교해 σ가 먼저 줄면서 k 학습이 멈추는 현상을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html" aria-current="page">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 25 · 슬라이드 29</div>
+      <h1>Is This a Problem in Practice? A Two-Parameter Robot</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 파라미터가 두 개뿐인 문제에서도 vanilla gradient는 막힐 수 있다</h2>
+      <p>직선 위의 로봇을 0으로 보내는 문제입니다. policy는 평균 ks, 표준편차 σ의 Gaussian이고 파라미터는 k(feedback 세기)와 σ(탐색 정도) 둘뿐입니다. 최적은 알맞은 음수 k와 σ = 0입니다. 그런데 vanilla gradient는 σ를 줄이는 데 거의 모든 step을 쓰고, k는 배우지 못한 채 멈춥니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Is This a Problem in Practice? A Two-Parameter Robot widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> σ가 작아지면 ∂J/∂σ가 ∂J/∂k보다 훨씬 커져 화살표가 모두 아래를 향합니다. F⁻¹을 곱하면 확률이 바뀌는 정도를 기준으로 균형이 맞아 화살표가 최적점을 향합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 방법의 화살표 방향을 비교한다.</li><li>같은 출발점에서 경로가 어디서 멈추는지 확인한다.</li><li>초기 상태가 넓게 퍼지면 문제가 완화됨을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><var>r</var>(<var>s</var>, <var>a</var>) = −<var>s</var>² − <var>a</var>², &nbsp; <var>a</var> ~ 𝒩(<var>k</var><var>s</var>, σ²), &nbsp; <var>s</var>′ = <var>s</var> + <var>a</var></div><div class="eq eq--wrap"><span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title t-gray">Vanilla policy gradient</div><svg class="viz" id="fv" role="img" aria-label="vanilla gradient 방향장과 경로"></svg></div><div class="panel"><div class="panel__title t-blue">Natural policy gradient</div><svg class="viz" id="fn" role="img" aria-label="natural gradient 방향장과 경로"></svg></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="play">▶ Play</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-green">
+              <label class="control__label" for="n"><span class="name">update 횟수</span><span class="hint">0 – 60</span></label>
+              <div class="control__row"><input type="range" id="n" min="0" max="60" step="1" value="25"><input type="number" data-for="n" step="1" aria-label="update 횟수 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="k"><span class="name">시작 k</span><span class="hint">-1.9 – -0.1</span></label>
+              <div class="control__row"><input type="range" id="k" min="-1.9" max="-0.1" step="0.05" value="-1.6"><input type="number" data-for="k" step="0.05" aria-label="시작 k 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="sg"><span class="name">시작 σ</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="sg" min="0.05" max="0.5" step="0.01" value="0.4"><input type="number" data-for="sg" step="0.01" aria-label="시작 σ 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="S0"><span class="name">초기 상태의 퍼짐 E[s₀²]</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="S0" min="0" max="1" step="0.01" value="0.01"><input type="number" data-for="S0" step="0.01" aria-label="초기 상태의 퍼짐 E[s₀²] 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(k = −1.6, σ = 0.4).</b> vanilla는 25번 안에 σ를 거의 0으로 만들지만 k는 −1.5 부근에 머뭅니다. natural은 최적값 k* ≈ −0.60에 도달합니다.</li>
+        <li><b>vanilla gradient가 틀린 것은 아닙니다.</b> 조건수가 나쁜 이차함수에서 gradient descent가 느린 것과 같은 문제입니다. 방향의 균형이 맞지 않을 뿐입니다.</li>
+        <li><b>초기 상태의 퍼짐을 키우면</b> 탐색이 없어도 여러 상태를 보게 되어 k의 신호가 남고, vanilla도 k를 어느 정도 배웁니다. 이 현상은 문제 설정에 따라 정도가 다릅니다.</li>
+        <li><b>강의 그림과의 차이.</b> 슬라이드의 그림은 Peters & Schaal(2008)의 결과입니다. 여기서는 s′ = s + a, γ = 0.95로 두고 직접 계산했으므로 최적 k와 축의 숫자가 그림과 다를 수 있습니다.</li>
+        <li><b>step의 크기.</b> vanilla는 매번 파라미터 거리 0.04, natural은 매번 KL 0.02(2차 근사)만큼 움직입니다. 두 방법의 속도보다 방향과 멈추는 위치를 비교하세요. σ는 0.01 이상으로 제한했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function arrow(g, x1, y1, x2, y2, c, w) {
+        const L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.5) return; const ux = (x2 - x1) / L, uy = (y2 - y1) / L, h = Math.min(L * 0.6, 3 + w * 2.6), bx = x2 - ux * h, by = y2 - uy * h;
+        svg('line', { x1, y1, x2: bx, y2: by, class: 'stroke-' + c, 'stroke-width': w }, g); svg('polygon', { points: [[x2, y2], [bx - uy * h * 0.5, by + ux * h * 0.5], [bx + uy * h * 0.5, by - ux * h * 0.5]].map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' '), class: 'fill-' + c }, g);
+      }
+
+      const G = 0.95, KS = M.lqrKstar(G); let ticking = false; const ctl = {}; ['k', 'sg', 'S0'].forEach((q) => { ctl[q] = RLW.control(q, () => { player.pause(); update(); }); }); ctl.n = RLW.control('n', () => { if (!ticking) player.pause(); update(); });
+      const player = RLW.Player({ button: $('play'), interval: 180, onStart: () => { if (ctl.n.get() >= 60) ctl.n.set(0, true); update(); }, onTick: () => { ticking = true; ctl.n.set(ctl.n.get() + 1); ticking = false; return ctl.n.get() < 60; } });
+      function field(el, kind, path, S0) {
+        const w = wOf(el.id), H = 240, c = RLW.xyChart(el, { width: w, height: H, xDomain: [-2, 0], yDomain: [0, 0.55], xLabel: 'k (feedback 세기)', yLabel: 'σ (탐색)', xFormat: (q) => fmt(q, 1), yFormat: (q) => fmt(q, 1), vlines: [{ x: KS, className: 'stroke-green', label: 'k* = ' + fmt(KS, 2), textClass: 'fill-green' }] });
+        const g = svg('g', { opacity: 0.55 }, el);
+        for (let i = 0; i < 11; i++) for (let j = 0; j < 7; j++) { const k = -1.9 + i * 0.18, s = 0.03 + j * 0.08, r = M.lqr1(k, s, S0, G); if (!r) continue; const d = kind === 'vanilla' ? r.g : r.nat, dx = c.x(d[0]) - c.x(0), dy = c.y(d[1]) - c.y(0), L = Math.hypot(dx, dy) || 1; arrow(g, c.x(k), c.y(s), c.x(k) + (dx / L) * 15, c.y(s) + (dy / L) * 15, kind === 'vanilla' ? 'gray' : 'blue', 1.3); }
+        svg('polyline', { points: path.map((p) => c.x(p[0]).toFixed(1) + ',' + c.y(p[1]).toFixed(1)).join(' '), fill: 'none', class: 'stroke-orange', 'stroke-width': 3 }, el);
+        const e = path[path.length - 1]; svg('circle', { cx: c.x(path[0][0]), cy: c.y(path[0][1]), r: 5, class: 'fill-bg stroke-orange', 'stroke-width': 2.5 }, el); svg('circle', { cx: c.x(e[0]), cy: c.y(e[1]), r: 6, class: 'fill-orange' }, el); svg('circle', { cx: c.x(KS), cy: c.y(0), r: 6, class: 'fill-green' }, el);
+      }
+      function update() {
+        const k = ctl.k.get(), sg = ctl.sg.get(), S0 = ctl.S0.get(), n = Math.round(ctl.n.get()), pv = M.lqrPath(k, sg, S0, G, n, 'vanilla', 0.04), pn = M.lqrPath(k, sg, S0, G, n, 'natural', 0.02), ev = pv[pv.length - 1], en = pn[pn.length - 1], f = (q) => fmt(q, 3), r = M.lqr1(ev[0], ev[1], S0, G);
+        $('eqv').innerHTML = 'vanilla의 현재 위치에서 ∂<var>J</var>/∂<var>k</var> = ' + fmt(r.g[0], 2) + ', ∂<var>J</var>/∂σ = ' + fmt(r.g[1], 2);
+        $('stats').innerHTML = stat('update 횟수', n) + stat('Vanilla (k, σ)', f(ev[0]) + ', ' + f(ev[1])) + stat('Natural (k, σ)', f(en[0]) + ', ' + f(en[1]), 'blue') + stat('최적 k*와의 거리', 'V ' + fmt(Math.abs(ev[0] - KS), 2) + ' / N ' + fmt(Math.abs(en[0] - KS), 2), 'green');
+        const stuck = ev[1] <= 0.05 && Math.abs(ev[0] - KS) > 0.2;
+        say(stuck ? '⚠ vanilla는 σ를 거의 다 줄였지만 k는 최적값에서 ' + f(Math.abs(ev[0] - KS)) + ' 떨어진 곳에 머뭅니다. 탐색이 사라져 k를 배울 신호가 약해졌습니다.' : n === 0 ? '두 방법이 같은 점에서 출발합니다. Play를 누르세요.' : 'natural은 k와 σ를 함께 바꾸며 최적점을 향합니다. 최적 k와의 거리는 vanilla ' + f(Math.abs(ev[0] - KS)) + ', natural ' + f(Math.abs(en[0] - KS)) + '입니다.', stuck);
+        field($('fv'), 'vanilla', pv, S0); field($('fn'), 'natural', pn, S0);
+      }
+      onReset(() => { player.pause(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

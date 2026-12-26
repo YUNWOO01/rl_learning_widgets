@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Lower Bound on the True Improvement · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="5개 상태의 복도 환경에서 old와 new policy를 섞는 비율을 조절하며 실제 개선량 J(θ′) − J(θ), old 상태 분포를 쓴 근사 Ā(θ′), 오차 항을 뺀 하한을 정확히 계산해, 하한이 최대가 되는 안전한 step과 상수 C를 최악값 H·r_max로 잡았을 때의 비관성을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html" aria-current="page">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 21 · 슬라이드 10, 13–14</div>
+      <h1>A Lower Bound on the True Improvement</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 근사를 얼마나 믿어도 되나</h2>
+      <p>로봇이 5칸 복도의 왼쪽 끝에서 출발하고 오른쪽 끝에 있으면 매 step 보상 1을 받습니다. old는 좌우를 반반 고르고, new는 비율 x만큼 “항상 오른쪽”을 섞습니다. old 데이터만으로 계산한 Ā(θ′)가 실제 개선량과 얼마나 다른지, 그리고 증명된 하한이 어디까지 개선을 보장하는지 비교합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="A Lower Bound on the True Improvement widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> J(θ′) − J(θ) ≥ Ā(θ′) − Σ<sub>t</sub> 2εtC. Ā가 커지는 속도보다 오차 항이 커지는 속도가 빨라지기 전까지만 개선이 보장됩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>실제 개선량, 근사 Ā, 하한의 순서를 확인한다.</li><li>하한이 최대가 되는 step이 실제로 좋은 step보다 훨씬 작음을 본다.</li><li>C를 어떻게 잡느냐가 보장을 좌우함을 이해한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-green"><var>J</var>(θ′) − <var>J</var>(θ)</span> ≥ <span class="t-blue">Ā(θ′)</span> − <span class="t-red">Σ<sub><var>t</var></sub> 2ε<var>t</var><var>C</var></span></div><div class="eq eq--wrap"><span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">작은 변화 확대: x = 0 – 0.12</div><svg class="viz" id="zm" role="img" aria-label="작은 변화에서의 개선량, 근사, 하한"></svg><div class="legend"><span class="legend__item t-green">━ 실제 개선량</span><span class="legend__item t-blue">━ 근사 Ā</span><span class="legend__item t-red">╌ 하한</span></div></div><div class="panel"><div class="panel__title ">전체 범위: x = 0 – 1</div><svg class="viz" id="fu" role="img" aria-label="전체 범위에서의 개선량, 근사, 하한"></svg></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="cm" role="group" aria-label="상수 C"><button type="button" data-v="tight" aria-pressed="true">C = 실제 최댓값 max|f|</button><button type="button" data-v="worst" aria-pressed="false">C = H·r_max (최악값)</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="x"><span class="name">x: new에 섞은 “항상 오른쪽”의 비율</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="x" min="0" max="1" step="0.005" value="0.03"><input type="number" data-for="x" step="0.005" aria-label="x: new에 섞은 “항상 오른쪽”의 비율 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(x = 0.03, ε = 0.015).</b> 하한이 거의 최대입니다. 여기까지는 개선이 수학적으로 보장됩니다. 하지만 실제 개선량은 x = 1까지 계속 커집니다. 교수님이 이 bound로 step size를 직접 정하지 말라고 한 이유입니다.</li>
+        <li><b>C를 H·r<sub>max</sub>로 바꾸면 하한이 항상 음수입니다.</b> Ā도 ε에 비례하고 오차 항도 ε에 비례하는데, 오차 쪽 계수가 훨씬 크기 때문입니다. 슬라이드의 “ε이 충분히 작으면 개선 보장”은 C를 상수로 두면 바로 나오지 않습니다. new가 old에 가까워질수록 f = E<sub>a~new</sub>[A<sup>old</sup>]도 0에 가까워진다는 사실(E<sub>a~old</sub>[A<sup>old</sup>] = 0)까지 써야 오차가 ε²에 비례해 보장이 성립합니다.</li>
+        <li><b>근사가 과소평가하는 이유.</b> new는 오른쪽에 더 자주 가는데 Ā는 old의 방문 분포로 셉니다. 문제에 따라 과대평가할 수도 있습니다(⑩).</li>
+        <li><b>가정.</b> H = 8, γ = 1, 행동은 10% 확률로 실패(제자리)합니다. 시점은 t = 0부터이고, ε은 모든 상태에서 같은 TV = x/2입니다. 모든 값은 샘플링 없이 정확히 계산했습니다.</li>
+        <li><b>슬라이드 메모.</b> 슬라이드 13의 max f는 f가 음수일 수 있으므로 엄밀하게는 max|f|입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = { x: RLW.control('x', update) }, cm = segment('cm', update);
+      const fine = Array.from({ length: 61 }, (_, i) => M.lowerBound(i * 0.002)), full = Array.from({ length: 51 }, (_, i) => M.lowerBound(i / 50));
+      function update() {
+        const k = cm.get() === 'tight' ? 'lowTight' : 'lowWorst', pk = cm.get() === 'tight' ? 'penTight' : 'penWorst', r = M.lowerBound(ctl.x.get()), f = (q) => fmt(q, 3), best = fine.reduce((a, b) => (b[k] > a[k] ? b : a));
+        $('eqv').innerHTML = f(r.gain) + ' ≥ ' + f(r.abar) + ' − ' + f(r[pk]) + ' = ' + f(r[k]);
+        $('stats').innerHTML = stat('ε = TV(old, new)', f(r.eps)) + stat('실제 개선량', f(r.gain), 'green') + stat('근사 Ā(θ′)', f(r.abar), 'blue') + stat('오차 항', f(r[pk]), 'red') + stat('하한', f(r[k]), r[k] > 0 ? 'green' : 'red');
+        say(r.x === 0 ? 'x = 0: new = old라서 개선량도 0입니다.' : r[k] > 0 ? '하한이 양수이므로 이 변화는 개선이 보장됩니다. 하한이 최대인 지점은 x ≈ ' + fmt(best.x, 3) + '입니다.' : cm.get() === 'worst' ? '⚠ C = H·r_max = 8로 잡으면 x를 아무리 줄여도 하한이 음수입니다. 실제로는 ' + f(r.gain) + ' 좋아졌지만 이 bound로는 보장할 수 없습니다.' : '⚠ 하한이 음수라 보장은 사라졌습니다. 그래도 실제로는 ' + f(r.gain) + ' 좋아졌습니다. bound가 비관적이라는 뜻입니다.', r.x > 0 && r[k] <= 0);
+        const L = (d, key, cls, dash) => ({ points: d.map((q) => [q.x, q[key]]), className: cls, dashed: dash }), pts = [{ x: r.x, y: r.gain, className: 'fill-green' }, { x: r.x, y: r.abar, className: 'fill-blue' }, { x: r.x, y: r[k], className: 'fill-red' }];
+        const inZ = r.x <= 0.12;
+        RLW.xyChart($('zm'), { width: wOf('zm'), height: 200, xDomain: [0, 0.12], yDomain: [-0.08, 0.17], xLabel: 'x (new에 섞은 비율)', yLabel: '개선량', xFormat: (q) => fmt(q, 2), yFormat: (q) => fmt(q, 2), lines: [L(fine, 'gain', 'stroke-green'), L(fine, 'abar', 'stroke-blue'), L(fine, k, 'stroke-red', true)], points: inZ ? pts.filter((q) => q.y > -0.08) : [], vlines: best[k] > 0 ? [{ x: best.x, className: 'stroke-red', label: '하한 최대', textClass: 'fill-red' }] : [] });
+        RLW.xyChart($('fu'), { width: wOf('fu'), height: 200, xDomain: [0, 1], yDomain: [-3, 3.5], xLabel: 'x (new에 섞은 비율)', yLabel: '개선량', yFormat: (q) => fmt(q, 0), lines: [L(full, 'gain', 'stroke-green'), L(full, 'abar', 'stroke-blue'), L(full, k, 'stroke-red', true)], points: pts.filter((q) => q.y > -3), bands: [{ x0: 0, x1: 0.12, label: '' }] });
+      }
+      onReset(() => { cm.reset(); ctl.x.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

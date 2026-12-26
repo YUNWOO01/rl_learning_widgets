@@ -1660,6 +1660,160 @@
     return s.replace('-', '−');
   }
 
+  /* ================================================================ Lecture 10 (3): bound, KL, PPO-KL, natural gradient, TRPO */
+  /** 상태 분포 bound (슬라이드 11). old는 deterministic, new는 확률 eps로 다른 행동.
+   *  world 'cliff': 한 번 벗어나면 돌아오지 못함 / 'lane': 차선 유지, old가 중앙으로 되돌림 (offset −3..3) */
+  function distBound(eps, H, world) {
+    const n = 7, c = 3; let p = Array(n).fill(0); p[c] = 1;
+    const old = p.slice(), rows = [];
+    for (let t = 0; t <= H; t++) {
+      rows.push({ t, tv: tvDistance(p, old), exact: 1 - Math.pow(1 - eps, t), linear: eps * t, p: p.slice() });
+      const q = Array(n).fill(0);
+      p.forEach((m, i) => {
+        if (i === c) { q[c] += m * (1 - eps); q[c - 1] += (m * eps) / 2; q[c + 1] += (m * eps) / 2; return; }
+        const s = Math.sign(i - c), out = clamp(i + s, 0, n - 1);
+        if (world === 'cliff') { q[out] += m; return; }
+        q[i - s] += m * (1 - eps); q[out] += m * eps;
+      });
+      p = q;
+    }
+    return { rows, old, n, c };
+  }
+
+  /** 두 이산 분포를 seed로 정렬하는 세 방법의 불일치 확률 (슬라이드 12) */
+  function couplings(P, Q) {
+    const tv = tvDistance(P, Q), agreeInd = P.reduce((s, p, i) => s + p * Q[i], 0);
+    const cum = (v) => { let a = 0; return v.map((x) => [a, (a += x)]); };
+    const cp = cum(P), cq = cum(Q);
+    const agreeCdf = P.reduce((s, _, i) => s + Math.max(0, Math.min(cp[i][1], cq[i][1]) - Math.max(cp[i][0], cq[i][0])), 0);
+    return { tv, independent: 1 - agreeInd, cdf: 1 - agreeCdf, maximal: tv };
+  }
+  /** 정렬 방법별 (old 행동, new 행동) 구간: [{u0,u1,a}] — 'cdf'와 'maximal'은 같은 seed u를 공유한다 */
+  function couplingSegments(P, Q, method) {
+    const seg = (v) => { let a = 0; return v.map((x, i) => ({ a: i, u0: a, u1: (a += x) })); };
+    if (method !== 'maximal') return { old: seg(P), nw: seg(Q) };
+    const m = P.map((p, i) => Math.min(p, Q[i])), common = seg(m), base = m.reduce((a, b) => a + b, 0);
+    const rest = (v) => { let a = base; return v.map((x, i) => ({ a: i, u0: a, u1: (a += x - m[i]) })); };
+    return { old: common.concat(rest(P)).filter((s) => s.u1 - s.u0 > 1e-12), nw: common.concat(rest(Q)).filter((s) => s.u1 - s.u0 > 1e-12) };
+  }
+  function couplingAct(segs, u) { for (const s of segs) if (u < s.u1) return s.a; return segs[segs.length - 1].a; }
+
+  /** 목적함수 하한 (슬라이드 13): 5-state 복도, 오른쪽 끝 보상 1. new = (1−x)·old + x·target */
+  const LB = { nS: 5, H: 8, rmax: 1, slip: 0.1, old: 0.5, target: 1 };
+  function lbStep(s, a) { const g = a === 1 ? Math.min(LB.nS - 1, s + 1) : Math.max(0, s - 1); return [[g, 1 - LB.slip], [s, LB.slip]]; }
+  function lbReward(s) { return s === LB.nS - 1 ? 1 : 0; }
+  function lbSolve(pr) {
+    const { nS, H } = LB, V = Array.from({ length: H + 1 }, () => Array(nS).fill(0)), Q = [];
+    for (let t = H - 1; t >= 0; t--) { Q[t] = []; for (let s = 0; s < nS; s++) { Q[t][s] = [0, 1].map((a) => lbReward(s) + lbStep(s, a).reduce((z, [g, p]) => z + p * V[t + 1][g], 0)); V[t][s] = pr * Q[t][s][1] + (1 - pr) * Q[t][s][0]; } }
+    const d = [Array(nS).fill(0)]; d[0][0] = 1;
+    for (let t = 0; t < H - 1; t++) { const q = Array(nS).fill(0); d[t].forEach((m, s) => [[0, 1 - pr], [1, pr]].forEach(([a, w]) => lbStep(s, a).forEach(([g, p]) => { q[g] += m * w * p; }))); d.push(q); }
+    return { V, Q, d, J: V[0][0] };
+  }
+  const LB_OLD = lbSolve(LB.old);
+  function lowerBound(x) {
+    const { nS, H, rmax } = LB, pr = (1 - x) * LB.old + x * LB.target, nw = lbSolve(pr), o = LB_OLD, eps = Math.abs(pr - LB.old);
+    let abar = 0, exact = 0, penTight = 0, penWorst = 0;
+    for (let t = 0; t < H; t++) {
+      const f = []; for (let s = 0; s < nS; s++) f.push(pr * o.Q[t][s][1] + (1 - pr) * o.Q[t][s][0] - o.V[t][s]);
+      abar += dot(o.d[t], f); exact += dot(nw.d[t], f);
+      penTight += 2 * eps * t * Math.max(...f.map(Math.abs)); penWorst += 2 * eps * t * H * rmax;
+    }
+    return { x, eps, gain: nw.J - o.J, exact, abar, lowTight: abar - penTight, lowWorst: abar - penWorst, penTight, penWorst };
+  }
+
+  /** old = N(0,1), new = N(mu, s): TV(수치 적분), KL 양방향, Pinsker bound √(KL/2) */
+  function klTv(mu, s) {
+    let tv = 0; const lo = Math.min(-8, mu - 8 * s), hi = Math.max(8, mu + 8 * s), n = 4000, h = (hi - lo) / n;
+    for (let i = 0; i < n; i++) { const a = lo + (i + 0.5) * h; tv += Math.abs(Math.exp(gaussLogPdf(a, 0, 1)) - Math.exp(gaussLogPdf(a, mu, s))) * h; }
+    const kl = gaussKL(0, 1, mu, s), rev = gaussKL(mu, s, 0, 1);
+    return { tv: tv / 2, kl, rev, pinsker: Math.sqrt(kl / 2) };
+  }
+  /** old 샘플 N개로 KL(old‖new) 추정: 평균[log old − log new] */
+  function klSample(mu, s, N, seed) {
+    const rng = makeRng(seed), a = Array.from({ length: N }, () => randn(rng)), m = a.reduce((x, y) => x + y, 0) / N;
+    const est = a.reduce((z, v) => z + gaussLogPdf(v, 0, 1) - gaussLogPdf(v, mu, s), 0) / N;
+    return { a, est, nll: -a.reduce((z, v) => z + gaussLogPdf(v, mu, s), 0) / N, mean: m, sd: Math.sqrt(a.reduce((z, v) => z + (v - m) ** 2, 0) / N) };
+  }
+
+  /** PPO-KL의 바깥 반복 (슬라이드 19–22). 1-step bandit, r(a) = −c(a − goal)², 기댓값은 정확히 계산 */
+  function ppoKlRun(o) {
+    const { eps, K, beta0, alpha, adapt, iters, lr = 0.02, goal = 4, c = 0.25, mu0 = 0, s0 = 1, sMin = 0.15 } = o;
+    let mu = mu0, s = s0, beta = beta0; const J = (m, q) => -c * ((m - goal) ** 2 + q * q);
+    const rows = [{ it: 0, mu, s, beta, kl: null, J: J(mu, s) }];
+    for (let it = 1; it <= iters; it++) {
+      let m = mu, l = Math.log(s);
+      for (let k = 0; k < K; k++) {
+        const v = Math.exp(2 * l), gm = -2 * c * (m - goal) - (beta * (m - mu)) / v, gl = -2 * c * v - beta * (1 - (s * s + (m - mu) ** 2) / v);
+        const st = lr / (1 + (lr * beta) / v + lr * beta * 2);
+        m += st * gm; l = Math.max(Math.log(sMin), l + st * gl);
+      }
+      const kl = gaussKL(mu, s, m, Math.exp(l)), used = beta;
+      if (adapt) beta = Math.max(0, beta + alpha * (kl - eps));
+      mu = m; s = Math.exp(l); rows.push({ it, mu, s, beta: used, next: beta, kl, J: J(mu, s) });
+    }
+    return rows;
+  }
+
+  /** 2차원 natural gradient (슬라이드 26–28). 민감도 a, b와 회전각 phi로 F를 만든다 */
+  function natural2d(a, b, phi, gAng, eps) {
+    const cs = Math.cos(phi), sn = Math.sin(phi), F = [[a * cs * cs + b * sn * sn, (a - b) * cs * sn], [(a - b) * cs * sn, a * sn * sn + b * cs * cs]];
+    const g = [Math.cos(gAng), Math.sin(gAng)], det = F[0][0] * F[1][1] - F[0][1] ** 2;
+    const inv = [[F[1][1] / det, -F[0][1] / det], [-F[0][1] / det, F[0][0] / det]], mul = (M, v) => [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]];
+    const Fg = mul(inv, g), gFig = dot(g, Fg), gFg = dot(g, mul(F, g)), kl = (d) => 0.5 * dot(d, mul(F, d));
+    const al = Math.sqrt((2 * eps) / gFig), alSlide = Math.sqrt((2 * eps) / gFg), van = g.map((x) => x * Math.sqrt(eps)), nat = Fg.map((x) => x * al);
+    const vk = kl(van), vs = van.map((x) => x * Math.sqrt(eps / vk));
+    return { F, g, al, alSlide, van, nat, vanKL: vk, natKL: kl(nat), slideKL: kl(Fg.map((x) => x * alSlide)), vanScaled: vs, gainNat: dot(g, nat), gainVanScaled: dot(g, vs), gainVan: dot(g, van) };
+  }
+
+  /** 슬라이드 29의 1차원 문제: r = −s² − a², a ~ N(ks, σ²), s′ = s + a, discount γ, E[s₀²] = S0. 정확한 gradient와 Fisher */
+  function lqr1(k, sg, S0, gamma) {
+    const q = 1 - gamma * (1 + k) ** 2; if (q <= 0) return null;
+    const P = (1 + k * k) / q, dP = (2 * k * q + (1 + k * k) * 2 * gamma * (1 + k)) / (q * q), n = sg * sg / (1 - gamma);
+    const D = (S0 + gamma * n) / q, J = -(P * S0 + n * (1 + gamma * P));
+    const g = [-dP * (S0 + gamma * n), (-2 * sg * (1 + gamma * P)) / (1 - gamma)];
+    const F = [((1 - gamma) * D) / (sg * sg), 2 / (sg * sg)];
+    return { J, P, g, F, nat: [g[0] / F[0], g[1] / F[1]] };
+  }
+  function lqrKstar(gamma) { let a = -1, b = 0; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (lqr1(m, 1, 1, gamma).g[0] > 0) a = m; else b = m; } return (a + b) / 2; }
+  /** 같은 출발점에서 vanilla(파라미터 거리 고정)와 natural(KL 고정)을 n step */
+  function lqrPath(k, sg, S0, gamma, n, mode, size) {
+    const out = [[k, sg]], sMin = 0.01;
+    for (let i = 0; i < n; i++) {
+      const r = lqr1(k, sg, S0, gamma); if (!r) break; let d;
+      if (mode === 'vanilla') { const L = Math.hypot(r.g[0], r.g[1]); if (L < 1e-12) break; d = r.g.map((x) => (x / L) * size); }
+      else { const q = r.g[0] * r.nat[0] + r.g[1] * r.nat[1]; if (q < 1e-14) break; const a = Math.sqrt((2 * size) / q); d = r.nat.map((x) => x * a); }
+      k = clamp(k + d[0], -1.95, -0.02); sg = clamp(sg + d[1], sMin, 1); out.push([k, sg]);
+    }
+    return out;
+  }
+
+  /** 같은 batch 하나로 PPO-clip, PPO-KL, 제약 없음(K step)과 TRPO(1 step) 비교 (슬라이드 30–33) */
+  const CMP = { goal: 2, w: 0.8 };
+  function cmpJ(m, s) { const v = CMP.w ** 2 + s * s; return Math.sqrt(CMP.w ** 2 / v) * Math.exp(-((m - CMP.goal) ** 2) / (2 * v)); }
+  function cmpRun(o) {
+    const { K, lr, clip, beta, eps, N, seed } = o, rng = makeRng(seed), a = Array.from({ length: N }, () => randn(rng));
+    const r = a.map((x) => Math.exp(-((x - CMP.goal) ** 2) / (2 * CMP.w ** 2))), rm = r.reduce((x, y) => x + y, 0) / N, rs = Math.sqrt(r.reduce((z, x) => z + (x - rm) ** 2, 0) / N) || 1;
+    const A = r.map((x) => (x - rm) / rs), lo = a.map((x) => gaussLogPdf(x, 0, 1)), rec = (m, l) => ({ mu: m, s: Math.exp(l), kl: gaussKL(0, 1, m, Math.exp(l)), J: cmpJ(m, Math.exp(l)) });
+    const run = (kind) => {
+      let m = 0, l = 0; const rows = [rec(m, l)];
+      for (let k = 0; k < K; k++) {
+        const s = Math.exp(l); let gm = 0, gl = 0;
+        for (let i = 0; i < N; i++) {
+          const z = (a[i] - m) / s, sm = z / s, sl = z * z - 1, rho = Math.exp(gaussLogPdf(a[i], m, s) - lo[i]);
+          let w = rho * A[i]; if (kind === 'clip' && ((A[i] >= 0 && rho > 1 + clip) || (A[i] < 0 && rho < 1 - clip))) w = 0;
+          if (kind === 'kl') w += beta;
+          gm += (w * sm) / N; gl += (w * sl) / N;
+        }
+        const L = Math.hypot(gm, gl), f = L > 5 ? 5 / L : 1;
+        m += lr * gm * f; l = Math.max(Math.log(0.05), l + lr * gl * f); rows.push(rec(m, l));
+      }
+      return rows;
+    };
+    const g = [0, 0]; a.forEach((x, i) => { g[0] += (A[i] * x) / N; g[1] += (A[i] * (x * x - 1)) / N; });
+    const nat = [g[0], g[1] / 2], q = g[0] * nat[0] + g[1] * nat[1], al = q > 1e-14 ? Math.sqrt((2 * eps) / q) : 0;
+    return { a, A, none: run('none'), clip: run('clip'), kl: run('kl'), trpo: rec(al * nat[0], al * nat[1]), J0: cmpJ(0, 1) };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -1698,5 +1852,6 @@
     dataCost, MDP2, mdp2Trajs, mdp2J, mdp2GradExact, mdp2GradOff, ROBOT, robotV, robotSurrogate, mixGreedy, telescope, pdlRobot,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
+    distBound, couplings, couplingSegments, couplingAct, LB, lowerBound, klTv, klSample, ppoKlRun, natural2d, lqr1, lqrKstar, lqrPath, cmpRun, cmpJ,
   };
 });

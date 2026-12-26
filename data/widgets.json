@@ -24,7 +24,7 @@
       "number": 10,
       "id": "lecture-10",
       "title": "Lecture 10",
-      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제"
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, 상태 분포 bound(εt)와 policy coupling, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교"
     }
   ],
   "widgets": [
@@ -2170,6 +2170,159 @@
         "state ratio"
       ],
       "added": "2026-12-26"
+    },
+    {
+      "id": "l10-state-distribution-bound",
+      "lecture": 10,
+      "order": 19,
+      "title": "Bounding the State Distribution Change: εt vs Reality",
+      "description": "old policy(deterministic)와 확률 ε으로 다른 행동을 하는 new policy의 상태 분포 차이(TV)를 시점마다 정확히 계산해 1 − (1 − ε)^t, εt bound와 비교하고, 한 번의 실수가 치명적인 환경과 되돌아올 수 있는 환경에서 bound가 얼마나 비관적인지 보여주는 위젯.",
+      "path": "lectures/lecture-10/state-distribution-bound.html",
+      "concepts": [
+        "distribution shift",
+        "off-policy"
+      ],
+      "tags": [
+        "total variation",
+        "TRPO",
+        "bound"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "31:08–36:05"
+    },
+    {
+      "id": "l10-policy-coupling",
+      "lecture": 10,
+      "order": 20,
+      "title": "Aligning Two Stochastic Policies with a Shared Seed",
+      "description": "stochastic policy를 random seed를 받아 행동을 내는 함수로 보고, 독립 seed·같은 seed·최적 정렬의 세 방법에서 old와 new가 다른 행동을 할 확률을 비교해 최적 정렬(maximal coupling)에서 불일치 확률이 TV divergence와 같아짐을 보여주는 위젯.",
+      "path": "lectures/lecture-10/policy-coupling.html",
+      "concepts": [
+        "distribution shift",
+        "policy gradient"
+      ],
+      "tags": [
+        "coupling",
+        "total variation",
+        "TRPO"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "36:05–45:03"
+    },
+    {
+      "id": "l10-objective-lower-bound",
+      "lecture": 10,
+      "order": 21,
+      "title": "A Lower Bound on the True Improvement",
+      "description": "5개 상태의 복도 환경에서 old와 new policy를 섞는 비율을 조절하며 실제 개선량 J(θ′) − J(θ), old 상태 분포를 쓴 근사 Ā(θ′), 오차 항을 뺀 하한을 정확히 계산해, 하한이 최대가 되는 안전한 step과 상수 C를 최악값 H·r_max로 잡았을 때의 비관성을 보여주는 위젯.",
+      "path": "lectures/lecture-10/objective-lower-bound.html",
+      "concepts": [
+        "surrogate objective",
+        "distribution shift"
+      ],
+      "tags": [
+        "lower bound",
+        "TRPO",
+        "trust region"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "45:03–1:02:05"
+    },
+    {
+      "id": "l10-kl-vs-tv",
+      "lecture": 10,
+      "order": 22,
+      "title": "From TV to KL: Pinsker and Maximum Likelihood",
+      "description": "old = N(0, 1)과 new = N(μ, σ²)의 TV와 √(KL/2)를 비교해 Pinsker inequality를 확인하고, old 샘플만으로 KL(old‖new)을 추정하며 KL 최소화가 old 샘플의 maximum likelihood와 같음을 보여주는 위젯.",
+      "path": "lectures/lecture-10/kl-vs-tv.html",
+      "concepts": [
+        "KL divergence",
+        "policy gradient"
+      ],
+      "tags": [
+        "Pinsker",
+        "total variation",
+        "maximum likelihood"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:08:08–1:13:02"
+    },
+    {
+      "id": "l10-ppo-kl-dual-descent",
+      "lecture": 10,
+      "order": 23,
+      "title": "PPO with a KL Penalty: How β Adjusts Itself",
+      "description": "1-step Gaussian bandit에서 PPO-KL을 실제로 반복 실행하며 KL이 목표 ε보다 크면 β를 올리고 작으면 내리는 dual gradient descent를 보여주고, 초기 β·β step size·K에 따른 KL, β, 기대 보상의 변화를 고정 β와 비교하는 위젯.",
+      "path": "lectures/lecture-10/ppo-kl-dual-descent.html",
+      "concepts": [
+        "PPO",
+        "KL divergence"
+      ],
+      "tags": [
+        "dual gradient descent",
+        "Lagrangian",
+        "penalty"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:13:02–1:23:05"
+    },
+    {
+      "id": "l10-natural-gradient-geometry",
+      "lecture": 10,
+      "order": 24,
+      "title": "Gradient vs Natural Gradient: Ball vs Ellipse",
+      "description": "파라미터 2개의 공간에서 vanilla gradient의 원형 제약과 KL 제약을 2차 근사한 Fisher 타원을 겹쳐 그리고, 파라미터 민감도와 gradient 방향을 조절해 두 step의 실제 KL과 선형 목적함수 개선량을 비교하며 step size 공식의 F와 F⁻¹ 차이까지 확인하는 위젯.",
+      "path": "lectures/lecture-10/natural-gradient-geometry.html",
+      "concepts": [
+        "natural gradient",
+        "KL divergence"
+      ],
+      "tags": [
+        "Fisher information",
+        "TRPO",
+        "trust region"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:25:09–1:33:06"
+    },
+    {
+      "id": "l10-vanilla-vs-natural-field",
+      "lecture": 10,
+      "order": 25,
+      "title": "Is This a Problem in Practice? A Two-Parameter Robot",
+      "description": "r = −s² − a², a ~ N(ks, σ²)인 1차원 로봇 문제에서 (k, σ) 평면의 vanilla·natural policy gradient 방향을 정확한 식으로 그리고, 같은 출발점에서 두 방법의 학습 경로를 비교해 σ가 먼저 줄면서 k 학습이 멈추는 현상을 보여주는 위젯.",
+      "path": "lectures/lecture-10/vanilla-vs-natural-field.html",
+      "concepts": [
+        "natural gradient",
+        "policy gradient"
+      ],
+      "tags": [
+        "Fisher information",
+        "ill-conditioning",
+        "exploration"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:33:06–1:39:04"
+    },
+    {
+      "id": "l10-clip-kl-trpo-comparison",
+      "lecture": 10,
+      "order": 26,
+      "title": "PPO-clip vs PPO-KL vs TRPO on the Same Batch",
+      "description": "같은 old policy 샘플 하나로 제약 없는 importance sampling, PPO-clip, PPO-KL을 K번 gradient step 학습하고 TRPO는 natural gradient 한 번으로 업데이트해, step에 따른 KL과 실제 기대 보상, 최종 policy를 비교하는 위젯.",
+      "path": "lectures/lecture-10/clip-kl-trpo-comparison.html",
+      "concepts": [
+        "PPO",
+        "TRPO",
+        "natural gradient"
+      ],
+      "tags": [
+        "clipping",
+        "KL penalty",
+        "trust region"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:39:04–1:44:51"
     }
   ]
 }

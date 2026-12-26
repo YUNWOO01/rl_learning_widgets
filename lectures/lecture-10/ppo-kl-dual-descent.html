@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PPO with a KL Penalty: How β Adjusts Itself · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="1-step Gaussian bandit에서 PPO-KL을 실제로 반복 실행하며 KL이 목표 ε보다 크면 β를 올리고 작으면 내리는 dual gradient descent를 보여주고, 초기 β·β step size·K에 따른 KL, β, 기대 보상의 변화를 고정 β와 비교하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html" aria-current="page">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 23 · 슬라이드 19–22</div>
+      <h1>PPO with a KL Penalty: How β Adjusts Itself</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 제약을 penalty로 바꾸고, penalty의 세기를 자동으로 맞춘다</h2>
+      <p>“KL ≤ ε을 지키면서 Ā를 최대화”는 신경망에서 직접 풀기 어렵습니다. 그래서 KL이 ε을 넘은 만큼 벌점 β를 매깁니다. β가 너무 작으면 policy가 한 번에 너무 멀리 가고, 너무 크면 거의 움직이지 않습니다. PPO-KL은 매 반복 뒤 KL을 보고 β를 조정합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="PPO with a KL Penalty: How β Adjusts Itself widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> θ′를 K번 업데이트하고, β ← β + α(KL − ε)로 조정하고, θ ← θ′로 옮긴 뒤 반복합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>KL > ε이면 β가 오르고 KL < ε이면 내려감을 확인한다.</li><li>고정 β와 자동 조정의 차이를 비교한다.</li><li>β step size가 너무 크면 β가 출렁이는 것을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">ℒ(θ′, β) = Ā(θ′) − β( <var>D</var><sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>θ′</sub>) − ε ), &nbsp; β ← β + α( <var>D</var><sub>KL</sub> − ε )</div><div class="eq eq--wrap"><span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">반복마다 KL(old‖new)과 목표 ε</div><svg class="viz" id="kc" role="img" aria-label="반복별 KL"></svg><div class="legend"><span class="legend__item t-blue">━ KL</span><span class="legend__item t-red">╌ 목표 ε</span></div></div><div class="panel"><div class="panel__title ">penalty 계수 β</div><svg class="viz" id="bc" role="img" aria-label="반복별 beta"></svg><div class="legend"><span class="legend__item t-green">━ β</span></div></div></div><div class="panel"><div class="panel__title ">선택한 반복의 old(주황) → new(파랑) policy와 보상(회색)</div><svg class="viz" id="pc" role="img" aria-label="선택한 반복의 두 정책"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="play">▶ Play</button><div class="seg" id="ad" role="group" aria-label="beta 조정"><button type="button" data-v="on" aria-pressed="true">β 자동 조정</button><button type="button" data-v="off" aria-pressed="false">β 고정</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-orange">
+              <label class="control__label" for="it"><span class="name">반복 번호</span><span class="hint">1 – 25</span></label>
+              <div class="control__row"><input type="range" id="it" min="1" max="25" step="1" value="1"><input type="number" data-for="it" step="1" aria-label="반복 번호 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">목표 KL ε</span><span class="hint">0.01 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.01" max="0.3" step="0.01" value="0.05"><input type="number" data-for="eps" step="0.01" aria-label="목표 KL ε 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="b0"><span class="name">초기 β</span><span class="hint">0 – 20</span></label>
+              <div class="control__row"><input type="range" id="b0" min="0" max="20" step="0.1" value="1"><input type="number" data-for="b0" step="0.1" aria-label="초기 β 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="al"><span class="name">β step size α</span><span class="hint">0 – 30</span></label>
+              <div class="control__row"><input type="range" id="al" min="0" max="30" step="0.5" value="5"><input type="number" data-for="al" step="0.5" aria-label="β step size α 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="K"><span class="name">K: 반복당 gradient step</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="100" step="1" value="30"><input type="number" data-for="K" step="1" aria-label="K: 반복당 gradient step 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 첫 반복에서 KL ≈ 0.30으로 목표 0.05를 크게 넘습니다. β가 1에서 2.26으로 오르고, 몇 번 뒤에 KL이 0.05 근처로 내려옵니다. 최적 행동에 가까워지면 움직일 필요가 없어져 KL이 줄고 β도 내려갑니다.</li>
+        <li><b>K를 키우면</b> 같은 β에서도 policy가 더 멀리 갑니다. 교수님은 내부 최적화를 끝까지 수렴시킬 필요 없이 20–50 step 정도면 된다고 설명했습니다.</li>
+        <li><b>제약은 매 반복 정확히 지켜지지 않습니다.</b> β는 지난 반복의 KL을 보고 조정되므로 늦게 반응합니다. α를 크게 하면 β가 지나치게 올랐다가 0까지 떨어지기도 합니다.</li>
+        <li><b>KL의 기준은 항상 그 반복에서 데이터를 모은 old policy입니다.</b> K번의 gradient step 동안 바뀌지 않습니다.</li>
+        <li><b>가정.</b> 상태가 하나인 1-step 문제이고 보상은 −0.25(a − 4)²입니다. 기댓값과 KL은 샘플 없이 정확히 계산했습니다. 발산을 막기 위해 내부 step size를 β/σ²에 맞춰 줄였고, σ는 0.15 이상으로 제한했습니다. β는 0 아래로 내려가지 않게 했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = {}; ['eps', 'b0', 'al', 'K'].forEach((k) => { ctl[k] = RLW.control(k, () => { player.pause(); update(); }); }); ctl.it = RLW.control('it', () => { if (!ticking) player.pause(); update(); });
+      const ad = segment('ad', () => { player.pause(); update(); }); let ticking = false; const IT = 25;
+      const player = RLW.Player({ button: $('play'), interval: 550, onStart: () => { if (ctl.it.get() >= IT) ctl.it.set(1, true); update(); }, onTick: () => { ticking = true; ctl.it.set(ctl.it.get() + 1); ticking = false; return ctl.it.get() < IT; } });
+      function update() {
+        const eps = ctl.eps.get(), on = ad.get() === 'on', al = ctl.al.get(), rows = M.ppoKlRun({ eps, K: Math.round(ctl.K.get()), beta0: ctl.b0.get(), alpha: al, adapt: on, iters: IT }), i = Math.round(ctl.it.get()), r = rows[i], p = rows[i - 1], f = (q) => fmt(q, 3), over = r.kl > eps;
+        $('eqv').innerHTML = on ? '반복 ' + i + ': β ← max(0, ' + f(r.beta) + ' + ' + fmt(al, 1) + ' × (' + f(r.kl) + ' − ' + fmt(eps, 2) + ')) = ' + f(r.next) : '반복 ' + i + ': β = ' + f(r.beta) + '로 고정 (KL = ' + f(r.kl) + ')';
+        $('stats').innerHTML = stat('반복', i + ' / ' + IT) + stat('KL(old‖new)', f(r.kl), over ? 'red' : 'green') + stat('사용한 β', f(r.beta), 'green') + stat('다음 β', f(r.next)) + stat('기대 보상', f(r.J), 'blue');
+        say((over ? '⚠ KL ' + f(r.kl) + ' > ε ' + fmt(eps, 2) + ': 너무 멀리 갔습니다. ' : 'KL ' + f(r.kl) + ' ≤ ε ' + fmt(eps, 2) + ': 제약을 지켰습니다. ') + (!on ? 'β를 고정했으므로 다음 반복에서도 같은 세기의 penalty를 씁니다.' : r.next > r.beta ? '그래서 β를 올립니다.' : r.next < r.beta ? '그래서 β를 내립니다.' : 'β는 그대로입니다.'), over);
+        const b = rows.slice(1), kmax = Math.max(eps * 1.6, ...b.map((q) => q.kl)) * 1.08, bmax = Math.max(1, ...b.map((q) => q.beta)) * 1.12;
+        RLW.xyChart($('kc'), { width: wOf('kc'), height: 175, xDomain: [1, IT], yDomain: [0, kmax], xLabel: '반복', yFormat: (q) => fmt(q, 2), lines: [{ points: b.map((q) => [q.it, q.kl]), className: 'stroke-blue', dots: true }], hlines: [{ y: eps, className: 'stroke-red', label: 'ε', textClass: 'fill-red' }], points: [{ x: i, y: r.kl, className: over ? 'fill-red' : 'fill-blue' }] });
+        RLW.xyChart($('bc'), { width: wOf('bc'), height: 175, xDomain: [1, IT], yDomain: [0, bmax], xLabel: '반복', yFormat: (q) => fmt(q, 1), lines: [{ points: b.map((q) => [q.it, q.beta]), className: 'stroke-green', dots: true, dotClass: 'fill-green' }], points: [{ x: i, y: r.beta, className: 'fill-green' }] });
+        const pdf = (a, m, s) => Math.exp(M.gaussLogPdf(a, m, s)), top = Math.max(pdf(p.mu, p.mu, p.s), pdf(r.mu, r.mu, r.s)) * 1.12;
+        RLW.xyChart($('pc'), { width: wOf('pc', 900), height: 150, xDomain: [-4, 8], yDomain: [0, top], xLabel: '행동 a (보상은 a = 4에서 최대)', yFormat: (q) => fmt(q, 1), curves: [{ fn: (a) => top * 0.9 * Math.exp(-0.25 * (a - 4) ** 2), className: 'stroke-gray', dashed: true }, { fn: (a) => pdf(a, p.mu, p.s), className: 'stroke-orange' }, { fn: (a) => pdf(a, r.mu, r.s), className: 'stroke-blue' }] });
+      }
+      onReset(() => { player.pause(); ad.reset(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

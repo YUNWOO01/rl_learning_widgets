@@ -1128,3 +1128,24 @@ test('L10-2: greedy 혼합, telescoping, PDL 로봇', () => {
   close(r.direct, 4.7); close(r.pdl, r.direct); close(r.oldDist, 2.5 * 0.6 + 0.5 * 4);
   for (const [p, q] of [[0, 0], [1, 1], [0.3, 0.7], [0.5, 0.5]]) { const x = M.pdlRobot(0.5, 0.5, p, q); close(x.pdl, x.direct, 1e-12); }
 });
+
+test('L10-3: 상태 분포 bound, coupling, 하한', () => {
+  for (const w of ['cliff', 'lane']) for (const e of [0, 0.02, 0.3]) for (const r of M.distBound(e, 60, w).rows) { assert.ok(r.tv <= r.exact + 1e-12 && r.exact <= r.linear + 1e-12); close(r.p.reduce((a, b) => a + b, 0), 1, 1e-12); }
+  for (const r of M.distBound(0.02, 50, 'cliff').rows) close(r.tv, r.exact, 1e-12);
+  const P = [0.5, 0.3, 0.2], Q = [0.3, 0.4, 0.3], c = M.couplings(P, Q); close(c.tv, 0.2); close(c.maximal, 0.2); close(c.independent, 0.67);
+  for (const md of ['maximal', 'cdf']) { const s = M.couplingSegments(P, Q, md); let dis = 0; const m = [0, 0, 0], n = 20000; for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, a = M.couplingAct(s.old, u), b = M.couplingAct(s.nw, u); dis += (a !== b) / n; m[b] += 1 / n; } close(dis, c[md], 1e-3); m.forEach((v, i) => close(v, Q[i], 1e-3)); }
+  for (const x of [0, 0.01, 0.05, 0.3, 1]) { const r = M.lowerBound(x); close(r.gain, r.exact, 1e-12); assert.ok(r.lowTight <= r.gain + 1e-12 && r.lowWorst <= r.lowTight + 1e-12); if (x > 0) assert.ok(r.lowWorst < 0); }
+  assert.ok(M.lowerBound(0.03).lowTight > 0); close(M.lowerBound(0).gain, 0);
+});
+
+test('L10-3: KL·TV, PPO-KL, natural gradient, clip·KL·TRPO', () => {
+  for (const [m, s] of [[0, 1], [1, 1], [-3, 0.3], [2, 3]]) { const r = M.klTv(m, s); assert.ok(r.tv <= r.pinsker + 1e-6 && r.tv <= 1 + 1e-6); }
+  close(M.klTv(1, 1).kl, 0.5); close(M.klTv(1, 1).tv, 0.38292, 1e-4); close(M.klSample(1, 1, 20000, 1).est, 0.5, 0.03);
+  const rows = M.ppoKlRun({ eps: 0.05, K: 30, beta0: 1, alpha: 5, adapt: true, iters: 25 });
+  for (let i = 1; i < rows.length; i++) { close(rows[i].next, Math.max(0, rows[i].beta + 5 * (rows[i].kl - 0.05)), 1e-12); if (i > 1) close(rows[i].beta, rows[i - 1].next); }
+  for (const K of [1, 100]) for (const b of [0, 20]) for (const a of [0, 30]) for (const r of M.ppoKlRun({ eps: 0.01, K, beta0: b, alpha: a, adapt: true, iters: 25 })) assert.ok(Number.isFinite(r.mu) && r.s > 0 && Number.isFinite(r.J));
+  for (const [a, b, p, g] of [[5, 0.5, 0.4, 0.7], [0.2, 8, -1, 2], [3, 3, 1, 1]]) { const r = M.natural2d(a, b, p, g, 0.2); close(r.natKL, 0.2, 1e-12); assert.ok(r.gainNat >= r.gainVanScaled - 1e-12); if (a === b) close(r.gainNat, r.gainVanScaled, 1e-12); else assert.ok(Math.abs(r.slideKL - 0.2) > 1e-3); }
+  const h = 1e-6, J = (k, s) => M.lqr1(k, s, 0.01, 0.95).J, g = M.lqr1(-1.5, 0.2, 0.01, 0.95).g; close((J(-1.5 + h, 0.2) - J(-1.5 - h, 0.2)) / (2 * h), g[0], 1e-4); close((J(-1.5, 0.2 + h) - J(-1.5, 0.2 - h)) / (2 * h), g[1], 1e-4);
+  const ks = M.lqrKstar(0.95), v = M.lqrPath(-1.6, 0.4, 0.01, 0.95, 25, 'vanilla', 0.04).at(-1), n = M.lqrPath(-1.6, 0.4, 0.01, 0.95, 25, 'natural', 0.02).at(-1); assert.ok(Math.abs(n[0] - ks) < 0.05 && Math.abs(v[0] - ks) > 0.5);
+  for (const seed of [1, 7, 42]) for (const N of [20, 100]) { const r = M.cmpRun({ K: 100, lr: 0.05, clip: 0.2, beta: 3, eps: 0.05, N, seed }); for (const m of ['none', 'clip', 'kl']) r[m].forEach((q) => assert.ok(Number.isFinite(q.kl) && Number.isFinite(q.J))); assert.ok(r.trpo.kl > 0.02 && r.trpo.kl < 0.1); }
+});

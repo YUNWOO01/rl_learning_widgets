@@ -128,6 +128,14 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 10 | Deriving the Performance Difference Lemma | `lectures/lecture-10/pdl-derivation.html` |
 | 10 | Performance Difference Lemma: A Two-step Robot Experiment | `lectures/lecture-10/pdl-experiment.html` |
 | 10 | Justifying the "Wrong" Advantage and the Remaining Problem | `lectures/lecture-10/pdl-wrong-advantage.html` |
+| 10 | Bounding the State Distribution Change: εt vs Reality | `lectures/lecture-10/state-distribution-bound.html` |
+| 10 | Aligning Two Stochastic Policies with a Shared Seed | `lectures/lecture-10/policy-coupling.html` |
+| 10 | A Lower Bound on the True Improvement | `lectures/lecture-10/objective-lower-bound.html` |
+| 10 | From TV to KL: Pinsker and Maximum Likelihood | `lectures/lecture-10/kl-vs-tv.html` |
+| 10 | PPO with a KL Penalty: How β Adjusts Itself | `lectures/lecture-10/ppo-kl-dual-descent.html` |
+| 10 | Gradient vs Natural Gradient: Ball vs Ellipse | `lectures/lecture-10/natural-gradient-geometry.html` |
+| 10 | Is This a Problem in Practice? A Two-Parameter Robot | `lectures/lecture-10/vanilla-vs-natural-field.html` |
+| 10 | PPO-clip vs PPO-KL vs TRPO on the Same Batch | `lectures/lecture-10/clip-kl-trpo-comparison.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -297,3 +305,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L09 ⑧**: E[W] = 1, Var[W] = (E[w²])^H − 1, 중앙값 ≈ exp(−H·KL(π_old‖π_new))는 정확한 식이며 샘플은 seed 시뮬레이션입니다. ESS = (ΣW)²/ΣW².
 - **L09 ⑨**: 6×6 grid, 상태와 무관한 policy, 목표 진입 reward 1, γ = 1, H step. 시점별 상태 분포 L1 ≤ 2(1 − (1 − ε)^t) ≤ 2εt (ε = 행동 분포 TV)를 테스트합니다. 근사 J̃는 old 상태 분포 × new 행동 확률입니다.
 - **L09 ⑩**: 1-step Gaussian bandit(R(a) = exp(−(a − a*)²/0.5)), J(θ)와 KL(π_old‖π_θ)은 닫힌 식. surrogate는 ratio·advantage의 샘플 평균(baseline = 평균 보상)이며 clipping을 쓰지 않습니다. θ = θ_old에서 surrogate gradient = vanilla PG 추정임을 테스트합니다.
+- **Lecture 10 (3) 상태 분포 bound · KL · natural gradient (2026-12-27 추가)**: 슬라이드 10–33과 강의 자막을 바탕으로 10강 ⑲–㉖을 만들었습니다. 슬라이드와 다르게 쓴 곳: 상태 분포 TV는 εt(슬라이드 17은 2εt), 일치 확률은 1 − ε(슬라이드 12의 오타, 강의에서 정정), 목적함수 하한은 max|f|(슬라이드 13은 max f), natural gradient의 step size 분모는 ∇JᵀF⁻¹∇J(슬라이드 28·30은 ∇JᵀF∇J). ㉔에서 두 분모의 결과를 비교합니다.
+- **L10 ㉑**: C를 H·r_max 상수로 두면 Ā와 오차 항이 모두 ε에 비례해 하한이 양수가 되지 않습니다. E_{a~old}[A^old] = 0이라 f도 0으로 가는 것까지 써야 “작은 ε이면 개선 보장”이 성립합니다.
+- **L10 ㉓·㉖**: 1-step Gaussian bandit입니다. ㉓은 기댓값을 정확히 계산하고 내부 step size를 β/σ²에 맞춰 줄이며, ㉖은 seed가 있는 샘플을 씁니다. TRPO에 line search는 넣지 않았습니다.
+- **L10 ㉕**: s′ = s + a, γ = 0.95, 정상 분포 대신 discounted 상태 분포로 Fisher를 계산합니다. Peters & Schaal(2008) 그림의 재현이 아니라 같은 현상을 보이는 설명용 계산입니다.

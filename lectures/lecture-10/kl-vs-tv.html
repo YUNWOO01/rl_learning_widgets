@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From TV to KL: Pinsker and Maximum Likelihood · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="old = N(0, 1)과 new = N(μ, σ²)의 TV와 √(KL/2)를 비교해 Pinsker inequality를 확인하고, old 샘플만으로 KL(old‖new)을 추정하며 KL 최소화가 old 샘플의 maximum likelihood와 같음을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html" aria-current="page">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 22 · 슬라이드 17–18</div>
+      <h1>From TV to KL: Pinsker and Maximum Likelihood</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 왜 TV 대신 KL을 쓰나</h2>
+      <p>앞의 증명은 TV로 “가까움”을 정의했습니다. 하지만 TV는 확률 차이의 절댓값이라 log 확률로 다루기 어렵습니다. KL은 log 확률의 차이의 평균이라 old 샘플만 있으면 추정할 수 있고, PyTorch로 미분하기도 쉽습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="From TV to KL: Pinsker and Maximum Likelihood widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> TV ≤ √(KL/2)이므로 KL을 제한하면 TV도, 상태 분포의 차이도 제한됩니다. 그리고 KL(old‖new)을 θ′에 대해 줄이는 것은 old 샘플에 대한 maximum likelihood 학습입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>모든 설정에서 TV ≤ √(KL/2)임을 확인한다.</li><li>old 샘플로 KL을 추정하고 정확한 값과 비교한다.</li><li>KL의 두 방향이 다르다는 것을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">TV ≤ <span class="sq">√</span>( ½ <var>D</var><sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>θ′</sub>) ) : <span id="eqv"></span></div><div class="eq eq--wrap"><var>D</var><sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>θ′</sub>) ≈ (1/<var>N</var>) Σ<sub><var>i</var></sub> [ log π<sub>θ</sub>(<var>a</var><sub><var>i</var></sub>) − <b>log π<sub>θ′</sub>(<var>a</var><sub><var>i</var></sub>)</b> ], &nbsp; <var>a</var><sub><var>i</var></sub> ~ π<sub>θ</sub></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">행동 분포와 old 샘플 (주황 점)</div><svg class="viz" id="dn" role="img" aria-label="old와 new의 확률밀도와 샘플"></svg><div class="legend"><span class="legend__item t-orange">━ old N(0, 1)</span><span class="legend__item t-blue">━ new N(μ, σ²)</span></div></div><div class="panel"><div class="panel__title ">μ를 바꿀 때: TV와 √(KL/2)</div><svg class="viz" id="bd" role="img" aria-label="μ에 따른 TV와 Pinsker bound"></svg><div class="legend"><span class="legend__item t-blue">━ TV</span><span class="legend__item t-red">╌ √(KL/2)</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="mle">KL 추정값을 최소로 (= maximum likelihood)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="mu"><span class="name">new의 평균 μ</span><span class="hint">-3 – 3</span></label>
+              <div class="control__row"><input type="range" id="mu" min="-3" max="3" step="0.05" value="1"><input type="number" data-for="mu" step="0.05" aria-label="new의 평균 μ 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="s"><span class="name">new의 표준편차 σ</span><span class="hint">0.3 – 3</span></label>
+              <div class="control__row"><input type="range" id="s" min="0.3" max="3" step="0.05" value="0.8"><input type="number" data-for="s" step="0.05" aria-label="new의 표준편차 σ 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="n"><span class="name">old 샘플 수 N</span><span class="hint">5 – 500</span></label>
+              <div class="control__row"><input type="range" id="n" min="5" max="500" step="5" value="50"><input type="number" data-for="n" step="5" aria-label="old 샘플 수 N 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="seed"><span class="name">sample seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="sample seed 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(μ = 1, σ = 0.8).</b> TV보다 √(KL/2)가 항상 큽니다. 두 분포가 멀어지면 √(KL/2)는 1을 넘지만 TV는 1을 넘지 않으므로, 이 bound는 가까울 때 쓸모가 있습니다.</li>
+        <li><b>“KL 추정값을 최소로” 버튼</b>은 μ와 σ를 old 샘플의 평균과 표준편차로 바꿉니다. log π<sub>θ</sub> 항은 θ′와 무관하므로, KL을 줄이는 것은 Σ log π<sub>θ′</sub>(a<sub>i</sub>)를 키우는 것, 즉 maximum likelihood와 같습니다.</li>
+        <li><b>추정값이 음수일 수 있습니다.</b> 진짜 KL은 0 이상이지만 샘플 평균은 우연히 음수가 될 수 있습니다. N을 늘리면 정확한 값에 가까워집니다.</li>
+        <li><b>KL은 방향이 있습니다.</b> σ를 작게 하면 KL(old‖new)이 훨씬 커집니다. old가 실제로 하는 행동에 new가 거의 0의 확률을 주기 때문입니다. PPO-KL은 old 샘플로 계산할 수 있는 KL(old‖new)을 씁니다.</li>
+        <li><b>슬라이드 메모.</b> 슬라이드 24 이후에는 KL의 방향이 반대로 적혀 있습니다. θ′ ≈ θ에서는 두 방향의 2차 근사가 같습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = {}; ['mu', 's', 'n', 'seed'].forEach((k) => { ctl[k] = RLW.control(k, update); });
+      const pdf = (a, m, s) => Math.exp(M.gaussLogPdf(a, m, s));
+      function update() {
+        const mu = ctl.mu.get(), s = ctl.s.get(), r = M.klTv(mu, s), e = M.klSample(mu, s, Math.round(ctl.n.get()), Math.round(ctl.seed.get())), f = (q) => fmt(q, 3);
+        $('eqv').innerHTML = f(r.tv) + ' ≤ <span class="sq">√</span>(½ × ' + f(r.kl) + ') = ' + f(r.pinsker);
+        $('stats').innerHTML = stat('TV', f(r.tv), 'blue') + stat('√(KL/2)', f(r.pinsker), 'red') + stat('KL(old‖new)', f(r.kl)) + stat('샘플 추정 (N = ' + e.a.length + ')', f(e.est), 'orange') + stat('반대 방향 KL(new‖old)', f(r.rev));
+        say(r.kl < 1e-9 ? '두 분포가 같아 TV와 KL이 모두 0입니다.' : r.pinsker > 1 ? '√(KL/2) = ' + f(r.pinsker) + ' > 1이라 TV에 대해 새로운 정보를 주지 않습니다. KL이 작을 때만 유용한 bound입니다.' : 'KL을 ' + f(r.kl) + '로 제한하면 TV는 ' + f(r.pinsker) + '를 넘을 수 없습니다. 실제 TV는 ' + f(r.tv) + '입니다.' + (e.est < 0 ? ' 샘플이 적어 KL 추정값이 음수로 나왔습니다.' : ''));
+        const top = Math.max(0.42, pdf(mu, mu, s)) * 1.12;
+        RLW.xyChart($('dn'), { width: wOf('dn'), height: 200, xDomain: [-5, 5], yDomain: [0, top], xLabel: '행동 a', yFormat: (q) => fmt(q, 1), curves: [{ fn: (a) => pdf(a, 0, 1), className: 'stroke-orange' }, { fn: (a) => pdf(a, mu, s), className: 'stroke-blue' }], points: e.a.slice(0, 120).map((a) => ({ x: a, y: top * 0.02, className: 'fill-orange', r: 3 })) });
+        const xs = Array.from({ length: 61 }, (_, i) => -3 + i * 0.1), rows = xs.map((m) => [m, curve(m, s)]);
+        RLW.xyChart($('bd'), { width: wOf('bd'), height: 200, xDomain: [-3, 3], yDomain: [0, 2.4], xLabel: 'new의 평균 μ (σ = ' + fmt(s, 2) + ')', yFormat: (q) => fmt(q, 1), lines: [{ points: rows.map(([m, q]) => [m, q.tv]), className: 'stroke-blue' }, { points: rows.map(([m, q]) => [m, q.pinsker]), className: 'stroke-red', dashed: true }], hlines: [{ y: 1, label: 'TV의 최댓값 1' }], points: [{ x: mu, y: r.tv, className: 'fill-blue' }, { x: mu, y: r.pinsker, className: 'fill-red' }].filter((q) => q.y <= 2.4) });
+      }
+      const memo = new Map(); function curve(m, s) { const k = Math.abs(m).toFixed(2) + '|' + s; if (!memo.has(k)) memo.set(k, M.klTv(Math.abs(m), s)); return memo.get(k); }
+      $('mle').addEventListener('click', () => { const e = M.klSample(0, 1, Math.round(ctl.n.get()), Math.round(ctl.seed.get())); ctl.mu.set(e.mean, true); ctl.s.set(e.sd, true); update(); });
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

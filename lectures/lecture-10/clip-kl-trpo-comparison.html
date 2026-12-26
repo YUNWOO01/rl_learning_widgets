@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PPO-clip vs PPO-KL vs TRPO on the Same Batch · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="같은 old policy 샘플 하나로 제약 없는 importance sampling, PPO-clip, PPO-KL을 K번 gradient step 학습하고 TRPO는 natural gradient 한 번으로 업데이트해, step에 따른 KL과 실제 기대 보상, 최종 policy를 비교하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html" aria-current="page">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 26 · 슬라이드 22, 30–33</div>
+      <h1>PPO-clip vs PPO-KL vs TRPO on the Same Batch</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 가까움을 강제하는 세 가지 방법</h2>
+      <p>네 방법 모두 old policy N(0, 1)에서 뽑은 같은 샘플을 씁니다. 보상은 a = 2 근처에서 높습니다. 제약이 없으면 몇 개의 좋은 샘플에 과하게 맞춰 policy가 멀리 가버립니다. PPO는 작은 step을 여러 번, TRPO는 KL이 정해진 큰 step을 한 번 합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="PPO-clip vs PPO-KL vs TRPO on the Same Batch widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 세 방법은 같은 문제를 풉니다. 다른 점은 old policy와의 거리를 제한하는 방식입니다. clip은 이득을 잘라내고, KL penalty는 벌점을 주고, TRPO는 step의 크기를 KL로 정합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>gradient step이 늘 때 각 방법의 KL이 어떻게 변하는지 본다.</li><li>clip은 KL을 직접 제한하지 않음을 확인한다.</li><li>TRPO의 step은 한 번뿐이고 KL이 ε 근처임을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">clip: ratio를 [1 − <var>c</var>, 1 + <var>c</var>]로 제한 &nbsp;·&nbsp; KL: + β log π<sub>θ′</sub>(<var>a</var>|<var>s</var>) &nbsp;·&nbsp; TRPO: θ + α F<sup>−1</sup>∇<var>J</var></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">KL(old‖new) (같은 batch로 k번 업데이트한 뒤)</div><svg class="viz" id="kc" role="img" aria-label="step별 KL"></svg></div><div class="panel"><div class="panel__title ">실제 기대 보상</div><svg class="viz" id="jc" role="img" aria-label="step별 실제 기대 보상"></svg></div></div><div class="legend"><span class="legend__item t-red">╌ 제약 없음</span><span class="legend__item t-blue">━ PPO-clip</span><span class="legend__item t-green">━ PPO-KL</span><span class="legend__item t-gray">╌ TRPO (한 번의 step)</span></div><div class="panel"><div class="panel__title ">k step 뒤의 policy (주황: old)</div><svg class="viz" id="pc" role="img" aria-label="각 방법의 최종 정책"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-orange">
+              <label class="control__label" for="k"><span class="name">k: gradient step 수</span><span class="hint">0 – 100</span></label>
+              <div class="control__row"><input type="range" id="k" min="0" max="100" step="1" value="60"><input type="number" data-for="k" step="1" aria-label="k: gradient step 수 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="c"><span class="name">clip 범위 c</span><span class="hint">0.05 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="c" min="0.05" max="0.5" step="0.05" value="0.2"><input type="number" data-for="c" step="0.05" aria-label="clip 범위 c 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="b"><span class="name">KL penalty β</span><span class="hint">0 – 10</span></label>
+              <div class="control__row"><input type="range" id="b" min="0" max="10" step="0.1" value="3"><input type="number" data-for="b" step="0.1" aria-label="KL penalty β 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">TRPO의 KL 제약 ε</span><span class="hint">0.01 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0.01" max="0.3" step="0.01" value="0.05"><input type="number" data-for="eps" step="0.01" aria-label="TRPO의 KL 제약 ε 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="N"><span class="name">샘플 수 N</span><span class="hint">20 – 500</span></label>
+              <div class="control__row"><input type="range" id="N" min="20" max="500" step="10" value="100"><input type="number" data-for="N" step="10" aria-label="샘플 수 N 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="seed"><span class="name">sample seed</span><span class="hint">1 – 99</span></label>
+              <div class="control__row"><input type="range" id="seed" min="1" max="99" step="1" value="1"><input type="number" data-for="seed" step="1" aria-label="sample seed 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>제약이 없으면</b> KL이 계속 커지고, 적은 샘플에 과적합합니다. 샘플 수를 20으로 줄이고 seed를 바꿔 보세요. 이 문제는 단순해서 기대 보상은 한동안 좋아 보일 수 있지만, 상태 분포까지 바뀌는 실제 문제에서는 old 데이터에서 얻은 근사를 믿을 수 없게 됩니다. 뒤쪽의 톱니 모양은 σ가 매우 작아져 고정된 learning rate에서 진동하는 것입니다.</li>
+        <li><b>PPO-clip</b>은 ratio가 범위를 벗어난 샘플의 gradient를 0으로 만듭니다. KL을 직접 제한하지는 않으므로 KL이 천천히 늘 수 있습니다.</li>
+        <li><b>PPO-KL</b>은 β를 키우면 old 샘플 가까이에 머물며 멈춥니다. 여기서는 β를 고정했습니다(자동 조정은 ㉓).</li>
+        <li><b>TRPO</b>의 실제 KL은 ε과 정확히 같지 않습니다. KL을 2차로 근사해 step size를 정했기 때문입니다. 원 논문은 line search로 이를 보정하지만 여기에는 넣지 않았습니다.</li>
+        <li><b>순위를 매기는 실험이 아닙니다.</b> c, β, ε은 서로 다른 제약이라 값에 따라 결과가 바뀝니다. 교수님도 clip과 KL 중 무엇이 나은지는 뚜렷한 근거가 없다고 말했습니다.</li>
+        <li><b>가정.</b> 상태가 하나인 1-step 문제이고 critic 대신 표준화한 보상을 advantage로 씁니다. learning rate 0.05의 gradient ascent이며 gradient norm은 5로 제한했습니다. 기대 보상은 정확한 식으로 계산합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = {}; ['k', 'c', 'b', 'eps', 'N', 'seed'].forEach((q) => { ctl[q] = RLW.control(q, update); }); const KM = 100; let key = '', R = null;
+      const MT = [['none', '제약 없음', 'red', true], ['clip', 'PPO-clip', 'blue', false], ['kl', 'PPO-KL', 'green', false]];
+      function update() {
+        const p = { K: KM, lr: 0.05, clip: ctl.c.get(), beta: ctl.b.get(), eps: ctl.eps.get(), N: Math.round(ctl.N.get()), seed: Math.round(ctl.seed.get()) }, kk = JSON.stringify(p); if (kk !== key) { R = M.cmpRun(p); key = kk; }
+        const k = Math.round(ctl.k.get()), f = (q) => (q > 99 ? '> 99' : fmt(q, 3)), at = (m) => R[m][k];
+        $('stats').innerHTML = MT.map(([m, n, c]) => stat(n + ': KL', f(at(m).kl), c)).join('') + stat('TRPO: KL (목표 ' + fmt(p.eps, 2) + ')', f(R.trpo.kl));
+        const big = at('none').kl > 1;
+        say('k = ' + k + '에서 기대 보상: 제약 없음 ' + f(at('none').J) + ', PPO-clip ' + f(at('clip').J) + ', PPO-KL ' + f(at('kl').J) + ', TRPO(1 step) ' + f(R.trpo.J) + ' (old ' + f(R.J0) + ').' + (big ? ' ⚠ 제약이 없으면 KL이 ' + f(at('none').kl) + '까지 커졌습니다. old 데이터로 만든 근사를 믿기 어려운 거리입니다.' : ''), big);
+        const xs = R.none.map((_, i) => i), L = (q, cap) => MT.map(([m, , c, d]) => ({ points: xs.map((i) => [i, Math.min(cap, R[m][i][q])]), className: 'stroke-' + c, dashed: d })), pt = (q, cap) => MT.map(([m, , c]) => ({ x: k, y: at(m)[q], className: 'fill-' + c })).filter((o) => o.y <= cap);
+        RLW.xyChart($('kc'), { width: wOf('kc'), height: 180, xDomain: [0, KM], yDomain: [0, 1], xLabel: 'gradient step k', yFormat: (q) => fmt(q, 1), lines: L('kl', 1.2), hlines: [{ y: R.trpo.kl, className: 'stroke-gray' }], points: pt('kl', 1), vlines: [{ x: k, className: 'stroke-orange' }] });
+        RLW.xyChart($('jc'), { width: wOf('jc'), height: 180, xDomain: [0, KM], yDomain: [0, 1], xLabel: 'gradient step k', yFormat: (q) => fmt(q, 1), lines: L('J', 2), hlines: [{ y: R.trpo.J, className: 'stroke-gray' }], points: pt('J', 2), vlines: [{ x: k, className: 'stroke-orange' }] });
+        const pdf = (a, m, s) => Math.exp(M.gaussLogPdf(a, m, s)), top = 1.1, cv = [{ fn: (a) => pdf(a, 0, 1), className: 'stroke-orange' }, ...MT.map(([m, , c, d]) => ({ fn: (a) => pdf(a, at(m).mu, at(m).s), className: 'stroke-' + c, dashed: d, samples: 300 })), { fn: (a) => pdf(a, R.trpo.mu, R.trpo.s), className: 'stroke-gray', dashed: true }];
+        RLW.xyChart($('pc'), { width: wOf('pc', 900), height: 150, xDomain: [-4, 5], yDomain: [0, top], xLabel: '행동 a (아래 점: old 샘플, 보상은 a = 2에서 최대)', yFormat: (q) => fmt(q, 1), curves: cv, points: R.a.slice(0, 150).map((a) => ({ x: a, y: 0.02, className: 'fill-orange', r: 2.5 })), vlines: [{ x: 2, className: 'stroke-gray', label: '보상 최대' }] });
+      }
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

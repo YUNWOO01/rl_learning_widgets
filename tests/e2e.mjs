@@ -75,6 +75,7 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   'l2-vs-infinity-norm', 'value-iteration-contraction', 'function-approximation-projection', 'projected-bellman-divergence', 'infinity-norm-missing-samples', 'rl-algorithm-map'].map((s) => `lectures/lecture-08/${s}.html`),
   ...['gae-bias-variance', 'pg-sample-efficiency', 'data-distribution-mismatch', 'gaussian-policy-divergence', 'importance-sampling', 'pg-to-importance-sampling-map',
     'trajectory-ratio-dynamics', 'causality-importance-weights', 'importance-weight-explosion', 'state-distribution-mismatch-2d', 'surrogate-objective'].map((s) => `lectures/lecture-09/${s}.html`));
+WIDGETS.push(...['state-distribution-bound', 'policy-coupling', 'objective-lower-bound', 'kl-vs-tv', 'ppo-kl-dual-descent', 'natural-gradient-geometry', 'vanilla-vs-natural-field', 'clip-kl-trpo-comparison'].map((s) => `lectures/lecture-10/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 const W9 = (slug) => `lectures/lecture-09/${slug}.html`;
 const W10 = (slug) => `lectures/lecture-10/${slug}.html`;
@@ -1788,7 +1789,7 @@ for (const width of [1000, 375]) {
 {
   const { page, ctx } = await open(W10('two-approximations'));
   const fl = await text(page, '.flow');
-  check('L10 flow nav 18개 링크', (await page.locator('.flow a').count()) === 18 && fl.includes('Performance difference lemma'));
+  check('L10 flow nav 26개 링크', (await page.locator('.flow a').count()) === 26 && fl.includes('Performance difference lemma') && fl.includes('Natural gradient와 TRPO'));
   await ctx.close();
 }
 
@@ -1866,6 +1867,26 @@ for (const width of [1000, 375]) {
   check('L10-18 상태 분포 같게 → 오차 0', (await statVal(page, '근사 오차')) === '+0.000');
   check('L10-18 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
+}
+
+/* ---------- L10 (19–26) ---------- */
+{
+  const T = [
+    ['state-distribution-bound', async (p) => { await p.click('#world [data-v="lane"]'); return (await text(p, '#verdict')).includes('비관적'); }],
+    ['policy-coupling', async (p) => { const a = await statVal(p, '다르게'); await p.click('#mode [data-v="independent"]'); return a === '0.200' && (await statVal(p, '다르게')) === '0.670'; }],
+    ['objective-lower-bound', async (p) => { const a = await text(p, '#verdict'); await p.click('#cm [data-v="worst"]'); return a.includes('보장됩니다') && (await text(p, '#verdict')).includes('음수'); }],
+    ['kl-vs-tv', async (p) => { await p.click('#mle'); return parseFloat(await statVal(p, 'KL(old‖new)')) < 0.1; }],
+    ['ppo-kl-dual-descent', async (p) => { const a = await statVal(p, '다음 β'); await p.click('#ad [data-v="off"]'); return a === '2.265' && (await statVal(p, '다음 β')) === '1.000'; }],
+    ['natural-gradient-geometry', async (p) => { await p.click('#eqs'); return (await statVal(p, '각도')) === '0.0°'; }],
+    ['vanilla-vs-natural-field', async (p) => { const a = await text(p, '#verdict'); await setRange(p, 'n', 0); return a.includes('머뭅니다') && (await text(p, '#verdict')).includes('출발'); }],
+    ['clip-kl-trpo-comparison', async (p) => { await setRange(p, 'k', 0); return (await statVal(p, 'PPO-clip')) === '0.000'; }],
+  ];
+  for (const [s, fn] of T) {
+    const { page, ctx, errors } = await open(W10(s)); const first = await text(page, '#stats');
+    check('L10 ' + s + ' 상호작용', await fn(page)); await page.click('#reset'); check('L10 ' + s + ' Reset → 초기값', (await text(page, '#stats')) === first);
+    for (const id of await page.$$eval('input[type=range]', (e) => e.map((x) => x.id))) for (const side of ['min', 'max']) { await setRange(page, id, await page.$eval('#' + id, (e, k) => e[k], side)); if (await bodyHasBadValues(page)) check('L10 ' + s + ' ' + id + ' ' + side + ' 값 이상', false); }
+    check('L10 ' + s + ' 극값에서 에러 없음', errors.length === 0, errors.join(' | ')); await ctx.close();
+  }
 }
 
 /* ---------- control dock ---------- */

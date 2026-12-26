@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bounding the State Distribution Change: εt vs Reality · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="old policy(deterministic)와 확률 ε으로 다른 행동을 하는 new policy의 상태 분포 차이(TV)를 시점마다 정확히 계산해 1 − (1 − ε)^t, εt bound와 비교하고, 한 번의 실수가 치명적인 환경과 되돌아올 수 있는 환경에서 bound가 얼마나 비관적인지 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><!--l10c--><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html" aria-current="page">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 19 · 슬라이드 11</div>
+      <h1>Bounding the State Distribution Change: εt vs Reality</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 한 번 어긋나면 어디까지 멀어지나</h2>
+      <p>old policy는 항상 차선 중앙을 유지합니다. new policy는 매 step 확률 ε으로 다른 행동을 합니다. t step 동안 한 번도 어긋나지 않을 확률은 (1 − ε)<sup>t</sup>이고, 그동안의 상태 분포는 old와 같습니다. 어긋난 뒤의 분포 p<sub>mistake</sub>는 알 수 없으므로 최악의 경우(TV = 1)로 놓은 것이 강의의 bound입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Bounding the State Distribution Change: εt vs Reality widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> policy가 가까우면(ε) 상태 분포도 가깝습니다: TV ≤ 1 − (1 − ε)<sup>t</sup> ≤ εt. 다만 최악의 경우를 가정한 값이라 실제보다 비관적일 수 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>시점 t와 ε에 따라 bound가 커지는 모습을 확인한다.</li><li>선형 bound εt가 1을 넘으면 정보가 없는 이유를 안다.</li><li>되돌아올 수 있는 환경에서는 실제 차이가 훨씬 작다는 것을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><var>p</var><sub>θ′</sub>(<var>s</var><sub><var>t</var></sub>) = (1 − ε)<sup><var>t</var></sup> <span class="t-orange"><var>p</var><sub>θ</sub>(<var>s</var><sub><var>t</var></sub>)</span> + (1 − (1 − ε)<sup><var>t</var></sup>) <var>p</var><sub>mistake</sub>(<var>s</var><sub><var>t</var></sub>)</div><div class="eq eq--wrap">TV ≤ <span id="eqv"></span></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2"><div class="panel"><div class="panel__title ">시점 t에 따른 상태 분포 차이 (TV)</div><svg class="viz" id="ch" role="img" aria-label="시점별 실제 TV와 두 bound"></svg><div class="legend"><span class="legend__item t-blue">━ 실제 TV</span><span class="legend__item t-gray">╌ 1 − (1 − ε)^t</span><span class="legend__item t-red">╌ εt</span></div></div><div class="panel"><div class="panel__title ">선택한 시점의 상태 분포: old(주황) vs new(파랑)</div><svg class="viz" id="ds" role="img" aria-label="중앙에서 벗어난 정도별 확률"></svg><p class="faint" id="dn" style="margin:6px 0 0"></p></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="world" role="group" aria-label="환경"><button type="button" data-v="cliff" aria-pressed="true">실수하면 못 돌아옴 (최악)</button><button type="button" data-v="lane" aria-pressed="false">중앙으로 되돌아옴</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="eps"><span class="name">ε: 매 step 다른 행동을 할 확률</span><span class="hint">0 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="0.3" step="0.005" value="0.02"><input type="number" data-for="eps" step="0.005" aria-label="ε: 매 step 다른 행동을 할 확률 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="t"><span class="name">시점 t</span><span class="hint">0 – 100</span></label>
+              <div class="control__row"><input type="range" id="t" min="0" max="100" step="1" value="30"><input type="number" data-for="t" step="1" aria-label="시점 t 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(ε = 0.02, t = 30, 못 돌아옴).</b> 실제 TV = 1 − 0.98<sup>30</sup> ≈ 0.455로 가운데 bound와 정확히 같고, εt = 0.6은 조금 더 느슨합니다.</li>
+        <li><b>환경을 “되돌아옴”으로 바꾸면</b> 실제 TV가 약 0.02에서 더 커지지 않습니다. 교수님이 이 bound를 비관적이라고 설명한 이유입니다. 현실의 정책은 조금 다르게 행동해도 대개 비슷한 상태에 머뭅니다.</li>
+        <li><b>εt > 1이면 의미가 없습니다.</b> TV는 최대 1이기 때문입니다. horizon이 길수록 ε이 더 작아야 합니다.</li>
+        <li><b>가정.</b> 차선의 위치는 −3 … 3의 7칸이고 중앙에서 시작합니다. 설명용 환경이며 강의에 나온 환경은 아닙니다. 2강 behavior cloning의 분포 이동 bound와 같은 유도입니다.</li>
+        <li><b>슬라이드 메모.</b> 슬라이드 17에는 같은 양이 2εt로 적혀 있지만, 앞에 ½이 있으므로 슬라이드 11–13의 εt가 맞습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function segment(id, cb) {
+        const bs = [...$(id).querySelectorAll('button')], first = bs[0].dataset.v; let val = first;
+        const set = (v) => { val = v; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+        bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(); }));
+        return { get: () => val, reset: () => set(first) };
+      }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function pairBars(el, A, B, labels, W, H) {
+        clear(el); el.setAttribute('viewBox', '0 0 ' + W + ' ' + H); const m = { l: 32, r: 8, t: 18, b: 24 }, y = RLW.linearScale(0, 1, H - m.b, m.t), bw = (W - m.l - m.r) / A.length, gx = svg('g', { class: 'grid' }, el), ga = svg('g', { class: 'axis' }, el);
+        [0, 0.5, 1].forEach((t) => { svg('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t) }, gx); svg('text', { x: m.l - 5, y: y(t) + 4, 'text-anchor': 'end', text: fmt(t, 1) }, ga); });
+        labels.forEach((l, i) => { const cx = m.l + bw * (i + 0.5), w = Math.min(26, bw * 0.4); [[A[i], 'orange', -w], [B[i], 'blue', 0]].forEach(([v, c, dx]) => { svg('rect', { x: cx + dx, y: y(v), width: w - 1, height: Math.max(0.5, y(0) - y(v)), class: 'fill-' + c }, el); if (v > 0.004) svg('text', { x: cx + dx + w / 2, y: y(v) - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: fmt(v, 2) }, el); }); svg('text', { x: cx, y: H - 7, 'text-anchor': 'middle', 'font-size': 11, text: l }, el); });
+      }
+
+      const ctl = { eps: RLW.control('eps', update), t: RLW.control('t', update) }; const world = segment('world', update);
+      function update() {
+        const e = ctl.eps.get(), t = Math.round(ctl.t.get()), H = 100, d = M.distBound(e, H, world.get()), r = d.rows[t], pct = (x) => fmt(x, 3);
+        $('eqv').innerHTML = '1 − (1 − ' + fmt(e, 3) + ')<sup>' + t + '</sup> = ' + pct(r.exact) + ' ≤ ε<var>t</var> = ' + fmt(e, 3) + ' × ' + t + ' = ' + pct(r.linear);
+        $('stats').innerHTML = stat('실제 TV', pct(r.tv), 'blue') + stat('1 − (1 − ε)<sup>t</sup>', pct(r.exact)) + stat('선형 bound εt', pct(r.linear), r.linear > 1 ? 'red' : '') + stat('한 번도 안 어긋날 확률', pct(1 - r.exact), 'orange');
+        const slack = r.linear - r.tv;
+        say(r.linear > 1 ? '⚠ εt = ' + pct(r.linear) + ' > 1이라 이 시점의 선형 bound는 아무 정보도 주지 않습니다. (TV는 최대 1)' : e === 0 ? 'ε = 0이면 두 policy가 같아 상태 분포도 같습니다.' : t === 0 ? 't = 0: 두 policy의 초기 상태 분포는 같습니다.' : world.get() === 'cliff' ? '한 번 어긋나면 돌아오지 못하므로 실제 TV가 1 − (1 − ε)^t와 같습니다. bound가 실제로 달성되는 최악의 경우입니다.' : '어긋나도 중앙으로 돌아오므로 실제 차이는 ' + pct(r.tv) + '뿐입니다. bound εt는 이보다 ' + pct(slack) + '만큼 비관적입니다.', r.linear > 1);
+        RLW.xyChart($('ch'), { width: wOf('ch'), height: 200, xDomain: [0, H], yDomain: [0, 1.15], xLabel: '시점 t', yLabel: 'TV', yFormat: (q) => fmt(q, 1),
+          lines: [{ points: d.rows.map((q) => [q.t, q.linear]), className: 'stroke-red', dashed: true }, { points: d.rows.map((q) => [q.t, q.exact]), className: 'stroke-gray', dashed: true, width: 3 }, { points: d.rows.map((q) => [q.t, q.tv]), className: 'stroke-blue' }],
+          hlines: [{ y: 1, className: 'stroke-gray', label: 'TV의 최댓값 1' }], vlines: [{ x: t, className: 'stroke-orange', label: 't = ' + t, textClass: 'fill-orange' }], points: [{ x: t, y: r.tv, className: 'fill-blue' }] });
+        pairBars($('ds'), d.old, r.p, d.old.map((_, i) => (i === d.c ? '중앙' : (i > d.c ? '+' : '−') + Math.abs(i - d.c))), wOf('ds'), 200);
+        $('dn').textContent = '가로축은 차선 중앙에서 벗어난 칸 수입니다. old는 항상 중앙에 있고, new가 중앙에 있을 확률은 ' + pct(r.p[d.c]) + '입니다.';
+      }
+      onReset(() => { world.reset(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
