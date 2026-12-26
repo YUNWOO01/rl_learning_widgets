@@ -1620,6 +1620,27 @@
     return { Jold: Vo.J, Jnew: Vn.J, L: Lold, exact: exactViaNew, err: Vn.J - Lold, tv: Math.abs(nw.pL - old.pL) / 2, inL, inR, aS, aL, aR };
   }
 
+  /* ---------- Lecture 10 (2): policy iteration 관점과 performance difference lemma ---------- */
+  /** π′ = (1 − β)π + β·greedy, 기대 advantage E_{a~π′}[A^π] */
+  function mixGreedy(pi, Q, beta) {
+    const V = pi.reduce((s, p, i) => s + p * Q[i], 0), A = Q.map((q) => q - V), g = Q.indexOf(Math.max(...Q));
+    const pn = pi.map((p, i) => (1 - beta) * p + (i === g ? beta : 0));
+    return { V, A, pn, expA: pn.reduce((s, p, i) => s + p * A[i], 0), Vnew: pn.reduce((s, p, i) => s + p * Q[i], 0) };
+  }
+  /** telescoping: V[0..n−1], 이후는 종료(0). 두 합과 연속 차이 표현 */
+  function telescope(V, g) {
+    const n = V.length, Vx = (t) => (t < n ? V[t] : 0);
+    let s1 = 0, s2 = 0, s3 = 0; const terms = [];
+    for (let t = 0; t < n; t++) { s1 += g ** t * Vx(t); if (t >= 1) s2 += g ** t * Vx(t); const d = g ** t * (g * Vx(t + 1) - Vx(t)); s3 += d; terms.push(d); }
+    return { sum0: s1, sum1: s2, diff: s1 - s2, shifted: s3, terms };
+  }
+  /** 접근·파지 로봇 (γ = 1): s0에서 접근 p → s1, 포기 → 0 끝. s1에서 파지 q → 10 끝, 포기 → 0 끝 */
+  function pdlRobot(pO, qO, pN, qN) {
+    const V1 = 10 * qO, V0 = pO * V1, A0 = [V1 - V0, 0 - V0], A1 = [10 - V1, 0 - V1]; // [접근, 포기], [파지, 포기]
+    const Jo = V0, Jn = 10 * pN * qN, e0 = pN * A0[0] + (1 - pN) * A0[1], e1 = qN * A1[0] + (1 - qN) * A1[1];
+    return { V0, V1, A0, A1, Jo, Jn, direct: Jn - Jo, e0, e1, pdl: e0 + pN * e1, noVisit: e0 + e1, oldDist: e0 + pO * e1, visitNew: pN, visitOld: pO };
+  }
+
   /** 0..t 구간의 평균 ε (사다리꼴 적분) */
   function epsilonAverage(t, eps0, epsF, T, kind, n = 400) {
     if (t <= 0) return epsilonSchedule(0, eps0, epsF, T, kind);
@@ -1674,7 +1695,7 @@
     chol2FromAxes, cov2, axes2, gauss2Grad, gauss2LogPdf, reward2, reward2J, gauss2Sample, gauss2KL, gauss2Batch, surrogate2, surrogate2Step, mahal2,
     twoActionIS, twoActionBatch, twoActionRepeat, BUF, bufP, bufLogP, bufRollout, bufFreeze, bufEval, ppoClipTerm, surrogateClip, ratioStats, trainBandit,
     clipRatio, objTerms, objGrads, clippedISAnalysis, clippedISRepeat, anchoring, gaeTargets, entropyDiscrete, entropyGauss, softmaxTemp, gauss2Entropy, surrogate2Mode, surrogate2ModeStep,
-    dataCost, MDP2, mdp2Trajs, mdp2J, mdp2GradExact, mdp2GradOff, ROBOT, robotV, robotSurrogate,
+    dataCost, MDP2, mdp2Trajs, mdp2J, mdp2GradExact, mdp2GradOff, ROBOT, robotV, robotSurrogate, mixGreedy, telescope, pdlRobot,
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
   };

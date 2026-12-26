@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Performance Difference Lemma: A Two-step Robot Experiment · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="접근과 파지의 두 단계 로봇 환경(γ = 1)에서 기존 policy의 value와 advantage를 정확히 계산해 고정하고, 새 policy의 접근·파지 확률을 조절하며 직접 계산한 J(θ′) − J(θ)와 두 번째 상태의 방문 확률을 반영해 기존 advantage를 누적한 기댓값이 항상 같음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html" aria-current="page">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 17</div>
+      <h1>Performance Difference Lemma: A Two-step Robot Experiment</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 기존 advantage를 새 policy로 누적하면 정확히 성능 차이</h2>
+      <p>⑯에서 유도한 performance difference lemma를 숫자로 확인합니다. 기존 policy(접근 50%, 파지 50%)의 value와 advantage를 정확히 계산해 고정하고, 새 policy의 확률만 바꿉니다. 새 policy의 성능을 직접 계산한 차이와, 새 policy가 방문하는 상태에서 기존 advantage의 기대값을 더한 값은 어떤 확률에서도 같습니다. 단, s<sub>1</sub>은 새 policy가 접근을 골라야만 방문하므로 그 항에는 방문 확률 P<sub>θ′</sub>(s<sub>1</sub>)을 곱해야 합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Performance Difference Lemma: A Two-step Robot Experiment widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 접근 → 파지의 두 단계 로봇에서 J(θ′) − J(θ)를 직접 계산한 값과, 새 policy가 방문하는 상태에서 기존 advantage를 누적한 기댓값이 항상 같음을 확인합니다. 두 번째 상태의 방문 확률을 빼먹으면 틀립니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>기존 policy의 V와 A를 정확히 계산한다.</li><li>PDL 합 = 1·E<sub>π′</sub>[A(s₀,·)] + P<sub>θ′</sub>(s₁)·E<sub>π′</sub>[A(s₁,·)]를 계산한다.</li><li>방문 확률을 반영하지 않으면 등식이 깨짐을 본다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">s<sub>0</sub>: 접근(→ s<sub>1</sub>, 보상 0) 또는 포기(보상 0, 종료) &nbsp;·&nbsp; s<sub>1</sub>: 파지(보상 10, 종료) 또는 포기(보상 0, 종료) &nbsp;·&nbsp; γ = 1</div>
+        <div class="eq eq--wrap">기존 (접근 0.5, 파지 0.5): V(s<sub>1</sub>) = 5, V(s<sub>0</sub>) = 2.5, &nbsp; A(s<sub>0</sub>, 접근) = +2.5, A(s<sub>0</sub>, 포기) = −2.5, A(s<sub>1</sub>, 파지) = +5, A(s<sub>1</sub>, 포기) = −5 &nbsp;(고정)</div>
+        <div class="eq eq--wrap">PDL: J(θ′) − J(θ) = E<sub>a~π′(·|s<sub>0</sub>)</sub>[A(s<sub>0</sub>, a)] + <span class="t-blue"><b>P<sub>θ′</sub>(s<sub>1</sub>)</b></span> · E<sub>a~π′(·|s<sub>1</sub>)</sub>[A(s<sub>1</sub>, a)]</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">새 policy의 경로 (두께 ∝ 확률)</div><svg class="viz" id="env" role="img" aria-label="접근과 파지 두 단계 환경과 새 policy의 경로 확률"></svg></div>
+        <div class="panel"><div class="panel__title">상태별 기여</div><div class="table-wrap"><table class="data" id="tbl"></table></div></div>
+      </div>
+      <div class="panel"><div class="panel__title">접근 확률에 따른 비교 (파지 확률 고정)</div><svg class="viz" id="curve" role="img" aria-label="접근 확률에 따른 직접 계산과 PDL, 방문 확률을 뺀 값"></svg>
+        <div class="legend" style="margin-top:6px"><span class="legend__item t-blue">— <span class="muted">직접 계산 J(θ′) − J(θ)</span></span><span class="legend__item t-green">- - <span class="muted">PDL (방문 확률 반영) — 겹침</span></span><span class="legend__item t-red">- - <span class="muted">방문 확률 무시 (틀림)</span></span></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="p"><span class="name">새 policy: 접근 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">새 policy: 접근 후 파지 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="same">새 = 기존 (0.5, 0.5)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(접근 0.8, 파지 0.9).</b> J(θ′) = 10 × 0.8 × 0.9 = 7.2, J(θ) = 2.5, 차이 4.7. PDL: s₀에서 0.8 × 2.5 + 0.2 × (−2.5) = 1.5, s₁에서 0.9 × 5 + 0.1 × (−5) = 4, 방문 확률 0.8을 곱해 3.2 → 합 4.7.</li>
+        <li><b>방문 확률을 빼면</b> 1.5 + 4 = 5.5로 틀립니다(빨강). 새 policy가 s₁에 덜 갈수록 차이가 커집니다.</li>
+        <li><b>기존 상태 분포(P<sub>θ</sub>(s₁) = 0.5)를 쓰면</b> 1.5 + 0.5 × 4 = 3.5 — 이것이 실제 알고리즘이 쓰는 근사이고, ⑱에서 다룹니다.</li>
+        <li><b>가정.</b> 전이가 결정적이고 γ = 1인 2단계 예시입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p: RLW.control('p', update), q: RLW.control('q', update) };
+      function update() {
+        const p = ctl.p.get(), q = ctl.q.get(), r = M.pdlRobot(0.5, 0.5, p, q), f = (x) => fmt(x, 3), sg = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3);
+        document.getElementById('stats').innerHTML = [stat('J(θ′) = 10·p′·q′', f(r.Jn), 'blue'), stat('J(θ)', f(r.Jo), 'orange'), stat('직접 계산 J(θ′) − J(θ)', sg(r.direct), r.direct >= 0 ? 'green' : 'red'), stat('PDL: 새 policy에서 기존 A 누적', sg(r.pdl), r.pdl >= 0 ? 'green' : 'red'), stat('방문 확률 무시 (틀림)', sg(r.noVisit), Math.abs(r.noVisit - r.direct) > 1e-9 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = '<b>두 값은 항상 같습니다</b>: 직접 계산 ' + sg(r.direct) + ' = PDL ' + sg(r.pdl) + '. ' + (Math.abs(r.noVisit - r.direct) > 1e-9 ? 'P<sub>θ′</sub>(s₁) = ' + fmt(p, 2) + '을 곱하지 않으면 ' + sg(r.noVisit) + '로 ' + sg(r.noVisit - r.direct) + ' 틀립니다.' : '(지금은 P<sub>θ′</sub>(s₁) = 1이라 방문 확률을 빼도 같습니다.)');
+        v.className = 'callout';
+        const el = document.getElementById('env'); clear(el); el.setAttribute('viewBox', '0 0 340 210');
+        const S0 = [40, 70], S1 = [170, 70], G = [300, 40], F1 = [170, 170], F2 = [300, 120];
+        const ln = (a, b, w, lab, cls) => { svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls, 'stroke-width': 1 + 16 * w, 'stroke-linecap': 'round', opacity: 0.6 }, el); svg('text', { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 8, 'text-anchor': 'middle', 'font-size': 10.5, class: 't-strong', text: lab }, el); };
+        ln(S0, S1, p, '접근 ' + fmt(p, 2), 'stroke-blue'); ln(S0, F1, 1 - p, '포기 ' + fmt(1 - p, 2), 'stroke-red'); ln(S1, G, p * q, '파지 ' + fmt(q, 2), 'stroke-green'); ln(S1, F2, p * (1 - q), '포기 ' + fmt(1 - q, 2), 'stroke-red');
+        [[S0, 's₀', 'V=2.5', 'fill-bg stroke-border'], [S1, 's₁', 'V=5 · 방문 ' + fmt(p, 2), 'fill-blue-bg stroke-blue'], [G, '+10', '종료', 'fill-green-bg stroke-green'], [F1, '0', '종료', 'fill-red-bg stroke-red'], [F2, '0', '종료', 'fill-red-bg stroke-red']].forEach(([c, t, s, cls]) => { svg('circle', { cx: c[0], cy: c[1], r: 18, class: cls, 'stroke-width': 2 }, el); svg('text', { x: c[0], y: c[1] + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: t }, el); svg('text', { x: c[0], y: c[1] + 32, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: s }, el); });
+        const row = (st, visit, a1, a2, n1, n2, pa) => { const e = pa * a1 + (1 - pa) * a2; return '<tr><th>' + st + '</th><td class="mono">' + f(visit) + '</td><td class="mono">' + fmt(pa, 2) + '·(' + sg(a1) + ') + ' + fmt(1 - pa, 2) + '·(' + sg(a2) + ') = ' + sg(e) + '</td><td class="mono"><b>' + sg(visit * e) + '</b></td></tr>'; };
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>상태</th><th>P<sub>θ′</sub>(s)</th><th>E<sub>a~π′</sub>[A<sup>π<sub>θ</sub></sup>(s, a)]</th><th>기여</th></tr></thead><tbody>' + row('s₀', 1, r.A0[0], r.A0[1], '접근', '포기', p) + row('s₁', p, r.A1[0], r.A1[1], '파지', '포기', q) + '<tr><th>합 (PDL)</th><td></td><td></td><td class="mono t-green"><b>' + sg(r.pdl) + '</b></td></tr><tr><th>직접 계산</th><td></td><td></td><td class="mono t-blue"><b>' + sg(r.direct) + '</b></td></tr></tbody>';
+        const ce = document.getElementById('curve'), d = (x) => M.pdlRobot(0.5, 0.5, x, q);
+        RLW.xyChart(ce, { width: Math.max(300, Math.min(760, ce.clientWidth || 760)), height: 220, xDomain: [0, 1], yDomain: [-3, 8], xLabel: '새 policy의 접근 확률 p′', yFormat: (y) => fmt(y, 0),
+          curves: [{ fn: (x) => d(x).direct, className: 'stroke-blue', samples: 50 }, { fn: (x) => d(x).pdl, className: 'stroke-green', samples: 50, dashed: true }, { fn: (x) => d(x).noVisit, className: 'stroke-red', samples: 50, dashed: true }],
+          hlines: [{ y: 0, className: 'stroke-gray' }], points: [{ x: p, y: r.direct, className: 'fill-blue', r: 5 }, { x: p, y: r.noVisit, className: 'fill-red', r: 4 }] });
+      }
+      document.getElementById('same').addEventListener('click', () => { ctl.p.set(0.5, true); ctl.q.set(0.5, true); update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Policy Gradient vs Policy Iteration · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="policy iteration(policy evaluation, V/Q 계산, argmax improvement, 반복)과 policy gradient(샘플 생성, advantage 추정, gradient ascent improvement, 반복)의 학습 사이클을 나란히 단계별로 진행해 공통적인 evaluation → improvement 구조를 강조하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .cyc { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+    @media (max-width: 640px) { .cyc { grid-template-columns: minmax(0,1fr); } }
+    .cyc svg { width: 100%; max-width: 340px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html" aria-current="page">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 11</div>
+      <h1>Policy Gradient vs Policy Iteration</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 평가하고, 개선하고, 반복한다</h2>
+      <p>Policy iteration은 현재 policy의 value(또는 Q)를 계산(policy evaluation)한 뒤, 각 상태에서 Q가 가장 큰 행동을 고르는 policy로 바꿉니다(argmax improvement). Policy gradient는 샘플로 advantage를 추정(evaluation)한 뒤, advantage가 큰 행동의 확률을 gradient 방향으로 조금 올립니다(gradient ascent improvement). 그래서 policy gradient는 “개선을 부드럽게 하는 policy iteration”으로 볼 수 있고, 이 관점이 performance difference lemma로 이어집니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Policy Gradient vs Policy Iteration widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Policy iteration과 policy gradient는 모두 “현재 policy를 평가(evaluation) → 그 평가로 policy를 개선(improvement)”을 반복합니다. 차이는 개선 방법입니다: argmax로 한 번에 바꾸느냐, gradient로 조금씩 바꾸느냐.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 알고리즘의 4단계를 짝지어 비교한다.</li><li>공통 구조 Evaluation → Improvement를 찾는다.</li><li>“policy gradient = 부드러운 policy iteration”이라는 관점이 ⑫–⑱로 이어짐을 이해한다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="cyc">
+        <div class="panel"><div class="panel__title">Policy Iteration</div><svg id="pi" role="img" aria-label="policy iteration 사이클"></svg></div>
+        <div class="panel"><div class="panel__title">Policy Gradient</div><svg id="pg" role="img" aria-label="policy gradient 사이클"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">단계별 대응</div>
+        <div class="table-wrap"><table class="data" id="tbl"></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="next">다음 단계 →</button><button type="button" class="btn btn--primary" id="play">▶ 재생</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>같은 구조.</b> 두 사이클 모두 1–2단계(초록)가 평가, 3단계(파랑)가 개선입니다.</li>
+        <li><b>평가의 차이.</b> policy iteration은 보통 모델을 알고 정확한 V/Q를 계산하고, policy gradient는 샘플로 advantage를 추정합니다.</li>
+        <li><b>개선의 차이.</b> argmax는 한 번에 결정론적 policy로 바꾸고, gradient ascent는 확률을 조금씩 옮깁니다. 둘 다 “advantage가 양수인 행동을 늘린다”는 같은 방향입니다(⑫).</li>
+        <li><b>가정.</b> 개념도입니다. 각 단계의 실제 계산은 ⑫(개선), ⑰(평가와 PDL)에서 숫자로 확인하세요.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const PI = ['Policy Evaluation', 'V<sup>π</sup> 또는 Q<sup>π</sup> 계산', 'Argmax로 Policy Improvement', '새 policy로 반복'], PG = ['Generate Samples', 'Advantage 추정 Â<sup>π</sup>', 'Gradient Ascent로 Policy Improvement', '새 policy로 반복'];
+      const PIt = ['Policy Evaluation', 'V/Q 계산', 'argmax 개선', '새 policy로'], PGt = ['샘플 생성', 'Advantage 추정', 'Gradient ascent', '새 policy로'];
+      const KIND = ['eval', 'eval', 'imp', 'loop'];
+      let k = 0;
+      function cycle(el, labels) {
+        clear(el); el.setAttribute('viewBox', '0 0 320 300'); const C = [160, 150], R = 100, pos = [[160, 50], [260, 150], [160, 250], [60, 150]];
+        svg('circle', { cx: C[0], cy: C[1], r: R, fill: 'none', class: 'stroke-border', 'stroke-width': 2, 'stroke-dasharray': '4 4' }, el);
+        svg('text', { x: 160, y: 146, 'text-anchor': 'middle', 'font-size': 12, class: 'fill-green', 'font-weight': 700, text: 'Evaluation' }, el); svg('text', { x: 160, y: 164, 'text-anchor': 'middle', 'font-size': 12, class: 'fill-blue', 'font-weight': 700, text: '→ Improvement' }, el);
+        pos.forEach((p, i) => { const on = i === k, kind = KIND[i], cls = kind === 'eval' ? 'fill-green-bg stroke-green' : kind === 'imp' ? 'fill-blue-bg stroke-blue' : 'fill-bg stroke-border';
+          svg('rect', { x: p[0] - 62, y: p[1] - 20, width: 124, height: 40, rx: 8, class: cls, 'stroke-width': on ? 3.5 : 1.3 }, el);
+          svg('text', { x: p[0], y: p[1] + 4, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': on ? 750 : 550, class: 't-strong', text: (i + 1) + '. ' + labels[i] }, el); });
+        const a = (i) => { const p = pos[i], q = pos[(i + 1) % 4], ang = Math.atan2(q[1] - p[1], q[0] - p[0]), mx = (p[0] + q[0]) / 2 + 18 * Math.cos(ang - Math.PI / 2), my = (p[1] + q[1]) / 2 + 18 * Math.sin(ang - Math.PI / 2);
+          svg('path', { d: 'M' + mx + ',' + my + ' l' + (-7 * Math.cos(ang - 0.5)) + ',' + (-7 * Math.sin(ang - 0.5)) + ' M' + mx + ',' + my + ' l' + (-7 * Math.cos(ang + 0.5)) + ',' + (-7 * Math.sin(ang + 0.5)), class: i === k ? 'stroke-red' : 'stroke-gray', 'stroke-width': 2.2, fill: 'none' }, el); };
+        [0, 1, 2, 3].forEach(a);
+      }
+      function render() {
+        cycle(document.getElementById('pi'), PIt); cycle(document.getElementById('pg'), PGt);
+        document.getElementById('stats').innerHTML = [stat('현재 단계', (k + 1) + ' / 4', ''), stat('구조', KIND[k] === 'eval' ? 'Evaluation' : KIND[k] === 'imp' ? 'Improvement' : '반복', KIND[k] === 'eval' ? 'green' : KIND[k] === 'imp' ? 'blue' : '')].join('');
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>단계</th><th>Policy Iteration</th><th>Policy Gradient</th><th>공통 역할</th></tr></thead><tbody>' + [0, 1, 2, 3].map((i) => '<tr' + (i === k ? ' class="t-strong"' : '') + '><td class="mono">' + (i === k ? '▶ ' : '') + (i + 1) + '</td><td>' + PI[i] + '</td><td>' + PG[i] + '</td><td class="' + (KIND[i] === 'eval' ? 't-green' : KIND[i] === 'imp' ? 't-blue' : '') + '">' + ['Evaluation: 데이터·모델로 현재 policy를 평가', 'Evaluation: 행동이 평균보다 얼마나 나은지', 'Improvement: argmax (한 번에) vs gradient (조금씩)', '반복'][i] + '</td></tr>').join('') + '</tbody>';
+      }
+      const player = RLW.Player({ interval: 900, button: document.getElementById('play'), onStart: render, onTick: () => { k = (k + 1) % 4; render(); return true; } });
+      document.getElementById('next').addEventListener('click', () => { player.pause(); k = (k + 1) % 4; render(); });
+      document.getElementById('reset').addEventListener('click', () => { player.pause(); k = 0; render(); });
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

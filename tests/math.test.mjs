@@ -1118,3 +1118,13 @@ test('L10: 모바일 로봇 surrogate — 상태 분포 같으면 정확, 다르
   const n1 = { pL: 0.5, qL: 0.8, qR: 0.2 }, s1 = M.robotSurrogate(old, n1); close(s1.err, 0, 1e-12); close(s1.Jnew, M.robotV(n1).J);
   const n2 = { pL: 0.9, qL: 0.8, qR: 0.2 }, s2 = M.robotSurrogate(old, n2); close(s2.exact, s2.Jnew, 1e-12); close(s2.err, (0.9 - 0.5) * (s2.inL - s2.inR), 1e-12); close(s2.tv, 0.2);
 });
+
+test('L10-2: greedy 혼합, telescoping, PDL 로봇', () => {
+  const m = M.mixGreedy([0.3, 0.4, 0.3], [10, 4, 0], 0.5);
+  close(m.V, 4.6); m.A.forEach((a, i) => close(a, [5.4, -0.6, -4.6][i])); close(m.expA, 2.7); close(m.Vnew - m.V, m.expA); close(m.pn.reduce((a, b) => a + b, 0), 1);
+  for (const g of [1, 0.9, 0.5]) { const t = M.telescope([10, 8, 5, 2, 0], g); close(t.diff, 10); close(t.shifted, -10); }
+  const t2 = M.telescope([3, -1, 7, 4, 2], 0.8); close(t2.shifted, -3);
+  const r = M.pdlRobot(0.5, 0.5, 0.8, 0.9); close(r.V0, 2.5); close(r.V1, 5); close(r.A0[0], 2.5); close(r.A1[1], -5);
+  close(r.direct, 4.7); close(r.pdl, r.direct); close(r.oldDist, 2.5 * 0.6 + 0.5 * 4);
+  for (const [p, q] of [[0, 0], [1, 1], [0.3, 0.7], [0.5, 0.5]]) { const x = M.pdlRobot(0.5, 0.5, p, q); close(x.pdl, x.direct, 1e-12); }
+});

@@ -1788,7 +1788,83 @@ for (const width of [1000, 375]) {
 {
   const { page, ctx } = await open(W10('two-approximations'));
   const fl = await text(page, '.flow');
-  check('L10 flow nav 10개 링크', (await page.locator('.flow a').count()) === 10 && fl.includes('두 가지 근사'));
+  check('L10 flow nav 18개 링크', (await page.locator('.flow a').count()) === 18 && fl.includes('Performance difference lemma'));
+  await ctx.close();
+}
+
+/* ---------- L10 (2): PI 관점·PDL ---------- */
+{
+  const { page, ctx, errors } = await open(W10('pg-vs-policy-iteration'));
+  check('L10-11 두 사이클, 표 4행, 단계 1', (await page.locator('#pi rect').count()) === 4 && (await page.locator('#pg rect').count()) === 4 && (await page.locator('#tbl tbody tr').count()) === 4 && (await statVal(page, '현재 단계')) === '1 / 4');
+  await page.click('#next'); await page.click('#next');
+  check('L10-11 3단계 = Improvement', (await statVal(page, '구조')) === 'Improvement');
+  check('L10-11 에러 없음', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('greedy-vs-gradual'));
+  check('L10-12 기본 β 0.3: V 4.600, π′ 0.51/0.28/0.21, 기대 A +1.620', (await statVal(page, 'V<sup>π</sup> (기존)') ?? (await statVal(page, '기존'))) !== null && (await statVal(page, 'π′ = [접근, 유지, 뒤로]')) === '0.51, 0.28, 0.21' && (await statVal(page, '= 5.4β')) === '+1.620');
+  await page.click('#b1');
+  check('L10-12 β = 1 → +5.400, 새 기대 보상 10', (await statVal(page, '= 5.4β')) === '+5.400' && (await statVal(page, '새 기대 보상')) === '10.000');
+  check('L10-12 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('objective-shift'));
+  const s0 = await statVal(page, 'J(θ′) − J(θ)');
+  await setRange(page, 'J0', 3);
+  check('L10-13 J(θ) 바꿔도 차이·기울기·최적점 그대로', (await statVal(page, 'J(θ′) − J(θ)')) === s0 && (await statVal(page, '기울기')) === '1.000' && (await statVal(page, '최적점')) === '1.000' && (await statVal(page, 'J(θ′)')) === '3.750');
+  check('L10-13 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('initial-state-distribution'));
+  const e0 = await statVal(page, 'E<sub>τ~p<sub>θ</sub></sub>[f(s₀)]') ?? (await page.$$eval('.stat', (a) => a[0].innerText.split('\n').pop()));
+  await setRange(page, 'nA', 0.1);
+  const e1 = await page.$$eval('.stat', (a) => [a[0].innerText.split('\n').pop(), a[1].innerText.split('\n').pop()]);
+  check('L10-14 행동 바꿔도 E[f(s₀)] 같음 (2.800)', e1[0] === '2.800' && e1[1] === '2.800' && e0 === '2.800');
+  check('L10-14 표: s₀ 같음, s₁ 다름', (await page.locator('#tbl td.t-green').count()) === 2 && (await page.locator('#tbl td.t-red').count()) >= 1);
+  check('L10-14 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('telescoping-sum'));
+  check('L10-15 기본: 22.708, 12.708, 차이 10, −10', (await statVal(page, 'Σ<sub>t≥0</sub> γ<sup>t</sup>V(s<sub>t</sub>)') ?? (await page.$$eval('.stat', (a) => a[0].innerText.split('\n').pop()))) === '22.708' && (await page.$$eval('.stat', (a) => a[3].innerText.split('\n').pop())) === '−10.000 = −V(s₀)');
+  await page.click('#cancel'); await page.waitForTimeout(200);
+  check('L10-15 상쇄: 취소선 8칸, 남은 1칸', (await page.locator('#tele .tm.gone').count()) === 8 && (await page.locator('#tele .tm.keep').count()) === 1);
+  await page.fill('#tbl input[data-i="0"]', '7'); await page.fill('#tbl input[data-i="4"]', '3');
+  check('L10-15 값 수정 → 여전히 −V(s₀)', (await page.$$eval('.stat', (a) => a[3].innerText.split('\n').pop())) === '−7.000 = −V(s₀)');
+  await page.click('#mDiff');
+  check('L10-15 연속 차이 보기: 5항', (await page.locator('#tele .tm').count()) === 15);
+  check('L10-15 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('pdl-derivation'));
+  check('L10-16 8줄 모두 4.7', (await page.locator('#der .ln').count()) === 8 && (await statVal(page, '8줄의 값 (예시)')) === '모두 4.700');
+  for (let i = 0; i < 7; i++) await page.click('#next');
+  check('L10-16 8단계 = PDL, 다음 비활성', (await statVal(page, '적용한 성질')) === 'Performance Difference Lemma' && (await page.isDisabled('#next')));
+  await setRange(page, 'p', 0.2);
+  check('L10-16 p 바꿔도 모두 같음', (await statVal(page, '8줄의 값 (예시)')).startsWith('모두'));
+  check('L10-16 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('pdl-experiment'));
+  check('L10-17 기본: 7.2, 직접 +4.700 = PDL +4.700, 무시 +5.500', (await statVal(page, 'J(θ′) = 10·p′·q′')) === '7.200' && (await statVal(page, '직접 계산')) === '+4.700' && (await statVal(page, 'PDL')) === '+4.700' && (await statVal(page, '방문 확률 무시')) === '+5.500');
+  await setRange(page, 'p', 0.3); await setRange(page, 'q', 0.2);
+  check('L10-17 다른 값에서도 같음', (await statVal(page, '직접 계산')) === (await statVal(page, 'PDL')));
+  await page.click('#same');
+  check('L10-17 새 = 기존 → 0', (await statVal(page, '직접 계산')) === '+0.000');
+  check('L10-17 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open(W10('pdl-wrong-advantage'));
+  check('L10-18 기본: 정확 +4.700, 근사 +3.500, 오차 −1.200, 정확 5 · 근사 1', (await statVal(page, '정확한 J(θ′) − J(θ)')) === '+4.700' && (await statVal(page, '근사 L(θ′) − J(θ)')) === '+3.500' && (await statVal(page, '근사 오차')) === '−1.200' && (await page.locator('.tagx.ok').count()) === 5 && (await page.locator('.tagx.ap').count()) === 1);
+  await page.click('#sameS');
+  check('L10-18 상태 분포 같게 → 오차 0', (await statVal(page, '근사 오차')) === '+0.000');
+  check('L10-18 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

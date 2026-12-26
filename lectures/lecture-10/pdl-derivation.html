@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deriving the Performance Difference Lemma · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="J(θ′) − J(θ)에서 시작해 초기 상태의 기대 value, 같은 초기 상태 분포로 trajectory 분포 통일, telescoping sum, index shifting, 새 reward와 기존 value 결합, TD error의 조건부 기댓값을 advantage로 표현하는 단계를 거쳐 performance difference lemma를 도출하고, 각 단계의 수학적 성질과 예시 환경에서의 값을 함께 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .der { display: grid; gap: 6px; }
+    .der .ln { display: grid; grid-template-columns: 2em minmax(0,1fr) 5.5em; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; opacity: .5; transition: opacity .3s, background .3s; }
+    .der .ln.done { opacity: .8; } .der .ln.cur { opacity: 1; border-color: var(--c-blue); background: var(--c-blue-bg); }
+    .der .ln .n { font-family: var(--font-mono); color: var(--fg-faint); } .der .ln .v { font-family: var(--font-mono); text-align: right; font-size: 13px; }
+    .der .ln .eqx { overflow-x: auto; white-space: nowrap; font-size: 14px; }
+    .der .hl { background: var(--c-green-bg); color: var(--c-green); border-radius: 4px; padding: 0 3px; font-weight: 650; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html" aria-current="page">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 16</div>
+      <h1>Deriving the Performance Difference Lemma</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 여덟 줄의 유도</h2>
+      <p>강의의 유도 순서를 그대로 따라갑니다. 목표는 “새 policy가 얼마나 나은가”를 새 policy의 value를 몰라도 기존 policy의 value와 advantage로 쓰는 것입니다. 핵심 재료는 세 가지입니다: 초기 상태 분포가 같다는 것(⑭), telescoping과 index shifting(⑮), 그리고 정확한 value의 TD error의 조건부 기댓값이 advantage라는 것입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Deriving the Performance Difference Lemma widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> J(θ′) − J(θ)를 여덟 단계로 바꾸면, 새 policy의 trajectory 분포에서 <b>기존 policy의 advantage</b>를 누적한 기댓값이 됩니다(performance difference lemma). 각 단계는 하나의 수학적 성질만 씁니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>8단계를 하나씩 따라가며 어떤 성질이 쓰였는지 말할 수 있다.</li><li>각 줄의 값이 예시 환경에서 실제로 같음을 확인한다.</li><li>TD error와 advantage의 관계(조건부 기댓값)를 정확히 구분한다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title">유도 — 줄을 누르거나 아래 버튼으로 이동 (오른쪽 숫자 = ⑰ 로봇 예시에서 그 줄의 값)</div>
+        <div class="der" id="der"></div>
+      </div>
+      <div class="panel" aria-live="polite">
+        <div class="panel__title" id="whyT"></div>
+        <p id="why" style="margin:0"></p>
+      </div>
+      <div class="callout callout--warn"><b>TD error ≠ advantage (확률적 환경).</b> 한 번의 전이에서 δ<sub>t</sub> = r(s<sub>t</sub>, a<sub>t</sub>) + γV<sup>π<sub>θ</sub></sup>(s<sub>t+1</sub>) − V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>)는 다음 상태가 무엇이 나왔느냐에 따라 달라지는 확률변수입니다. <b>정확한 value function V<sup>π<sub>θ</sub></sup>를 쓸 때</b> 다음 상태에 대한 조건부 기댓값이 E<sub>s<sub>t+1</sub></sub>[δ<sub>t</sub> | s<sub>t</sub>, a<sub>t</sub>] = Q<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) − V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>) = A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)가 됩니다. 이 예시 환경은 전이가 결정적이라 δ와 A가 매번 같지만, 일반적으로는 기댓값으로만 같습니다.</div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">← 이전 단계</button><button type="button" class="btn btn--primary" id="next">다음 단계 →</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="p"><span class="name">새 policy: 접근 확률 (예시 값 계산용)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">새 policy: 파지 확률 (예시 값 계산용)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>오른쪽 숫자가 모두 같습니다.</b> ⑰의 접근·파지 환경(기존 V(s₀) = 2.5, V(s₁) = 5)에서 새 policy의 trajectory 세 개를 열거해 각 줄을 따로 계산한 값입니다. 기본값에서 모두 4.7입니다.</li>
+        <li><b>정확한 등식입니다.</b> 이 유도에는 근사가 없습니다. 근사는 기댓값의 분포 p<sub>θ′</sub>를 p<sub>θ</sub>로 바꿀 때 생깁니다(⑱).</li>
+        <li><b>γ = 1과 무한 합.</b> 예시는 γ = 1이지만 episode가 유한해 합이 유한합니다. 무한 horizon에서는 γ &lt; 1과 유계 보상이 필요합니다(⑮).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p: RLW.control('p', update), q: RLW.control('q', update) }; let k = 0;
+      const H = (s) => '<span class="hl">' + s + '</span>';
+      const L = [
+        ['J(θ′) − J(θ)', '출발점', '새 policy의 성능에서 기존 policy의 성능을 뺀 개선량입니다. J(θ)는 θ′에 대해 상수라 최적화 문제는 그대로입니다(⑬).'],
+        ['J(θ′) − ' + H('E<sub>s<sub>0</sub>~p(s<sub>0</sub>)</sub>[ V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>) ]'), '성능의 정의', '기존 policy의 성능은 초기 상태에서의 기대 value입니다: J(θ) = E<sub>s<sub>0</sub>~p(s<sub>0</sub>)</sub>[V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>)].'],
+        ['J(θ′) − ' + H('E<sub>τ~p<sub>θ′</sub>(τ)</sub>') + '[ V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>) ]', '같은 초기 상태 분포', 'V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>)는 s<sub>0</sub>에만 의존하고, p<sub>θ′</sub>(τ)의 s<sub>0</sub> marginal도 p(s<sub>0</sub>)입니다. 그래서 기댓값을 새 policy의 trajectory 분포로 바꿔도 값이 같습니다(⑭).'],
+        ['J(θ′) − E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ ' + H('Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>) − Σ<sub>t=1</sub><sup>∞</sup> γ<sup>t</sup>V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>)') + ' ]', 'Telescoping sum', '두 합의 차이는 t ≥ 1의 항이 모두 상쇄되어 V(s<sub>0</sub>)입니다(⑮). 이제 V가 trajectory의 모든 시점에 나타납니다.'],
+        ['J(θ′) + E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ ' + H('Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>( γV<sup>π<sub>θ</sub></sup>(s<sub>t+1</sub>) − V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>) )') + ' ]', 'Index shifting + 부호 변경', '빼기를 괄호 안으로 넣어 부호를 바꾸고, Σ<sub>t≥1</sub>의 index를 t → t + 1로 옮겨 두 합을 같은 Σ<sub>t≥0</sub>로 모읍니다(⑮).'],
+        ['E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>( ' + H('r(s<sub>t</sub>, a<sub>t</sub>)') + ' + γV<sup>π<sub>θ</sub></sup>(s<sub>t+1</sub>) − V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>) ) ]', '새 reward와 기존 value 결합', 'J(θ′) = E<sub>τ~p<sub>θ′</sub></sub>[Σγ<sup>t</sup>r(s<sub>t</sub>, a<sub>t</sub>)]도 같은 분포의 기댓값이므로 기댓값의 선형성으로 하나로 합칩니다. 보상은 새 policy의 trajectory에서, value는 기존 policy의 것입니다.'],
+        ['E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup> ' + H('A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)') + ' ]', 'TD error의 조건부 기댓값 = advantage', '괄호 안은 기존 value의 TD error δ<sub>t</sub>입니다. 다음 상태 s<sub>t+1</sub>에 대해 먼저 기댓값을 취하면(tower property) E[δ<sub>t</sub>|s<sub>t</sub>, a<sub>t</sub>] = Q<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) − V<sup>π<sub>θ</sub></sup>(s<sub>t</sub>) = A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)입니다. 개별 δ가 A와 같다는 뜻이 아닙니다(아래 경고).'],
+        [H('J(θ′) − J(θ) = E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ Σ<sub>t</sub> γ<sup>t</sup> A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) ]'), 'Performance Difference Lemma', '새 policy가 방문하는 상태·행동에서 <b>기존 policy의 advantage</b>를 누적한 기댓값이 정확히 성능 차이입니다. 새 policy가 기존 advantage가 양수인 행동을 자주 하면 개선됩니다 — policy iteration의 개선 원리를 일반화한 식입니다(⑰, ⑱).'],
+      ];
+      function values(p, q) {
+        const V = { s0: 2.5, s1: 5, T: 0 }, A = { s0: { ap: 2.5, ab: -2.5 }, s1: { g: 5, gu: -5 } };
+        const T = [{ pr: 1 - p, st: ['s0', 'T'], r: [0], a: [['s0', 'ab']] }, { pr: p * q, st: ['s0', 's1', 'T'], r: [0, 10], a: [['s0', 'ap'], ['s1', 'g']] }, { pr: p * (1 - q), st: ['s0', 's1', 'T'], r: [0, 0], a: [['s0', 'ap'], ['s1', 'gu']] }];
+        const E = (fn) => T.reduce((s, t) => s + t.pr * fn(t), 0), Jn = E((t) => t.r.reduce((a, b) => a + b, 0)), Jo = 2.5;
+        const tele = (t) => t.st.reduce((s, x) => s + V[x], 0) - t.st.slice(1).reduce((s, x) => s + V[x], 0), shift = (t) => t.r.reduce((s, _, i) => s + V[t.st[i + 1]] - V[t.st[i]], 0);
+        return [Jn - Jo, Jn - Jo, Jn - E((t) => V[t.st[0]]), Jn - E(tele), Jn + E(shift), E((t) => t.r.reduce((s, r, i) => s + r + V[t.st[i + 1]] - V[t.st[i]], 0)), E((t) => t.a.reduce((s, [st, a]) => s + A[st][a], 0)), E((t) => t.a.reduce((s, [st, a]) => s + A[st][a], 0))];
+      }
+      function update() {
+        const vals = values(ctl.p.get(), ctl.q.get());
+        document.getElementById('der').innerHTML = L.map(([eq], i) => '<div class="ln' + (i === k ? ' cur' : i < k ? ' done' : '') + '" data-i="' + i + '"><span class="n">' + (i + 1) + '</span><span class="eqx">' + (i ? '= ' : '') + eq + '</span><span class="v">' + fmt(vals[i], 3) + '</span></div>').join('');
+        document.querySelectorAll('#der .ln').forEach((d) => d.addEventListener('click', () => { k = +d.dataset.i; update(); }));
+        document.getElementById('whyT').textContent = (k + 1) + '단계 · ' + L[k][1]; document.getElementById('why').innerHTML = L[k][2];
+        const same = vals.every((x) => Math.abs(x - vals[0]) < 1e-9);
+        document.getElementById('stats').innerHTML = [stat('단계', (k + 1) + ' / 8', 'blue'), stat('적용한 성질', L[k][1], ''), stat('8줄의 값 (예시)', same ? '모두 ' + fmt(vals[0], 3) : '불일치', same ? 'green' : 'red')].join('');
+        document.getElementById('prev').disabled = k === 0; document.getElementById('next').disabled = k === 7;
+      }
+      document.getElementById('prev').addEventListener('click', () => { if (k > 0) { k--; update(); } });
+      document.getElementById('next').addEventListener('click', () => { if (k < 7) { k++; update(); } });
+      document.getElementById('reset').addEventListener('click', () => { k = 0; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

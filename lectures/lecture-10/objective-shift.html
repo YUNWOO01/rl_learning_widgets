@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Changing the View of the Objective: J(θ′) vs J(θ′) − J(θ) · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="J(θ′)와 J(θ′) − J(θ)를 같은 그래프에 그리고 기존 policy 성능 J(θ)를 조절해, 두 목적함수가 수직으로만 이동할 뿐 θ′에 대한 gradient와 최적점이 같다는 것(J(θ)는 θ′ 최적화에서 상수)을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html" aria-current="page">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 13</div>
+      <h1>Changing the View of the Objective: J(θ′) vs J(θ′) − J(θ)</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 상수를 빼도 최적점은 그대로</h2>
+      <p>Performance difference lemma는 J(θ′) 대신 개선량 J(θ′) − J(θ)를 계산합니다. 이렇게 바꿔도 최적화 문제는 달라지지 않습니다. θ′를 바꾸는 동안 기존 policy의 성능 J(θ)는 고정된 숫자이므로, 그래프를 위아래로 옮길 뿐 기울기와 최고점의 위치는 그대로입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Changing the View of the Objective: J(θ′) vs J(θ′) − J(θ) widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> θ′를 최적화할 때 기존 policy의 성능 J(θ)는 θ′와 무관한 상수입니다. 그래서 J(θ′)를 최대화하는 것과 J(θ′) − J(θ)를 최대화하는 것은 같은 문제입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 목적함수가 수직으로만 이동함을 본다.</li><li>gradient와 최적점이 같음을 확인한다.</li><li>PDL이 J(θ′) − J(θ)를 다루는 이유를 이해한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">∇<sub>θ′</sub>[ J(θ′) − J(θ) ] = ∇<sub>θ′</sub>J(θ′) − <span class="t-orange">∇<sub>θ′</sub>J(θ)</span> = ∇<sub>θ′</sub>J(θ′) &nbsp;(<span class="t-orange">J(θ)는 θ′에 대해 상수 → 미분 0</span>), &nbsp; argmax<sub>θ′</sub> J(θ′) = argmax<sub>θ′</sub> [J(θ′) − J(θ)]</div>
+        <div class="eq eq--wrap">예시: J(θ′) = J(θ) + 2(θ′ − θ) − (θ′ − θ)², &nbsp; θ = 0</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title">J(θ′)와 J(θ′) − J(θ)</div>
+        <svg class="viz" id="chart" role="img" aria-label="두 목적함수, 현재 점의 접선, 최적점"></svg>
+        <div class="legend" style="margin-top:6px"><span class="legend__item t-blue">— <span class="muted">J(θ′)</span></span><span class="legend__item t-green">— <span class="muted">J(θ′) − J(θ)</span></span><span class="legend__item t-gray">- - <span class="muted">현재 θ′의 접선 (기울기 같음)</span></span><span class="legend__item t-red">| <span class="muted">최적점 (같음)</span></span><span class="legend__item t-orange">● <span class="muted">기존 θ</span></span></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2"><div class="control accent-orange">
+              <label class="control__label" for="J0"><span class="name">기존 policy 성능 J(θ)</span><span class="hint">-2 – 5</span></label>
+              <div class="control__row"><input type="range" id="J0" min="-2" max="5" step="0.1" value="1"><input type="number" data-for="J0" step="0.1" aria-label="J0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="th"><span class="name">새 parameter θ′</span><span class="hint">-1 – 3</span></label>
+              <div class="control__row"><input type="range" id="th" min="-1" max="3" step="0.01" value="0.5"><input type="number" data-for="th" step="0.01" aria-label="th 값"></div>
+            </div></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>J(θ) 슬라이더를 움직이면</b> 파란 곡선만 위아래로 움직이고, 초록 곡선(차이)은 그대로입니다. 두 곡선의 거리는 항상 J(θ)입니다.</li>
+        <li><b>θ′ 슬라이더를 움직이면</b> 두 곡선의 접선 기울기가 항상 같습니다(2 − 2θ′). 최적점은 둘 다 θ′ = 1입니다.</li>
+        <li><b>θ′ = θ = 0에서</b> J(θ′) − J(θ) = 0입니다. PDL은 이 차이를 기존 policy의 advantage로 정확히 표현합니다(⑯).</li>
+        <li><b>가정.</b> 2차 함수는 설명용 예시입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { J0: RLW.control('J0', update), th: RLW.control('th', update) }, g = (x) => 2 * x - x * x, dg = (x) => 2 - 2 * x;
+      function update() {
+        const J0 = ctl.J0.get(), x = ctl.th.get(), f = (v) => fmt(v, 3);
+        document.getElementById('stats').innerHTML = [stat('J(θ′)', f(J0 + g(x)), 'blue'), stat('J(θ′) − J(θ)', f(g(x)), g(x) >= 0 ? 'green' : 'red'), stat('기울기 (둘 다)', f(dg(x)), ''), stat('최적점 θ′* (둘 다)', '1.000', 'red'), stat('∇<sub>θ′</sub>J(θ)', '0 (상수)', 'orange')].join('');
+        const el = document.getElementById('chart'), W = Math.max(300, Math.min(760, el.clientWidth || 760)), lo = Math.min(-3.2, J0 - 3.2, -2), hi = Math.max(J0 + 1.4, 1.4);
+        const tan = (c) => (t) => c + g(x) + dg(x) * (t - x);
+        RLW.xyChart(el, { width: W, height: 270, xDomain: [-1, 3], yDomain: [lo, hi + 0.3], xLabel: 'θ′', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (t) => J0 + g(t), className: 'stroke-blue', samples: 200 }, { fn: g, className: 'stroke-green', samples: 200 }, { fn: tan(J0), className: 'stroke-gray', samples: 2, dashed: true }, { fn: tan(0), className: 'stroke-gray', samples: 2, dashed: true }],
+          vlines: [{ x: 1, className: 'stroke-red', label: 'θ′*', textClass: 'fill-red' }],
+          lines: [{ points: [[x, g(x)], [x, J0 + g(x)]], className: 'stroke-orange', width: 1.5, dashed: true }],
+          points: [{ x: 0, y: J0, className: 'fill-orange', r: 5, label: 'J(θ)', labelClass: 'fill-orange' }, { x, y: J0 + g(x), className: 'fill-blue', r: 5 }, { x, y: g(x), className: 'fill-green', r: 5 }] });
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

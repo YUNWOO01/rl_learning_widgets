@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Same Initial State Distribution, Different Trajectories · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="기존·새 policy가 같은 초기 상태 분포에서 시작해 서로 다른 행동과 상태 경로를 만드는 분기 다이어그램에서 초기 상태 확률과 행동 확률을 조절하며, 초기 상태에만 의존하는 함수의 기댓값은 두 trajectory 분포에서 같고 다음 상태 분포는 달라짐을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html" aria-current="page">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 14</div>
+      <h1>Same Initial State Distribution, Different Trajectories</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 출발선은 같다</h2>
+      <p>로봇이 매번 시작하는 위치는 환경이 정합니다(초기 상태 분포 p(s<sub>0</sub>)). policy가 바뀌면 그 다음부터 고르는 행동과 방문하는 상태가 달라지지만, 출발 위치의 확률은 그대로입니다. 그래서 “출발 상태에서의 value”처럼 s<sub>0</sub>에만 의존하는 값은 old trajectory로 평균을 내든 new trajectory로 평균을 내든 같습니다. PDL은 이 성질로 J(θ) = E<sub>s<sub>0</sub></sub>[V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>)]를 새 policy의 trajectory 분포 아래의 기댓값으로 바꿉니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Same Initial State Distribution, Different Trajectories widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> trajectory 분포 p<sub>θ</sub>(τ)와 p<sub>θ′</sub>(τ)는 첫 행동부터 달라지지만, 초기 상태 분포 p(s<sub>0</sub>)는 policy와 무관하게 같습니다. 그래서 s<sub>0</sub>에만 의존하는 함수의 기댓값은 어느 trajectory 분포로 계산해도 같습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 policy가 같은 p(s<sub>0</sub>)에서 시작해 다른 경로를 만드는 것을 본다.</li><li>E<sub>τ~p<sub>θ</sub></sub>[f(s<sub>0</sub>)] = E<sub>τ~p<sub>θ′</sub></sub>[f(s<sub>0</sub>)]를 확인한다.</li><li>PDL 유도에서 J(θ) = E[V<sup>π<sub>θ</sub></sup>(s<sub>0</sub>)]의 분포를 바꾸는 단계(⑯ 3단계)를 이해한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">E<sub>τ~p<sub>θ</sub>(τ)</sub>[ f(s<sub>0</sub>) ] = Σ<sub>s<sub>0</sub></sub> p(s<sub>0</sub>) f(s<sub>0</sub>) = E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ f(s<sub>0</sub>) ] &nbsp;— trajectory의 나머지 부분은 합하면 1</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title t-orange">기존 policy π<sub>θ</sub></div><svg class="viz" id="to" role="img" aria-label="기존 policy의 분기 다이어그램"></svg></div>
+        <div class="panel"><div class="panel__title t-blue">새 policy π<sub>θ′</sub></div><svg class="viz" id="tn" role="img" aria-label="새 policy의 분기 다이어그램"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">상태 방문 확률</div><div class="table-wrap"><table class="data" id="tbl"></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="row2"><div class="control accent-gray">
+              <label class="control__label" for="p0"><span class="name">초기 상태 p(s₀ = A) (두 policy 공통)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="p0" step="0.01" aria-label="p0 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="fA"><span class="name">f(A) (예: V(A))</span><span class="hint">-5 – 10</span></label>
+              <div class="control__row"><input type="range" id="fA" min="-5" max="10" step="0.1" value="4"><input type="number" data-for="fA" step="0.1" aria-label="fA 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="fB"><span class="name">f(B) (예: V(B))</span><span class="hint">-5 – 10</span></label>
+              <div class="control__row"><input type="range" id="fB" min="-5" max="10" step="0.1" value="1"><input type="number" data-for="fB" step="0.1" aria-label="fB 값"></div>
+            </div></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-orange">
+              <label class="control__label" for="oA"><span class="name">기존: A에서 위쪽 행동</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="oA" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="oA" step="0.01" aria-label="oA 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="oB"><span class="name">기존: B에서 위쪽 행동</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="oB" min="0" max="1" step="0.01" value="0.5"><input type="number" data-for="oB" step="0.01" aria-label="oB 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="nA"><span class="name">새: A에서 위쪽 행동</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="nA" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="nA" step="0.01" aria-label="nA 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="nB"><span class="name">새: B에서 위쪽 행동</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="nB" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="nB" step="0.01" aria-label="nB 값"></div>
+            </div></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>행동 슬라이더를 움직여 보세요.</b> 다음 상태(A↑, A↓, B↑, B↓)의 방문 확률은 바뀌지만, E[f(s₀)]는 두 policy에서 항상 같습니다.</li>
+        <li><b>p(s₀) 슬라이더</b>는 두 policy에 똑같이 적용됩니다. 이것을 바꾸면 두 기댓값이 함께 바뀝니다.</li>
+        <li><b>다음 상태에 의존하는 함수</b>는 다릅니다. 예를 들어 E[f(s₁)]은 old와 new에서 다르고, 그래서 PDL의 나머지 항에는 새 policy의 상태 분포가 남습니다(⑱).</li>
+        <li><b>가정.</b> 초기 상태 2개, 행동 2개, 결정적 전이의 설명용 예시입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ks = ['p0', 'fA', 'fB', 'oA', 'oB', 'nA', 'nB'], ctl = {}; ks.forEach((k) => { ctl[k] = RLW.control(k, update); });
+      function tree(el, p0, uA, uB, cls) {
+        clear(el); el.setAttribute('viewBox', '0 0 320 220');
+        const S = [30, 110], A = [130, 60], B = [130, 160], N = [[270, 30], [270, 90], [270, 135], [270, 190]];
+        const ln = (a, b, w, lab, c) => { svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: c, 'stroke-width': 1 + 16 * w, 'stroke-linecap': 'round', opacity: 0.6 }, el); svg('text', { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 6, 'text-anchor': 'middle', 'font-size': 10.5, class: 't-strong', text: lab }, el); };
+        ln(S, A, p0, fmt(p0, 2), 'stroke-gray'); ln(S, B, 1 - p0, fmt(1 - p0, 2), 'stroke-gray');
+        ln(A, N[0], p0 * uA, fmt(uA, 2), cls); ln(A, N[1], p0 * (1 - uA), fmt(1 - uA, 2), cls); ln(B, N[2], (1 - p0) * uB, fmt(uB, 2), cls); ln(B, N[3], (1 - p0) * (1 - uB), fmt(1 - uB, 2), cls);
+        [[S, 'start'], [A, 'A'], [B, 'B']].forEach(([c, t]) => { svg('circle', { cx: c[0], cy: c[1], r: 15, class: 'fill-bg stroke-border', 'stroke-width': 2 }, el); svg('text', { x: c[0], y: c[1] + 4, 'text-anchor': 'middle', 'font-size': t.length > 1 ? 9 : 12, 'font-weight': 650, class: 't-strong', text: t }, el); });
+        const pr = [p0 * uA, p0 * (1 - uA), (1 - p0) * uB, (1 - p0) * (1 - uB)], nm = ['A↑', 'A↓', 'B↑', 'B↓'];
+        N.forEach((c, i) => { svg('rect', { x: c[0] - 20, y: c[1] - 13, width: 40, height: 26, rx: 6, class: 'fill-bg stroke-border' }, el); svg('text', { x: c[0], y: c[1] + 4, 'text-anchor': 'middle', 'font-size': 11, class: 't-strong', text: nm[i] }, el); svg('text', { x: c[0] + 24, y: c[1] + 4, 'font-size': 10, class: 'label-muted', text: fmt(pr[i], 2) }, el); });
+        svg('text', { x: 80, y: 212, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: 'p(s₀): 환경 (공통)' }, el); svg('text', { x: 220, y: 212, 'text-anchor': 'middle', 'font-size': 10.5, class: cls.replace('stroke', 'fill'), text: '행동: policy마다 다름' }, el);
+        return pr;
+      }
+      function update() {
+        const v = Object.fromEntries(ks.map((k) => [k, ctl[k].get()])), Ef = v.p0 * v.fA + (1 - v.p0) * v.fB;
+        const po = tree(document.getElementById('to'), v.p0, v.oA, v.oB, 'stroke-orange'), pn = tree(document.getElementById('tn'), v.p0, v.nA, v.nB, 'stroke-blue'), tv = po.reduce((s, x, i) => s + Math.abs(x - pn[i]), 0) / 2;
+        document.getElementById('stats').innerHTML = [stat('E<sub>τ~p<sub>θ</sub></sub>[f(s₀)]', fmt(Ef, 3), 'orange'), stat('E<sub>τ~p<sub>θ′</sub></sub>[f(s₀)]', fmt(Ef, 3), 'blue'), stat('차이', '0 (항상)', 'green'), stat('다음 상태 분포의 TV 차이', fmt(tv, 3), tv > 0 ? 'red' : '')].join('');
+        const nm = ['A↑', 'A↓', 'B↑', 'B↓'];
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>상태</th><th class="t-orange">기존 p<sub>θ</sub></th><th class="t-blue">새 p<sub>θ′</sub></th><th>같나?</th></tr></thead><tbody>' +
+          '<tr><th>s₀ = A</th><td class="mono">' + fmt(v.p0, 3) + '</td><td class="mono">' + fmt(v.p0, 3) + '</td><td class="t-green">같음 (환경)</td></tr><tr><th>s₀ = B</th><td class="mono">' + fmt(1 - v.p0, 3) + '</td><td class="mono">' + fmt(1 - v.p0, 3) + '</td><td class="t-green">같음 (환경)</td></tr>' +
+          nm.map((n, i) => '<tr><th>s₁ = ' + n + '</th><td class="mono">' + fmt(po[i], 3) + '</td><td class="mono">' + fmt(pn[i], 3) + '</td><td class="' + (Math.abs(po[i] - pn[i]) > 1e-9 ? 't-red">다름' : 't-green">같음') + '</td></tr>').join('') + '</tbody>';
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

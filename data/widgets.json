@@ -24,7 +24,7 @@
       "number": 10,
       "id": "lecture-10",
       "title": "Lecture 10",
-      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate"
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제"
     }
   ],
   "widgets": [
@@ -2039,6 +2039,135 @@
       ],
       "tags": [
         "trust region"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-pg-vs-policy-iteration",
+      "lecture": 10,
+      "order": 11,
+      "title": "Policy Gradient vs Policy Iteration",
+      "description": "policy iteration(policy evaluation, V/Q 계산, argmax improvement, 반복)과 policy gradient(샘플 생성, advantage 추정, gradient ascent improvement, 반복)의 학습 사이클을 나란히 단계별로 진행해 공통적인 evaluation → improvement 구조를 강조하는 위젯.",
+      "path": "lectures/lecture-10/pg-vs-policy-iteration.html",
+      "concepts": [
+        "policy gradient",
+        "policy iteration"
+      ],
+      "tags": [
+        "evaluation",
+        "improvement"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-greedy-vs-gradual",
+      "lecture": 10,
+      "order": 12,
+      "title": "Greedy Improvement vs Gradual Improvement",
+      "description": "컵에 접근·제자리 유지·뒤로 이동의 세 행동(π = [0.3, 0.4, 0.3], Q = [10, 4, 0])에서 기존 policy와 greedy policy를 β로 섞은 새 policy의 행동 확률과 기존 advantage 기준 기대 advantage를 계산해, argmax가 아닌 점진적 개선도 policy improvement임을 보여주는 위젯.",
+      "path": "lectures/lecture-10/greedy-vs-gradual.html",
+      "concepts": [
+        "policy iteration",
+        "advantage"
+      ],
+      "tags": [
+        "policy improvement"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-objective-shift",
+      "lecture": 10,
+      "order": 13,
+      "title": "Changing the View of the Objective: J(θ′) vs J(θ′) − J(θ)",
+      "description": "J(θ′)와 J(θ′) − J(θ)를 같은 그래프에 그리고 기존 policy 성능 J(θ)를 조절해, 두 목적함수가 수직으로만 이동할 뿐 θ′에 대한 gradient와 최적점이 같다는 것(J(θ)는 θ′ 최적화에서 상수)을 보여주는 위젯.",
+      "path": "lectures/lecture-10/objective-shift.html",
+      "concepts": [
+        "policy gradient"
+      ],
+      "tags": [
+        "objective"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-initial-state-distribution",
+      "lecture": 10,
+      "order": 14,
+      "title": "Same Initial State Distribution, Different Trajectories",
+      "description": "기존·새 policy가 같은 초기 상태 분포에서 시작해 서로 다른 행동과 상태 경로를 만드는 분기 다이어그램에서 초기 상태 확률과 행동 확률을 조절하며, 초기 상태에만 의존하는 함수의 기댓값은 두 trajectory 분포에서 같고 다음 상태 분포는 달라짐을 보여주는 위젯.",
+      "path": "lectures/lecture-10/initial-state-distribution.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "initial state"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-telescoping-sum",
+      "lecture": 10,
+      "order": 15,
+      "title": "Telescoping Sum and Index Shifting",
+      "description": "V(s₀) = Σ_{t≥0} γ^t V(s_t) − Σ_{t≥1} γ^t V(s_t)에서 같은 항이 취소선과 애니메이션으로 상쇄되는 과정과, 부호 변경·index shifting으로 −V(s₀) = Σ γ^t[γV(s_{t+1}) − V(s_t)]가 되는 과정을 γ 슬라이더와 직접 고칠 수 있는 value 값으로 각 시점의 계산 결과와 함께 보여주는 위젯.",
+      "path": "lectures/lecture-10/telescoping-sum.html",
+      "concepts": [
+        "value function"
+      ],
+      "tags": [
+        "telescoping",
+        "PDL"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-pdl-derivation",
+      "lecture": 10,
+      "order": 16,
+      "title": "Deriving the Performance Difference Lemma",
+      "description": "J(θ′) − J(θ)에서 시작해 초기 상태의 기대 value, 같은 초기 상태 분포로 trajectory 분포 통일, telescoping sum, index shifting, 새 reward와 기존 value 결합, TD error의 조건부 기댓값을 advantage로 표현하는 단계를 거쳐 performance difference lemma를 도출하고, 각 단계의 수학적 성질과 예시 환경에서의 값을 함께 보여주는 위젯.",
+      "path": "lectures/lecture-10/pdl-derivation.html",
+      "concepts": [
+        "advantage",
+        "value function"
+      ],
+      "tags": [
+        "PDL",
+        "TD error"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-pdl-experiment",
+      "lecture": 10,
+      "order": 17,
+      "title": "Performance Difference Lemma: A Two-step Robot Experiment",
+      "description": "접근과 파지의 두 단계 로봇 환경(γ = 1)에서 기존 policy의 value와 advantage를 정확히 계산해 고정하고, 새 policy의 접근·파지 확률을 조절하며 직접 계산한 J(θ′) − J(θ)와 두 번째 상태의 방문 확률을 반영해 기존 advantage를 누적한 기댓값이 항상 같음을 보여주는 위젯.",
+      "path": "lectures/lecture-10/pdl-experiment.html",
+      "concepts": [
+        "advantage"
+      ],
+      "tags": [
+        "PDL",
+        "robot arm"
+      ],
+      "added": "2026-12-26"
+    },
+    {
+      "id": "l10-pdl-wrong-advantage",
+      "lecture": 10,
+      "order": 18,
+      "title": "Justifying the \"Wrong\" Advantage and the Remaining Problem",
+      "description": "performance difference lemma에서 출발해 state-action marginal 분해, 행동 확률의 importance sampling, 기존 행동 샘플과 기존 advantage 사용까지는 정확한 등식이고, 새 상태 분포를 기존 분포로 대체하는 단계만 근사임을 state ratio와 action ratio를 구분해 두 단계 로봇 예시의 숫자로 보여주는 위젯.",
+      "path": "lectures/lecture-10/pdl-wrong-advantage.html",
+      "concepts": [
+        "off-policy",
+        "importance sampling"
+      ],
+      "tags": [
+        "PDL",
+        "state ratio"
       ],
       "added": "2026-12-26"
     }

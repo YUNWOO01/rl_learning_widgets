@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Greedy Improvement vs Gradual Improvement · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="컵에 접근·제자리 유지·뒤로 이동의 세 행동(π = [0.3, 0.4, 0.3], Q = [10, 4, 0])에서 기존 policy와 greedy policy를 β로 섞은 새 policy의 행동 확률과 기존 advantage 기준 기대 advantage를 계산해, argmax가 아닌 점진적 개선도 policy improvement임을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html" aria-current="page">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 12</div>
+      <h1>Greedy Improvement vs Gradual Improvement</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — argmax가 아니어도 개선이다</h2>
+      <p>Policy iteration은 Q가 가장 큰 행동만 고르는 greedy policy로 바꿉니다. 하지만 개선의 핵심은 “argmax”가 아니라 “기존 policy의 advantage로 봤을 때 평균보다 나은 행동을 더 자주 고르는 것”입니다. greedy policy 쪽으로 조금만 옮겨도(β &lt; 1) 기대 advantage가 양수라 개선이고, 이것이 policy gradient처럼 점진적으로 개선하는 방법의 근거가 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Greedy Improvement vs Gradual Improvement widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> argmax로 greedy policy로 한 번에 바꾸지 않고, 기존 policy와 greedy policy를 섞어 조금만 옮겨도 기존 advantage의 기대값이 양수라면 policy가 개선됩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>π′ = (1 − β)π + β·π<sub>greedy</sub>의 행동 확률을 계산한다.</li><li>E<sub>a~π′</sub>[A<sup>π</sup>(s, a)] = 5.4β ≥ 0임을 확인한다.</li><li>다중 상태 환경에서 개선이 보장되는 조건을 안다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">행동: 컵에 접근 / 제자리 유지 / 뒤로 이동 &nbsp;·&nbsp; π = [0.3, 0.4, 0.3], &nbsp; Q<sup>π</sup> = [10, 4, 0], &nbsp; V<sup>π</sup> = Σ π Q = 4.6, &nbsp; A<sup>π</sup> = Q − V = [5.4, −0.6, −4.6]</div>
+        <div class="eq eq--wrap">π′ = (1 − β)π + β·π<sub>greedy</sub>, &nbsp; π<sub>greedy</sub> = argmax<sub>a</sub> Q = [1, 0, 0] &nbsp;⇒&nbsp; E<sub>a~π′</sub>[A<sup>π</sup>] = (1 − β)·E<sub>a~π</sub>[A<sup>π</sup>] + β·A<sup>π</sup>(접근) = 0 + 5.4β</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">행동 확률: 기존 π vs 새 π′</div><svg class="viz" id="bars" role="img" aria-label="기존 policy와 새 policy의 행동 확률"></svg>
+          <div class="legend" style="margin-top:6px"><span class="legend__item t-orange">■ <span class="muted">기존 π</span></span><span class="legend__item t-blue">■ <span class="muted">새 π′</span></span></div></div>
+        <div class="panel"><div class="panel__title">β에 따른 기대 advantage</div><svg class="viz" id="curve" role="img" aria-label="beta에 따른 새 policy의 기대 advantage"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">행동별 기여 π′(a)·A<sup>π</sup>(a)</div><div class="table-wrap"><table class="data" id="tbl"></table></div></div>
+      <div class="callout"><b>단일 상태 예시입니다.</b> 여기서는 상태가 하나라 E<sub>a~π′</sub>[A<sup>π</sup>] ≥ 0이면 곧 기대 보상이 늘어납니다. 다중 상태 환경에서는 <b>모든 상태 s에서</b> E<sub>a~π′(·|s)</sub>[A<sup>π</sup>(s, a)] ≥ 0이면 V<sup>π′</sup>(s) ≥ V<sup>π</sup>(s)가 보장됩니다(policy improvement theorem). 일부 상태에서만 확인하면 보장되지 않고, 새 policy가 방문하는 상태 분포에서의 평균이 중요합니다(⑯–⑱ performance difference lemma).</div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="b0">β = 0 (그대로)</button><button type="button" class="btn" id="b1">β = 1 (argmax)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-green">
+              <label class="control__label" for="beta"><span class="name">정책 개선량 β</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="beta" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="beta" step="0.01" aria-label="beta 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값 β = 0.3.</b> π′ = [0.51, 0.28, 0.21], E<sub>a~π′</sub>[A<sup>π</sup>] = 5.4 × 0.3 = 1.62. 이 단일 상태에서 새 기대 보상은 Σπ′Q = 4.6 + 1.62 = 6.22입니다.</li>
+        <li><b>β = 0</b>이면 개선 0(기존 policy의 advantage 기대값은 항상 0), <b>β = 1</b>이면 argmax로 5.4 개선 — 최대지만 확률이 한 행동에 몰립니다.</li>
+        <li><b>왜 0에서 시작하나.</b> E<sub>a~π</sub>[A<sup>π</sup>(s, a)] = E[Q] − V = 0이므로, 기존 policy 쪽 기여는 사라지고 greedy 쪽 기여만 남습니다.</li>
+        <li><b>점진적 개선의 이유.</b> 실제로는 Q/advantage를 샘플로 추정하므로 오차가 있고, 새 policy가 멀어지면 방문 상태가 바뀝니다(⑨, ⑱). 그래서 조금씩 옮기는 편이 안전합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const P0 = [0.3, 0.4, 0.3], Q = [10, 4, 0], NM = ['접근', '유지', '뒤로'];
+      const ctl = { beta: RLW.control('beta', update) };
+      function update() {
+        const b = ctl.beta.get(), m = M.mixGreedy(P0, Q, b), f = (x) => fmt(x, 3), sg = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3);
+        document.getElementById('stats').innerHTML = [stat('V<sup>π</sup> (기존)', f(m.V), 'orange'), stat('π′ = [접근, 유지, 뒤로]', m.pn.map((x) => fmt(x, 2)).join(', '), 'blue'), stat('E<sub>a~π′</sub>[A<sup>π</sup>] = 5.4β', sg(m.expA), m.expA > 1e-12 ? 'green' : ''), stat('새 기대 보상 Σπ′Q', f(m.Vnew), 'blue')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = b === 0 ? 'β = 0: 기존 policy 그대로라 기대 advantage = 0.' : b === 1 ? 'β = 1: greedy(argmax) policy — 개선이 가장 크지만 “접근”만 고르는 결정론적 policy입니다.' : '<b>점진적 개선</b>: argmax를 하지 않았지만 기대 advantage가 ' + sg(m.expA) + ' > 0이므로 policy improvement입니다.';
+        v.className = 'callout';
+        const be = document.getElementById('bars'), w = Math.max(260, Math.min(440, be.clientWidth || 440)), bars = [];
+        NM.forEach((n, i) => { bars.push({ label: n + ' π', value: P0[i], className: 'fill-orange', valueLabel: fmt(P0[i], 2) }); bars.push({ label: 'π′', value: m.pn[i], className: 'fill-blue', valueLabel: fmt(m.pn[i], 2) }); });
+        RLW.barChart(be, bars, { domain: [0, 1.05], width: w, height: 210 });
+        RLW.xyChart(document.getElementById('curve'), { width: w, height: 210, xDomain: [0, 1], yDomain: [-0.2, 5.8], xLabel: 'β', yLabel: 'E_π′[A^π]', yFormat: (q) => fmt(q, 1),
+          curves: [{ fn: (x) => 5.4 * x, className: 'stroke-green', samples: 20 }], hlines: [{ y: 0, className: 'stroke-gray' }], points: [{ x: b, y: m.expA, className: 'fill-green', r: 6, label: sg(m.expA), labelClass: 'fill-green' }] });
+        document.getElementById('tbl').innerHTML = '<thead><tr><th>행동</th><th>Q<sup>π</sup></th><th>A<sup>π</sup></th><th class="t-orange">π</th><th class="t-blue">π′</th><th>π′·A</th></tr></thead><tbody>' +
+          NM.map((n, i) => '<tr><th>' + n + '</th><td class="mono">' + Q[i] + '</td><td class="mono ' + (m.A[i] >= 0 ? 't-green' : 't-red') + '">' + sg(m.A[i]) + '</td><td class="mono">' + fmt(P0[i], 2) + '</td><td class="mono">' + f(m.pn[i]) + '</td><td class="mono ' + (m.pn[i] * m.A[i] >= 0 ? 't-green' : 't-red') + '">' + sg(m.pn[i] * m.A[i]) + '</td></tr>').join('') +
+          '<tr><th>합</th><td></td><td></td><td class="mono">1</td><td class="mono">1</td><td class="mono"><b>' + sg(m.expA) + '</b></td></tr></tbody>';
+      }
+      const setB = (x) => { ctl.beta.set(x, true); update(); };
+      document.getElementById('b0').addEventListener('click', () => setB(0)); document.getElementById('b1').addEventListener('click', () => setB(1));
+      document.getElementById('reset').addEventListener('click', () => { ctl.beta.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

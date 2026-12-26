@@ -120,6 +120,14 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 10 | Wrong Advantage: Same Action, Different Future | `lectures/lecture-10/wrong-advantage.html` |
 | 10 | Wrong State Distribution: A Mobile Robot at an Obstacle | `lectures/lecture-10/wrong-state-distribution.html` |
 | 10 | True Objective vs Surrogate Objective | `lectures/lecture-10/true-vs-surrogate.html` |
+| 10 | Policy Gradient vs Policy Iteration | `lectures/lecture-10/pg-vs-policy-iteration.html` |
+| 10 | Greedy Improvement vs Gradual Improvement | `lectures/lecture-10/greedy-vs-gradual.html` |
+| 10 | Changing the View of the Objective: J(θ′) vs J(θ′) − J(θ) | `lectures/lecture-10/objective-shift.html` |
+| 10 | Same Initial State Distribution, Different Trajectories | `lectures/lecture-10/initial-state-distribution.html` |
+| 10 | Telescoping Sum and Index Shifting | `lectures/lecture-10/telescoping-sum.html` |
+| 10 | Deriving the Performance Difference Lemma | `lectures/lecture-10/pdl-derivation.html` |
+| 10 | Performance Difference Lemma: A Two-step Robot Experiment | `lectures/lecture-10/pdl-experiment.html` |
+| 10 | Justifying the "Wrong" Advantage and the Remaining Problem | `lectures/lecture-10/pdl-wrong-advantage.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -283,6 +291,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **Lecture 9 Developing PPO (2026-12-23 추가)**: 명세의 Widget 1, 4, 5, 6과 PPO Clipping은 새 위젯 ⑫, ⑭, ⑮, ⑯, ⑰이고, 연동이 필요한 Widget 2·3은 한 페이지 ⑬에 넣었습니다. 최종 개념도는 기존 개념도를 명세의 12단계 흐름(… → 고정 데이터 과적합 → 과도한 policy 변화 → policy 변화 제한 → PPO)으로 바꾸고 표시 번호를 ⑱로 옮겼습니다(경로·id 유지). 수식은 KaTeX/MathJax 대신 HTML/CSS 표기입니다(외부 CDN 금지). ⑫ 위쪽 단계 진행은 개념 애니메이션이고, ⑫ 아래 학습·⑬·⑭·⑯·⑰은 실제 계산입니다. ⑬·⑯·⑰은 한 step이 폭주하지 않도록 gradient norm을 1로 자르며(PPO clipping과 별개), ⑬의 “수동 예시”는 최적화 결과가 아닌 설명용 policy로 표시합니다. ⑮의 advantage는 critic 대신 reward-to-go − 평균입니다. 1-step bandit 예시라 실제 PPO의 상태 분포·minibatch·value loss는 다루지 않습니다.
 - **Lecture 9 PPO Clipping Lab (2026-12-24 추가)**: 명세의 Widget 1–6, 8, 9는 새 위젯 ⑱–㉕이고, Widget 7(실행 흐름)은 ⑫를 vanilla / multi-step IS / PPO 3열 12단계로 확장했습니다. 최종 개념도는 명세의 12단계 흐름(… → Clipping → Bad trade → min → PPO → GAE critic target·entropy)으로 바꾸고 표시 번호를 ㉖으로 옮겼습니다(경로·id 유지). 수식은 KaTeX/MathJax 대신 HTML/CSS 표기입니다. ⑲는 “gradient가 0이 아니면 확률 (1 + c)배” 규칙의 설명용 시뮬레이션이고, ⑳·㉑·㉒·㉔·㉕는 정확한 식, ㉓은 실제 gradient 최적화입니다(세 알고리즘 모두 gradient norm ≤ 1). ㉓의 기본 환경에서는 여러 batch 후 IS의 실제 J가 PPO보다 높게 나오며, PPO가 항상 더 높은 성능을 보장하지 않는다는 점을 위젯에 적었습니다. ㉔는 결정적 예시라 target의 분산은 보이지 않습니다.
 - **Lecture 10 (2026-12-26 추가)**: 명세의 Widget 1–10을 `lectures/lecture-10/` ①–⑩으로 만들었습니다. 9강과 겹치는 개념(③ ≈ 9강 ⑥, ④ ≈ ⑧, ⑤ ≈ ⑦, ⑥·⑨ ≈ ⑨·⑩, ② ≈ ②·⑫, ⑩ ≈ ⑪)은 10강의 “이론적 정당화” 관점으로 다시 구성하고 관련 9강 위젯을 링크했습니다. 색은 9강과 같게 old policy = 주황, new policy = 파랑, 오차·위험 = 빨강입니다(명세의 old 파랑 / new 주황 대신, 사용자 결정). 수식은 HTML/CSS 표기입니다. ④는 시점별 비율이 일정하다고 가정하고, ⑤는 seed로 만든 예시 비율, ⑦은 2-step MDP를 열거한 정확한 gradient, ⑧·⑨는 정확한 식, ⑩은 명세의 예시 함수(PPO 목적함수나 보장식 아님)입니다. ①의 policy improvement 식과 TRPO / KL penalty 식은 표준 결과를 요약한 것입니다.
+- **Lecture 10 (2) Policy gradient as policy iteration · PDL (2026-12-26 추가)**: 명세의 Widget 1–8을 10강 ⑪–⑱로 만들었습니다. ⑫·⑰·⑱은 명세의 숫자(π = [0.3, 0.4, 0.3], Q = [10, 4, 0] / 접근·파지 로봇, 기존 V(s₀) = 2.5, V(s₁) = 5)를 그대로 쓰는 정확한 계산입니다. ⑯의 각 줄 값은 ⑰ 환경의 trajectory를 열거해 줄마다 따로 계산하므로 유도의 등식을 숫자로 확인할 수 있습니다. ⑪은 개념도, ⑬은 2차 함수 예시입니다. 확률적 환경에서 TD error는 조건부 기댓값으로만 advantage와 같다는 점을 ⑯에 명시했습니다.
 - **L09 ⑥**: 1D 복도, 미끄러짐 dynamics. dynamics·초기 확률을 바꿔도 ratio가 불변임을 테스트합니다.
 - **L09 ⑦**: 각 ratio가 한 번씩만 곱해지도록 미래 보정을 Π_{t″=t+1}^{k}로 썼습니다(현재까지의 곱 Π_{1..t}에 w_t 포함). 자료에 따라 t부터 쓰는 표기도 있어 위젯 해설에 적었습니다.
 - **L09 ⑧**: E[W] = 1, Var[W] = (E[w²])^H − 1, 중앙값 ≈ exp(−H·KL(π_old‖π_new))는 정확한 식이며 샘플은 seed 시뮬레이션입니다. ESS = (ΣW)²/ΣW².
