@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Action Probability vs State Probability · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="전진 또는 정지하는 모바일 로봇에서 policy의 전진 선택 확률과 전진했을 때 목표에 도달하는 환경 전이 확률을 분리해 시각화하고 목표 상태 방문 확률을 계산해, action probability는 policy에서 바로 계산되지만 state probability는 환경 dynamics에도 의존해 일반적으로 알기 어렵다는 점을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉗ Index shifting</a></li><li><a href="action-vs-state-probability.html" aria-current="page">㉘ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㉙ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㉚ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㉛ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㉜ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㉝ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 28</div>
+      <h1>Action Probability vs State Probability</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 행동은 알아도 도착은 모른다</h2>
+      <p>예를 들어 로봇이 전진할 확률을 80%로 설정했다고 합시다. 그렇다고 목표 상태에 도달할 확률이 반드시 80%인 것은 아닙니다. 바닥의 마찰, 장애물, 모터의 오차 등 환경의 영향을 받기 때문입니다. 결국 우리는 policy의 행동 확률은 알지만, 그 policy를 실행했을 때 특정 상태에 방문할 정확한 확률은 모를 수 있습니다. 교수님이 state marginal을 일반적으로 알기 어렵다고 설명하는 이유입니다. 환경 모델 없이 샘플을 이용해 상태 분포나 밀도 비율을 추정하는 방법도 있지만, 이 강의에서는 그러한 별도의 추정을 사용하지 않습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Action Probability vs State Probability widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 로봇이 전진할 확률을 80%로 정해도, 목표 상태에 도달할 확률이 80%인 것은 아닙니다. 바닥 마찰·장애물·모터 오차 같은 환경 dynamics를 거쳐야 하기 때문입니다. Policy의 행동 확률은 우리가 알지만, 그 policy로 특정 상태에 방문할 확률은 dynamics를 모르면 알 수 없습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>행동 확률 π(a|s)와 전이 확률 p(s′|s, a)를 분리해서 본다.</li><li>상태 방문 확률 P(목표) = π(전진) · p(도달|전진)을 계산한다.</li><li>교수님이 state marginal을 “일반적으로 알기 어렵다”고 하는 이유를 설명한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">P(s<sub>1</sub> = 목표) = Σ<sub>a</sub> <span class="t-blue">π(a|s<sub>0</sub>)</span> · <span class="t-gray">p(목표|s<sub>0</sub>, a)</span> = <span class="t-blue">π(전진)</span> · <span class="t-gray">p(목표|전진)</span> + <span class="t-blue">π(정지)</span> · 0</div>
+        <div class="eq eq--wrap"><span class="t-blue">Action probability: policy에서 바로 계산 (알고 있음)</span> &nbsp;·&nbsp; <span class="t-gray">Transition probability: 환경 dynamics (보통 모름)</span></div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">Policy → 환경 → 상태</div><svg class="viz" id="tree" role="img" aria-label="현재 상태에서 전진·정지 행동과 환경 전이를 거쳐 목표 도달·미도달로 가는 확률 나무"></svg></div>
+        <div class="panel"><div class="panel__title">확률 비교</div><svg class="viz" id="bars" role="img" aria-label="행동 확률과 상태 방문 확률 비교"></svg>
+          <div class="panel__title" style="margin-top:8px">모델 없이 샘플로 세어 보기</div><p id="mc" class="faint" style="margin:0"></p></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="pr1">이상적 환경 (도달 100%)</button><button type="button" class="btn" id="pr2">기본 (80%, 70%)</button><button type="button" class="btn" id="pr3">미끄러운 바닥 (40%)</button><button type="button" class="btn" id="pr4">모터 오차 큼 (20%)</button>
+          <label class="toggle"><input type="checkbox" id="hide"> 환경 dynamics를 모른다고 가정</label>
+          <button type="button" class="btn" id="mcBtn">🎲 100번 실행해 세기</button><button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="pi"><span class="name">Policy: 전진 행동 선택 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pi" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="pi" step="0.01" aria-label="pi 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="pd"><span class="name">Dynamics: 전진했을 때 목표 도달 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pd" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="pd" step="0.01" aria-label="pd 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(전진 80%, 도달 70%).</b> 목표 상태 방문 확률은 0.8 × 0.7 = 0.56입니다. 행동 확률 0.8과 다릅니다.</li>
+        <li><b>“환경 dynamics를 모른다고 가정”</b>을 켜면 도달 확률이 “?”가 되고, 그러면 목표 방문 확률도 계산할 수 없습니다. 반면 π(전진) = 0.8은 policy 네트워크에서 바로 나옵니다.</li>
+        <li><b>샘플로 세기.</b> 실제로 100번 실행하면 방문 빈도로 상태 확률을 대략 알 수 있습니다. 하지만 이것은 <b>그 policy로 직접 데이터를 모았을 때</b>만 가능합니다. 아직 실행해 보지 않은 새 policy의 상태 분포는 이렇게 셀 수 없어서, surrogate objective는 old policy의 상태 분포를 대신 씁니다(㉙, ㉚).</li>
+        <li><b>가정.</b> 정지하면 목표에 도달하지 않는 1-step 예시입니다. 실제로는 여러 step의 전이가 곱해져 상태 확률이 dynamics에 더 크게 의존합니다(⑥).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { pi: RLW.control('pi', update), pd: RLW.control('pd', update) }, hide = document.getElementById('hide'); hide.addEventListener('change', update);
+      let mcSeed = 0;
+      function update() {
+        const pi = ctl.pi.get(), pd = ctl.pd.get(), hid = hide.checked, pg = pi * pd, pc = (x) => fmt(100 * x, 1) + '%';
+        document.getElementById('stats').innerHTML = [stat('Action probability π(전진)', pc(pi), 'blue'), stat('Transition p(목표|전진)', hid ? '?' : pc(pd), ''), stat('State probability P(목표)', hid ? '?' : pc(pg), 'green'), stat('차이 π(전진) − P(목표)', hid ? '?' : fmt(100 * (pi - pg), 1) + '%p', pi - pg > 0.05 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = hid ? '환경을 모르면 π(전진) = ' + pc(pi) + '는 알지만 <b>목표 상태 방문 확률은 알 수 없습니다</b>. 그래서 state marginal p<sub>θ′</sub>(s)는 일반적으로 계산하기 어렵습니다.' : '전진 확률은 ' + pc(pi) + '지만 목표 상태 방문 확률은 ' + pc(pi) + ' × ' + pc(pd) + ' = <b>' + pc(pg) + '</b>입니다. 차이 ' + fmt(100 * (pi - pg), 1) + '%p는 모두 환경 dynamics 때문입니다.';
+        v.className = hid ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('tree'); clear(el); el.setAttribute('viewBox', '0 0 340 282');
+        const S = [170, 30], F = [90, 120], P = [260, 120], G = [50, 225], X = [175, 225], X2 = [280, 225];
+        const box = (c, w, t, s, cls) => { svg('rect', { x: c[0] - w / 2, y: c[1] - 20, width: w, height: 40, rx: 8, class: cls, 'stroke-width': 1.6 }, el); svg('text', { x: c[0], y: c[1] - 2, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: t }, el); if (s) svg('text', { x: c[0], y: c[1] + 13, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: s }, el); };
+        const ln = (a, b, w, lab, cls, dash) => { const at = { x1: a[0], y1: a[1] + 20, x2: b[0], y2: b[1] - 20, class: cls, 'stroke-width': 1.2 + 14 * w, 'stroke-linecap': 'round', opacity: 0.7 }; if (dash) at['stroke-dasharray'] = '6 4'; svg('line', at, el); svg('text', { x: (a[0] + b[0]) / 2 + (b[0] < a[0] ? -16 : 16), y: (a[1] + b[1]) / 2 + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 650, class: cls.replace('stroke', 'fill'), text: lab }, el); };
+        ln(S, F, pi, pc(pi), 'stroke-blue'); ln(S, P, 1 - pi, pc(1 - pi), 'stroke-blue');
+        ln(F, G, hid ? 0.3 : pi * pd, hid ? '?' : pc(pd), 'stroke-gray', true); ln(F, X, hid ? 0.3 : pi * (1 - pd), hid ? '?' : pc(1 - pd), 'stroke-gray', true); ln(P, X2, 1 - pi, '100%', 'stroke-gray', true);
+        box(S, 120, '현재 상태 s₀', '모바일 로봇', 'fill-bg stroke-border'); box(F, 110, '전진 선택', 'Policy', 'fill-blue-bg stroke-blue'); box(P, 110, '정지 선택', 'Policy', 'fill-blue-bg stroke-blue');
+        box(G, 90, '목표 도달', hid ? '?' : pc(pg), 'fill-green-bg stroke-green'); box(X, 100, '도달 못함', hid ? '?' : pc(pi * (1 - pd)), 'fill-bg stroke-border'); box(X2, 100, '도달 못함', pc(1 - pi), 'fill-bg stroke-border');
+        svg('text', { x: 6, y: 274, 'font-size': 10.5, class: 'fill-blue', text: '실선: Policy (앎)' }, el); svg('text', { x: 334, y: 274, 'text-anchor': 'end', 'font-size': 10.5, class: 'label-muted', text: '점선: 환경 dynamics (모를 수 있음)' }, el);
+        const be = document.getElementById('bars');
+        RLW.barChart(be, [{ label: 'π(전진)', value: pi, className: 'fill-blue', valueLabel: pc(pi) }, { label: 'p(목표|전진)', value: hid ? 0 : pd, className: 'fill-gray', valueLabel: hid ? '?' : pc(pd) }, { label: 'P(목표)', value: hid ? 0 : pg, className: 'fill-green', valueLabel: hid ? '?' : pc(pg) }], { domain: [0, 1.05], width: Math.max(260, Math.min(440, be.clientWidth || 440)), height: 190 });
+        if (mcSeed > 0) { const rng = M.makeRng(mcSeed * 101 + 7); let fw = 0, gl = 0; for (let i = 0; i < 100; i++) { if (rng() < pi) { fw++; if (rng() < pd) gl++; } } document.getElementById('mc').innerHTML = '100번 실행: 전진 ' + fw + '번, 목표 도달 <b>' + gl + '번 (' + gl + '%)</b>. 이 정책을 실제로 실행해야만 셀 수 있는 값입니다 (seed ' + mcSeed + ').'; }
+        else document.getElementById('mc').textContent = '“100번 실행해 세기”를 누르면 이 policy를 실제로 실행해 방문 빈도를 셉니다.';
+      }
+      const set = (a, b) => { ctl.pi.set(a, true); ctl.pd.set(b, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(0.8, 1)); document.getElementById('pr2').addEventListener('click', () => set(0.8, 0.7));
+      document.getElementById('pr3').addEventListener('click', () => set(0.8, 0.4)); document.getElementById('pr4').addEventListener('click', () => set(0.8, 0.2));
+      document.getElementById('mcBtn').addEventListener('click', () => { mcSeed++; update(); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); hide.checked = false; mcSeed = 0; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -136,6 +136,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 10 | Gradient vs Natural Gradient: Ball vs Ellipse | `lectures/lecture-10/natural-gradient-geometry.html` |
 | 10 | Is This a Problem in Practice? A Two-Parameter Robot | `lectures/lecture-10/vanilla-vs-natural-field.html` |
 | 10 | PPO-clip vs PPO-KL vs TRPO on the Same Batch | `lectures/lecture-10/clip-kl-trpo-comparison.html` |
+| 10 | Index Shifting: From Two Sums to Consecutive Value Differences | `lectures/lecture-10/index-shifting-modes.html` |
+| 10 | Action Probability vs State Probability | `lectures/lecture-10/action-vs-state-probability.html` |
+| 10 | State Distribution Mismatch: Where the Data Is vs Where the New Policy Goes | `lectures/lecture-10/state-mismatch-regions.html` |
+| 10 | Building the Surrogate Objective from the PDL | `lectures/lecture-10/surrogate-components.html` |
+| 10 | Small Policy Changes Accumulate over Time | `lectures/lecture-10/small-change-accumulation.html` |
+| 10 | True Improvement vs Surrogate Objective: When the Approximation Fails | `lectures/lecture-10/surrogate-vs-true-presets.html` |
+| 10 | Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates | `lectures/lecture-10/trpo-ppo-motivation.html` |
 | 11 | Mixture and Posterior: Which Way Did the Robot Go? | `lectures/lecture-11/mixture-posterior.html` |
 | 11 | From a Simple z to a Complex p(x) | `lectures/lecture-11/latent-to-complex.html` |
 | 11 | Why Sampling Inside the Log Is Biased | `lectures/lecture-11/log-outside-integral.html` |
@@ -340,3 +347,5 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L12 ⑥**: 신경망 대신 정확한 E[a₀|a_τ]를 쓰는 DDPM sampling입니다. 역방향 분산은 q(a_{τ−Δτ}|a_τ, a₀)의 분산이라 단계 수가 적으면 봉우리가 진짜보다 좁게 나옵니다.
 - **L12 ⑦·⑧·⑫**: 같은 차선 세계를 씁니다. V₁ = log Z, policy의 곱 = 경로 확률, α·β = 시점별 주변분포를 모든 경로를 나열한 결과와 비교해 테스트합니다. 마지막 시점에는 행동이 없습니다.
 - `ONLY=lecture-12 node tests/e2e.mjs`처럼 공통 검사를 한 강의만 돌릴 수 있습니다(전체 검사는 그대로 `node tests/e2e.mjs`).
+
+- **Lecture 10 (3) State marginal과 surrogate objective (2026-12-27 추가)**: 명세의 Widget 1–7을 10강 ㉗–㉝으로 만들었습니다(사용자 요청으로 기존 ⑮·⑨·⑱·⑲·⑰·①과 겹치는 내용도 새 위젯으로). ㉘은 1-step 예시(전진 80%, 도달 70%)로 action probability와 state probability를 분리합니다. ㉙의 점은 기존 데이터 100개와 새 policy 기댓값 방문 수의 예시입니다. ㉛의 (1 − ε)^H는 이탈 후 복귀하지 않는 단순화 환경에서만 정확하다는 점을 명시했습니다. ㉜는 명세의 식(10pq − 2.5, 5(p − 0.5) + 5(q − 0.5))과 프리셋 4개, 2차원 contour를 정확히 계산합니다. ㉝은 PPO-clip이 KL이나 policy 변화량을 엄밀히 제한하지 않는다고 적었습니다.

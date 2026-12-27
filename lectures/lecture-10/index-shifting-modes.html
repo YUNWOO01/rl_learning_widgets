@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Index Shifting: From Two Sums to Consecutive Value Differences · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="Σ_{t≥1} γ^t V_t − Σ_{t≥0} γ^t V_t를 원래 합산 범위, 인덱스 이동, 두 합 결합의 세 모드로 전환하며 각 시점의 value 항이 한 칸 이동하고 같은 칸끼리 결합되어 Σ γ^t(γV_{t+1} − V_t)가 되는 과정을 애니메이션·색과 계산 결과로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .ish { position: relative; overflow-x: auto; }
+    .ish .grid { display: grid; grid-template-columns: 6.8em repeat(6, minmax(64px, 1fr)); gap: 6px; align-items: center; min-width: 520px; }
+    .ish .lab { font-size: 12px; color: var(--fg-muted); }
+    .ish .hd { text-align: center; font-size: 12px; color: var(--fg-muted); }
+    .ish .tm { border: 1.5px solid var(--border); border-radius: 6px; padding: 5px 2px; text-align: center; font-family: var(--font-mono); font-size: 13px; transition: transform .7s ease, opacity .5s, background .5s; }
+    .ish .tm small { display: block; font-family: var(--font-sans, sans-serif); font-size: 10.5px; color: var(--fg-muted); }
+    .ish .tm.top { background: var(--c-blue-bg); border-color: var(--c-blue); } .ish .tm.bot { background: var(--c-orange-bg); border-color: var(--c-orange); }
+    .ish .tm.sum { background: var(--c-green-bg); border-color: var(--c-green); } .ish .tm.neg { background: var(--c-red-bg); border-color: var(--c-red); }
+    .ish .tm.ghost { opacity: 0; } .ish .row-top.shift .tm { transform: translateX(calc(-100% - 6px)); }
+    .vin input { width: 4.6em; font-family: var(--font-mono); padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html" aria-current="page">㉗ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉘ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㉙ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㉚ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㉛ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㉜ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㉝ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 27</div>
+      <h1>Index Shifting: From Two Sums to Consecutive Value Differences</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — index는 이름일 뿐</h2>
+      <p>performance difference lemma의 유도(⑯)에서 가장 헷갈리는 한 줄입니다. Σ<sub>t=1</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub>에서 t를 t + 1로 바꿔 쓰면 Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t+1</sup>V<sub>t+1</sub>이 됩니다. 더하는 항은 하나도 바뀌지 않고, 각 항에 붙은 번호만 하나씩 줄어듭니다. 그러면 두 합이 같은 t에서 시작하므로 칸을 맞춰 한 합으로 묶을 수 있습니다. ⑮가 상쇄(telescoping)를 보여준다면, 이 위젯은 항이 어떻게 이동하고 결합되는지에 집중합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Index Shifting: From Two Sums to Consecutive Value Differences widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Σ<sub>t=1</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub> − Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub>에서 첫 번째 합의 index를 한 칸 당기면(t → t + 1) 두 합이 같은 범위 t = 0, 1, 2, …에 놓이고, 같은 t끼리 묶으면 연속 상태의 value 차이 γ<sup>t</sup>(γV<sub>t+1</sub> − V<sub>t</sub>)가 됩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>원래 합산 범위에서 두 합이 한 칸 어긋나 있음을 본다.</li><li>index shifting이 항을 바꾸지 않고 이름(t)만 바꾼다는 것을 확인한다.</li><li>같은 칸끼리 결합한 결과가 원래 식과 같음을 숫자로 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap" id="e0">① 원래 범위: Σ<sub>t=1</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub> − Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub></div>
+        <div class="eq eq--wrap" id="e1">② 인덱스 이동 (t → t + 1): Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t+1</sup>V<sub>t+1</sub> − Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>V<sub>t</sub></div>
+        <div class="eq eq--wrap" id="e2">③ 결합: Σ<sub>t=0</sub><sup>∞</sup> γ<sup>t</sup>( γV<sub>t+1</sub> − V<sub>t</sub> ) &nbsp;= −V<sub>0</sub> &nbsp;(V<sub>5</sub> 이후는 terminal, V = 0)</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title" id="mt"></div>
+        <div class="ish"><div class="grid" id="g"></div></div>
+        <p id="note" style="margin:10px 0 0;font-size:var(--fs-sm)"></p>
+      </div>
+      <div class="panel"><div class="panel__title">V 값 (직접 수정)</div><div class="vin table-wrap"><table class="data" id="vt"></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <div class="seg" role="group" aria-label="모드"><button type="button" class="btn" data-m="0" aria-pressed="true">① 원래 범위</button><button type="button" class="btn" data-m="1" aria-pressed="false">② 인덱스 이동</button><button type="button" class="btn" data-m="2" aria-pressed="false">③ 두 합 결합</button></div>
+          <button type="button" class="btn" id="vp1">V = [10, 8, 5, 2, 0]</button><button type="button" class="btn" id="vp2">V 모두 1</button><button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="gamma"><span class="name">Discount factor γ</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="gamma" min="0" max="1" step="0.01" value="0.9"><input type="number" data-for="gamma" step="0.01" aria-label="gamma 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>① → ②.</b> 파란 줄(첫 번째 합)이 왼쪽으로 한 칸 이동합니다. 값은 그대로이고, 아래 라벨의 t만 바뀝니다(γ<sup>1</sup>V<sub>1</sub>이 “t = 1” 칸에서 “t = 0” 칸으로).</li>
+        <li><b>② → ③.</b> 같은 칸의 파란 항(γ<sup>t+1</sup>V<sub>t+1</sub>)과 주황 항(−γ<sup>t</sup>V<sub>t</sub>)을 더하면 γ<sup>t</sup>(γV<sub>t+1</sub> − V<sub>t</sub>)입니다. 이 값들을 모두 더하면 −V<sub>0</sub>입니다.</li>
+        <li><b>기본값(γ = 0.9).</b> 결합 항은 −2.8, −3.15, −2.592, −1.458, 0, 합 −10 = −V<sub>0</sub>.</li>
+        <li><b>종료 조건.</b> V<sub>4</sub> 다음 상태는 terminal(V<sub>5</sub> = 0)이라 무한 합이 유한 합이 됩니다. 무한 horizon이면 V가 유계이고 γ &lt; 1일 때 꼬리가 0으로 수렴해야 같은 등식이 성립합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { gamma: RLW.control('gamma', update) }; let V = [10, 8, 5, 2, 0], mode = 0, lastMode = 0;
+      const Vx = (t) => (t < V.length ? V[t] : 0);
+      function buildV() {
+        document.getElementById('vt').innerHTML = '<thead><tr>' + V.map((_, t) => '<th>V<sub>' + t + '</sub></th>').join('') + '<th>V<sub>5</sub> (terminal)</th></tr></thead><tbody><tr>' + V.map((x, t) => '<td><input type="number" step="0.5" data-i="' + t + '" value="' + x + '" aria-label="V' + t + '"></td>').join('') + '<td class="mono">0</td></tr></tbody>';
+        document.querySelectorAll('#vt input').forEach((inp) => inp.addEventListener('input', () => { const x = parseFloat(inp.value); if (Number.isFinite(x)) { V[+inp.dataset.i] = x; update(); } }));
+      }
+      function update() {
+        const g = ctl.gamma.get(), f = (x) => fmt(x, 3), T = M.telescope(V, g);
+        let top = 0, bot = 0; for (let t = 1; t <= 5; t++) top += g ** t * Vx(t); for (let t = 0; t < 5; t++) bot += g ** t * Vx(t);
+        document.getElementById('stats').innerHTML = [stat('Σ<sub>t=1</sub> γ<sup>t</sup>V<sub>t</sub>', f(top), 'blue'), stat('Σ<sub>t=0</sub> γ<sup>t</sup>V<sub>t</sub>', f(bot), 'orange'), stat('① 차이', f(top - bot), ''), stat('③ 결합 항의 합', f(T.shifted), 'green'), stat('−V<sub>0</sub>', f(-V[0]), 'green')].join('');
+        ['e0', 'e1', 'e2'].forEach((id, i) => { document.getElementById(id).style.opacity = i === mode ? 1 : 0.4; });
+        document.getElementById('mt').textContent = ['① 원래 범위 — 두 합이 한 칸 어긋나 있음', '② 인덱스 이동 — 파란 항이 한 칸 왼쪽으로 (값은 그대로)', '③ 두 합 결합 — 같은 칸끼리 더함'][mode];
+        const cols = [0, 1, 2, 3, 4, 5];
+        let h = '<div></div>' + cols.map((t) => '<div class="hd">t = ' + t + '</div>').join('');
+        // 위 줄: 항 γ^k V_k (k = 1..5)를 원래 칸 k에 놓고, 모드 ≥ 1이면 한 칸 왼쪽으로 이동
+        h += '<div class="lab">+ 첫 번째 합</div>';
+        h += cols.map((t) => (t === 0 ? '<div class="tm ghost">·</div>' : '<div class="tm top' + (mode >= 1 ? ' mv' : '') + '"><small>' + (mode >= 1 ? 't = ' + (t - 1) + ': γ<sup>' + (t - 1) + '+1</sup>V<sub>' + (t - 1) + '+1</sub>' : 'γ<sup>' + t + '</sup>V<sub>' + t + '</sub>') + '</small>' + f(g ** t * Vx(t)) + '</div>')).join('');
+        h += '<div class="lab">− 두 번째 합</div>' + cols.map((t) => (t === 5 ? '<div class="tm ghost">·</div>' : '<div class="tm bot"><small>γ<sup>' + t + '</sup>V<sub>' + t + '</sub></small>' + f(-(g ** t) * Vx(t)) + '</div>')).join('');
+        if (mode === 2) h += '<div class="lab">= 결합</div>' + cols.map((t) => (t === 5 ? '<div class="tm ghost">·</div>' : '<div class="tm ' + (T.terms[t] < 0 ? 'neg' : 'sum') + '"><small>γ<sup>' + t + '</sup>(γV<sub>' + (t + 1) + '</sub> − V<sub>' + t + '</sub>)</small>' + f(T.terms[t]) + '</div>')).join('');
+        const el = document.getElementById('g'); el.innerHTML = h;
+        if (mode >= 1) { const tops = el.querySelectorAll('.tm.top'), sh = 'translateX(calc(-100% - 6px))';
+          if (lastMode === 0) requestAnimationFrame(() => requestAnimationFrame(() => tops.forEach((d) => { d.style.transform = sh; })));
+          else tops.forEach((d) => { d.style.transition = 'none'; d.style.transform = sh; }); }
+        lastMode = mode;
+        document.getElementById('note').innerHTML = mode === 0 ? '첫 번째 합은 t = 1부터, 두 번째 합은 t = 0부터 시작해 위아래 칸이 맞지 않습니다. 이대로는 한 합으로 묶을 수 없습니다.' : mode === 1 ? '첫 번째 합의 t를 t + 1로 바꿔 쓰면 같은 항이 t = 0부터 번호가 매겨집니다. 이제 위아래가 같은 t에 놓입니다. 마지막 칸(t = 4)의 위 항은 γ⁵V₅ = 0(terminal)입니다.' : '같은 칸을 더한 결합 항의 합 = ' + f(T.shifted) + ' = −V₀. 원래 식 ①의 값 ' + f(top - bot) + '과 같습니다.';
+      }
+      document.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { mode = +b.dataset.m; document.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); update(); }));
+      document.getElementById('vp1').addEventListener('click', () => { V = [10, 8, 5, 2, 0]; buildV(); update(); });
+      document.getElementById('vp2').addEventListener('click', () => { V = [1, 1, 1, 1, 1]; buildV(); update(); });
+      document.getElementById('reset').addEventListener('click', () => { ctl.gamma.reset(true); V = [10, 8, 5, 2, 0]; buildV(); document.querySelector('[data-m="0"]').click(); });
+      buildV();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

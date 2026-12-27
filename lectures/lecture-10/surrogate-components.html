@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building the Surrogate Objective from the PDL · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="performance difference lemma에서 state-action marginal 분해, 행동 확률의 importance sampling, 새 상태 분포를 기존 분포로 바꾸는 근사를 거쳐 surrogate objective와 그 미분인 importance sampled policy gradient를 도출하는 6단계를 정확·근사로 구분하고, 기존 상태 분포·행동 확률·advantage는 고정(자물쇠)이며 새 policy의 행동 확률만 학습됨을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .chain { display: grid; gap: 6px; }
+    .chain .c { display: grid; grid-template-columns: 2em minmax(0,1fr) 5.2em 4.2em; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; opacity: .55; transition: opacity .3s; }
+    .chain .c.on { opacity: 1; } .chain .c.cur { border-color: var(--c-blue); border-width: 2px; }
+    .chain .c .eqx { overflow-x: auto; white-space: nowrap; font-size: 14px; } .chain .c .d { font-size: 12px; color: var(--fg-muted); margin-top: 2px; }
+    .chain .c .v { font-family: var(--font-mono); text-align: right; font-size: 13px; } .chain .c .n { font-family: var(--font-mono); color: var(--fg-faint); }
+    .tagx { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-align: center; } .tagx.ok { background: var(--c-green-bg); color: var(--c-green); } .tagx.ap { background: var(--c-red-bg); color: var(--c-red); } .tagx.dv { background: var(--c-blue-bg); color: var(--c-blue); }
+    .chain .c.apx { border-color: var(--c-red); }
+    .lockgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+    .lk { border: 1.5px solid var(--c-orange); background: var(--c-orange-bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+    .lk.free { border-color: var(--c-blue); background: var(--c-blue-bg); }
+    .lk b { display: block; font-size: 15px; } .lk .mono { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉗ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉘ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㉙ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html" aria-current="page">㉚ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㉛ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㉜ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㉝ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 30</div>
+      <h1>Building the Surrogate Objective from the PDL</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 고정된 세 가지, 움직이는 한 가지</h2>
+      <p>PPO와 TRPO가 최적화하는 surrogate objective Ā(θ′)는 어디서 왔을까요? PDL의 정확한 식에서 state-action marginal로 나누고, 행동 분포만 importance sampling으로 바꾸고, 마지막으로 계산할 수 없는 새 상태 분포를 기존 분포로 바꾼 것입니다. 그러면 기댓값 안의 모든 것이 기존 데이터에서 나오고, θ′는 π<sub>θ′</sub>(a|s) 하나에만 들어갑니다. 그래서 같은 데이터로 θ′를 여러 번 최적화할 수 있고, θ′ = θ에서 미분하면 일반 policy gradient가 됩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Building the Surrogate Objective from the PDL widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Surrogate objective는 PDL에서 출발해 정확한 변형 세 번과 근사 한 번으로 만들어집니다. 그 안에서 기존 상태 분포·기존 행동 확률·기존 advantage는 모두 고정(🔒)이고, 학습 중에 변하는 것은 새 policy의 행동 확률 π<sub>θ′</sub>(a|s) 하나뿐입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>PDL → surrogate → importance sampled policy gradient의 6단계를 따라간다.</li><li>정확한 단계와 근사 단계를 구분한다.</li><li>surrogate에서 무엇이 고정이고 무엇이 학습되는지 말할 수 있다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="panel__title">Surrogate objective 안의 구성 요소</div>
+        <div class="lockgrid" id="locks"></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">6단계 (값 = 접근·파지 로봇 예시, 줄을 누르면 설명)</div>
+        <div class="chain" id="chain"></div>
+      </div>
+      <div class="panel" aria-live="polite"><div class="panel__title" id="whyT"></div><p id="why" style="margin:0"></p></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">← 이전</button><button type="button" class="btn btn--primary" id="next">다음 단계 →</button><button type="button" class="btn" id="same">θ′ = θ (0.5, 0.5)</button><button type="button" class="btn" id="big">큰 변경 (0.8, 0.9)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="p"><span class="name">새 policy π<sub>θ′</sub>: 접근 확률</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="p" min="0.01" max="0.99" step="0.01" value="0.6"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">새 policy π<sub>θ′</sub>: 파지 확률</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="q" min="0.01" max="0.99" step="0.01" value="0.7"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>정확 vs 근사.</b> 1–3단계는 정확한 등식(값이 J(θ′) − J(θ)와 같음), 4단계가 유일한 근사(상태 분포 교체), 5단계는 그 결과의 정의, 6단계는 미분입니다.</li>
+        <li><b>예시 값.</b> 접근·파지 로봇(⑰, ㉜)에서 Ā(θ′) = 5(p − 0.5) + 5(q − 0.5)이고 정확한 개선량은 10pq − 2.5입니다. 기본값(0.6, 0.7)에서 1.5 vs 1.7.</li>
+        <li><b>6단계: θ′ = θ에서 같은 gradient.</b> 확률을 parameter로 보면 ∇Ā = (5, 5), ∇[J(θ′) − J(θ)] = (10q, 10p)이고, θ′ = θ(0.5, 0.5)에서 둘 다 (5, 5)입니다. 즉 surrogate의 gradient는 기존 policy에서 실제 policy gradient와 같고(1차 근사), 멀어지면 달라집니다.</li>
+        <li><b>가정.</b> 확률 p, q를 직접 parameter로 쓴 단순화입니다. 실제로는 θ′가 신경망 parameter이고 ∇log π<sub>θ′</sub>를 거쳐 미분합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p: RLW.control('p', update), q: RLW.control('q', update) }; let k = 0;
+      const S = [
+        ['E<sub>τ~p<sub>θ′</sub>(τ)</sub>[ Σ<sub>t</sub> γ<sup>t</sup> A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) ]', '새 trajectory 분포 + 기존 advantage (PDL)', 'ok', '정확', 'Performance difference lemma: J(θ′) − J(θ)를 정확히 나타냅니다(⑯). 하지만 기댓값이 새 policy의 trajectory에 대한 것이라 새 데이터 없이는 계산할 수 없습니다.'],
+        ['Σ<sub>t</sub> E<sub>s<sub>t</sub>~p<sub>θ′</sub>(s<sub>t</sub>)</sub> E<sub>a<sub>t</sub>~π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)</sub>[ γ<sup>t</sup>A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) ]', 'state-action marginal로 분해', 'ok', '정확', '기댓값의 선형성으로 시점별로 나누고, 각 시점의 (s<sub>t</sub>, a<sub>t</sub>) 분포를 p<sub>θ′</sub>(s<sub>t</sub>)·π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)로 씁니다. 상태 부분과 행동 부분이 분리됩니다.'],
+        ['Σ<sub>t</sub> E<sub>s<sub>t</sub>~p<sub>θ′</sub>(s<sub>t</sub>)</sub> E<sub>a<sub>t</sub>~π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</sub>[ (π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>) / π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)) γ<sup>t</sup>A<sup>π<sub>θ</sub></sup> ]', '행동 확률에 importance sampling', 'ok', '정확', '행동 분포만 기존 policy로 바꾸고 action ratio를 곱합니다. ratio는 policy만으로 계산되므로 기존 데이터의 행동을 그대로 쓸 수 있습니다.'],
+        ['Σ<sub>t</sub> E<sub>s<sub>t</sub>~<span class="t-red">p<sub>θ</sub>(s<sub>t</sub>)</span></sub> E<sub>a<sub>t</sub>~π<sub>θ</sub></sub>[ (π<sub>θ′</sub>/π<sub>θ</sub>) γ<sup>t</sup>A<sup>π<sub>θ</sub></sup> ]', '새 상태 분포 → 기존 상태 분포', 'ap', '근사', '새 policy의 상태 분포 p<sub>θ′</sub>(s<sub>t</sub>)는 dynamics를 모르면 계산할 수 없어서(㉘) 기존 분포로 바꿉니다. 유일한 근사이고, 두 policy가 가까울수록 오차가 작습니다(⑲, ㉙).'],
+        ['Ā(θ′) = Σ<sub>t</sub> E<sub>s<sub>t</sub>~p<sub>θ</sub></sub> E<sub>a<sub>t</sub>~π<sub>θ</sub></sub>[ (π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>) / π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)) γ<sup>t</sup>A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) ]', 'Surrogate objective 도출', 'ap', '근사', '4단계의 식에 이름을 붙인 것입니다. 기댓값 안의 상태·행동·advantage가 모두 기존 데이터에서 나오므로, 한 번 모은 데이터로 θ′를 여러 번 최적화할 수 있습니다.'],
+        ['∇<sub>θ′</sub>Ā(θ′) = Σ<sub>t</sub> E<sub>s<sub>t</sub>~p<sub>θ</sub></sub> E<sub>a<sub>t</sub>~π<sub>θ</sub></sub>[ (π<sub>θ′</sub>/π<sub>θ</sub>) ∇<sub>θ′</sub>log π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>) γ<sup>t</sup>A<sup>π<sub>θ</sub></sup> ]', '미분 → importance sampled policy gradient', 'dv', '미분', '∇π<sub>θ′</sub> = π<sub>θ′</sub>∇log π<sub>θ′</sub>를 쓰면 importance sampled policy gradient가 됩니다. θ′ = θ이면 ratio = 1이라 일반 policy gradient와 같습니다.']];
+      function update() {
+        const p = ctl.p.get(), q = ctl.q.get(), r = M.pdlRobot(0.5, 0.5, p, q), sg = (x) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), 3);
+        const vals = [r.pdl, r.e0 + p * r.e1, r.e0 + p * r.e1, r.oldDist, r.oldDist, null];
+        document.getElementById('chain').innerHTML = S.map(([eq, d, cls, tag], i) => '<div class="c' + (i <= k ? ' on' : '') + (i === k ? ' cur' : '') + (cls === 'ap' ? ' apx' : '') + '" data-i="' + i + '"><span class="n">' + (i + 1) + '</span><div><div class="eqx">' + eq + '</div><div class="d">' + d + '</div></div><span class="v">' + (vals[i] == null ? '∇ = (5, 5)' : sg(vals[i])) + '</span><span class="tagx ' + cls + '">' + tag + '</span></div>').join('');
+        document.querySelectorAll('#chain .c').forEach((d) => d.addEventListener('click', () => { k = +d.dataset.i; update(); }));
+        document.getElementById('whyT').textContent = (k + 1) + '단계 · ' + S[k][1]; document.getElementById('why').innerHTML = S[k][4];
+        document.getElementById('locks').innerHTML = '<div class="lk">🔒 <b>기존 상태 분포 p<sub>θ</sub>(s<sub>t</sub>)</b><span class="mono">P<sub>θ</sub>(s₁) = 0.5</span></div><div class="lk">🔒 <b>기존 행동 확률 π<sub>θ</sub>(a|s)</b><span class="mono">접근 0.5 · 파지 0.5</span></div><div class="lk">🔒 <b>기존 advantage A<sup>π<sub>θ</sub></sup></b><span class="mono">±2.5 (s₀) · ±5 (s₁)</span></div><div class="lk free">🔓 <b>새 행동 확률 π<sub>θ′</sub>(a|s)</b><span class="mono">접근 ' + fmt(p, 2) + ' · 파지 ' + fmt(q, 2) + ' — 학습으로 변함</span></div>';
+        document.getElementById('stats').innerHTML = [stat('정확 J(θ′) − J(θ) = 10pq − 2.5', sg(r.direct), 'green'), stat('Surrogate Ā(θ′)', sg(r.oldDist), ''), stat('근사 오차', sg(r.oldDist - r.direct), Math.abs(r.oldDist - r.direct) > 1e-9 ? 'red' : 'green'), stat('∇Ā vs ∇J (p, q)', '(5, 5) vs (' + fmt(10 * q, 1) + ', ' + fmt(10 * p, 1) + ')', Math.abs(p - 0.5) + Math.abs(q - 0.5) < 1e-9 ? 'green' : '')].join('');
+        document.getElementById('prev').disabled = k === 0; document.getElementById('next').disabled = k === 5;
+      }
+      const set = (a, b) => { ctl.p.set(a, true); ctl.q.set(b, true); update(); };
+      document.getElementById('prev').addEventListener('click', () => { if (k > 0) { k--; update(); } });
+      document.getElementById('next').addEventListener('click', () => { if (k < 5) { k++; update(); } });
+      document.getElementById('same').addEventListener('click', () => set(0.5, 0.5)); document.getElementById('big').addEventListener('click', () => set(0.8, 0.9));
+      document.getElementById('reset').addEventListener('click', () => { k = 0; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

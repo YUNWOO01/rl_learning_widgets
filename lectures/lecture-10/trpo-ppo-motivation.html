@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="policy gradient, importance sampling, performance difference lemma, wrong advantage 정당화, state distribution 근사, surrogate objective, 큰 policy update로 인한 근사 오류, policy 변화 제한, TRPO와 PPO를 문제와 해결의 흐름도로 연결하고, TRPO의 trust region·KL 제약과 PPO의 KL penalty·clipping이 해결하려는 문제와 보장의 차이를 설명하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution mismatch</div><ol><li><a href="state-distribution-bound.html">⑲ 상태 분포 bound</a></li><li><a href="policy-coupling.html">⑳ Policy coupling</a></li><li><a href="objective-lower-bound.html">㉑ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉒ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉓ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉔ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉕ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉖ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉗ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉘ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㉙ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㉚ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㉛ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㉜ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html" aria-current="page">㉝ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 33</div>
+      <h1>Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 문제가 다음 방법을 부른다</h2>
+      <p>policy gradient는 데이터를 한 번만 씁니다 → importance sampling으로 재사용하려니 분포가 다릅니다 → PDL이 기존 advantage를 쓰는 것을 정당화합니다 → 하지만 상태 분포는 새 policy의 것이 필요해 기존 분포로 근사합니다 → 그것이 surrogate objective입니다 → surrogate는 큰 update에서 틀립니다 → 그래서 policy 변화를 제한해야 하고, 그 방법이 TRPO와 PPO입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> policy gradient에서 TRPO·PPO까지의 각 단계는 앞 단계의 문제를 해결하려고 등장했습니다. 마지막 문제는 “surrogate는 policy가 크게 바뀌면 틀린다”이고, TRPO와 PPO는 policy 변화를 제한하는 서로 다른 방법입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>9개 개념을 “문제 → 해결”의 사슬로 연결한다.</li><li>TRPO(trust region, KL 제약)와 PPO(clipping, KL penalty)가 해결하려는 문제를 설명한다.</li><li>PPO clipping이 KL이나 policy 변화량을 엄밀히 제한하지 않는다는 점을 정확히 말한다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title">학습 흐름 — 노드를 누르세요</div>
+        <svg class="viz" id="map" role="img" aria-label="policy gradient에서 TRPO와 PPO까지의 학습 흐름도"></svg>
+      </div>
+      <div class="panel" aria-live="polite">
+        <div class="panel__title" id="title"></div>
+        <p id="desc" style="margin:0 0 8px"></p>
+        <div class="eq-block"><div class="eq eq--wrap" id="formula"></div></div>
+        <div id="extra"></div>
+        <div class="btn-row" style="margin-top:10px" id="links"></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">← 이전</button><button type="button" class="btn btn--primary" id="next">다음 →</button><button type="button" class="btn" id="reset">↺ 처음으로</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>문제(빨강)와 해결(파랑)이 번갈아 나옵니다.</b> 마지막 노드의 세 가지 방법은 모두 “surrogate가 믿을 만한 범위 안에서만 최적화한다”는 같은 목표를 갖습니다.</li>
+        <li><b>TRPO.</b> KL(π<sub>θ</sub> ‖ π<sub>θ′</sub>) ≤ δ를 제약으로 두고(trust region), natural gradient(Fisher 행렬)로 근사해 풉니다(㉔–㉖). 제약은 2차 근사와 line search로 지킵니다.</li>
+        <li><b>PPO-KL.</b> 제약 대신 β·KL을 penalty로 빼고, KL이 목표보다 크면 β를 키우고 작으면 줄입니다(㉓, dual gradient descent).</li>
+        <li><b>PPO-clip.</b> ratio가 1 ± ε를 넘어서 얻는 목적함수상의 이득을 없애 큰 update의 동기를 줄입니다. <b>KL이나 policy 변화량을 엄밀하게 제한하지는 않습니다</b>. ratio가 범위를 넘을 수 있고, epoch 수·learning rate에 따라 KL이 커질 수 있습니다(9강 ⑰, ⑱, ㉒; 10강 ㉖). 그래서 실제 구현은 KL을 모니터링해 일찍 멈추기도 합니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const L9 = (s, t) => ['../lecture-09/' + s + '.html', '9강 ' + t], L10 = (s, t) => [s + '.html', '10강 ' + t];
+      const N = [
+        { k: 'm', t: 'Policy Gradient', w: [L9('pg-sample-efficiency', '② 학습 효율'), L10('pg-vs-policy-iteration', '⑪ PG vs PI')], d: '현재 policy로 모은 데이터로 gradient를 계산합니다. <b>문제</b>: 데이터를 한 번만 쓸 수 있어 수집 비용이 큽니다.', f: '∇<sub>θ</sub>J(θ) = E<sub>τ~p<sub>θ</sub></sub>[ Σ<sub>t</sub> ∇<sub>θ</sub>log π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>) Â<sub>t</sub> ]' },
+        { k: 'm', t: 'Importance Sampling', w: [L10('trajectory-weight-decomposition', '③ Weight 분해'), L10('weight-accumulation', '④ Weight 누적')], d: '기존 데이터를 확률 비율로 보정해 재사용합니다. <b>문제</b>: trajectory 전체 비율은 곱이 길어 폭발하고, 상태 분포까지 보정해야 합니다.', f: 'E<sub>p<sub>θ′</sub></sub>[f] = E<sub>p<sub>θ</sub></sub>[ (p<sub>θ′</sub>/p<sub>θ</sub>) f ]' },
+        { k: 'm', t: 'Performance Difference Lemma', w: [L10('pdl-derivation', '⑯ PDL 유도'), L10('pdl-experiment', '⑰ PDL 실험')], d: '성능 차이를 새 policy의 trajectory에서 <b>기존 advantage</b>의 누적 기댓값으로 정확히 씁니다.', f: 'J(θ′) − J(θ) = E<sub>τ~p<sub>θ′</sub></sub>[ Σ<sub>t</sub> γ<sup>t</sup> A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>) ]' },
+        { k: 'm', t: 'Wrong Advantage 정당화', w: [L10('pdl-wrong-advantage', '⑱ 정당화'), L10('wrong-advantage', '⑧ Wrong advantage')], d: '기존 advantage를 쓰는 것은 근사가 아니라 정확합니다. 행동 분포도 importance sampling(action ratio)으로 기존 샘플을 쓸 수 있습니다.', f: 'E<sub>a~π<sub>θ′</sub></sub>[A] = E<sub>a~π<sub>θ</sub></sub>[ (π<sub>θ′</sub>/π<sub>θ</sub>) A ]' },
+        { k: 'p', t: 'State Distribution 근사', w: [L10('action-vs-state-probability', '㉘ Action vs state'), L10('state-mismatch-regions', '㉙ 방문 영역')], d: '<b>문제</b>: 새 policy의 상태 분포 p<sub>θ′</sub>(s)는 dynamics를 모르면 계산할 수 없습니다. 그래서 기존 분포 p<sub>θ</sub>(s)로 바꿉니다 — 유일한 근사.', f: 'E<sub>s~p<sub>θ′</sub>(s)</sub>[ · ] ≈ E<sub>s~p<sub>θ</sub>(s)</sub>[ · ]' },
+        { k: 'm', t: 'Surrogate Objective', w: [L10('surrogate-components', '㉚ 구성 요소'), L10('true-vs-surrogate', '⑩ J vs L')], d: '기존 데이터만으로 계산되는 목적함수. θ′ = θ에서 실제 목적함수와 값·gradient가 같습니다.', f: 'Ā(θ′) = Σ<sub>t</sub> E<sub>s~p<sub>θ</sub></sub> E<sub>a~π<sub>θ</sub></sub>[ (π<sub>θ′</sub>/π<sub>θ</sub>) γ<sup>t</sup>A<sup>π<sub>θ</sub></sup> ]' },
+        { k: 'p', t: '큰 Policy Update로 인한 근사 오류', w: [L10('surrogate-vs-true-presets', '㉜ 근사 실패'), L10('small-change-accumulation', '㉛ 변화 누적')], d: '<b>문제</b>: policy가 크게 바뀌면 상태 분포 차이가 커져 Ā가 실제와 달라지고, 부호까지 틀릴 수 있습니다(㉜의 p = 0.1, q = 0.95).', f: '|J(θ′) − J(θ) − Ā(θ′)| ≤ (상태 분포 차이에 비례하는 항), &nbsp; 상태 분포 차이 ≤ 2εt' },
+        { k: 'm', t: 'Policy 변화 제한', w: [L10('state-distribution-bound', '⑲ bound'), L10('objective-lower-bound', '㉑ 하한')], d: '두 policy가 ε만큼 가까우면 오차가 작게 묶입니다. 그래서 Ā를 최대화하되 policy가 멀어지지 않게 합니다.', f: 'max<sub>θ′</sub> Ā(θ′) &nbsp;s.t.&nbsp; D(π<sub>θ</sub>, π<sub>θ′</sub>) ≤ ε' },
+        { k: 'm', t: 'TRPO와 PPO', w: [L10('clip-kl-trpo-comparison', '㉖ Clip·KL·TRPO'), L10('ppo-kl-dual-descent', '㉓ PPO-KL'), L10('natural-gradient-geometry', '㉔ Natural gradient'), L9('ppo-objective-graph', '㉒ PPO-clip 그래프')], d: '“policy 변화 제한”을 구현하는 세 가지 방법입니다.', f: 'TRPO: max Ā s.t. E<sub>s</sub>[KL(π<sub>θ</sub> ‖ π<sub>θ′</sub>)] ≤ δ &nbsp;·&nbsp; PPO-KL: max Ā − β·KL &nbsp;·&nbsp; PPO-clip: max E[min(ρA, clip(ρ, 1 − ε, 1 + ε)A)]',
+          x: '<div class="table-wrap" style="margin-top:8px"><table class="data"><thead><tr><th>방법</th><th>해결하려는 문제</th><th>어떻게</th><th>보장</th></tr></thead><tbody><tr><th>TRPO</th><td>큰 update로 surrogate가 틀림</td><td>trust region: KL ≤ δ 제약, natural gradient + line search</td><td class="t-green">KL 제약 (근사적으로 지킴)</td></tr><tr><th>PPO-KL</th><td>같음, 제약 최적화가 복잡함</td><td>β·KL penalty, KL이 목표보다 크면 β↑</td><td>평균적으로 KL을 목표 근처로 (제약 아님)</td></tr><tr><th>PPO-clip</th><td>같음, 더 단순하게</td><td>ratio가 1 ± ε를 넘는 이득을 0으로 (gradient 0)</td><td class="t-red"><b>KL·policy 변화를 엄밀히 제한하지 않음</b> — 큰 update의 동기만 줄임</td></tr></tbody></table></div>' },
+      ];
+      let sel = 0;
+      function draw() {
+        const el = document.getElementById('map'); clear(el); const narrow = (el.clientWidth || 740) < 560;
+        const BW = narrow ? 240 : 200, BH = narrow ? 40 : 52, pos = N.map((_, i) => narrow ? [50, 14 + i * 56] : [[20, 270, 520][i % 3 === 0 ? 0 : 0], 0]);
+        if (!narrow) N.forEach((_, i) => { const r = Math.floor(i / 3), c = i % 3, cc = r % 2 === 0 ? c : 2 - c; pos[i] = [20 + cc * 250, 18 + r * 100]; });
+        const W = narrow ? 340 : 740, H = narrow ? 14 + N.length * 56 : 318; el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        for (let i = 0; i < N.length - 1; i++) { const a = pos[i], b = pos[i + 1], hot = i === sel || i + 1 === sel; let x1, y1, x2, y2;
+          if (a[1] === b[1]) { y1 = y2 = a[1] + BH / 2; if (b[0] > a[0]) { x1 = a[0] + BW; x2 = b[0]; } else { x1 = a[0]; x2 = b[0] + BW; } } else { x1 = x2 = a[0] + BW / 2; y1 = a[1] + BH; y2 = b[1]; }
+          svg('line', { x1, y1, x2, y2, class: hot ? 'stroke-green' : 'stroke-gray', 'stroke-width': hot ? 2.4 : 1.5 }, el);
+          const ang = Math.atan2(y2 - y1, x2 - x1); svg('path', { d: 'M' + x2 + ',' + y2 + ' l' + (-8 * Math.cos(ang - 0.4)) + ',' + (-8 * Math.sin(ang - 0.4)) + ' M' + x2 + ',' + y2 + ' l' + (-8 * Math.cos(ang + 0.4)) + ',' + (-8 * Math.sin(ang + 0.4)), class: hot ? 'stroke-green' : 'stroke-gray', 'stroke-width': 2, fill: 'none' }, el); }
+        N.forEach((n, i) => { const [x, y] = pos[i], g = svg('g', { class: 'node', tabindex: 0, role: 'button', 'aria-label': n.t, style: 'cursor:pointer' }, el), on = i === sel;
+          svg('rect', { x, y, width: BW, height: BH, rx: 8, class: n.k === 'p' ? (on ? 'fill-red-bg stroke-red' : 'fill-bg stroke-red') : (on ? 'fill-blue-bg stroke-blue' : 'fill-bg stroke-blue'), 'stroke-width': on ? 3 : 1.4 }, g);
+          svg('text', { x: x + BW / 2, y: y + BH / 2 + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: 't-strong', text: (i + 1) + '. ' + n.t, 'pointer-events': 'none' }, g);
+          g.addEventListener('click', () => { sel = i; render(); }); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = i; render(); } }); });
+      }
+      function render() {
+        draw(); const n = N[sel];
+        document.getElementById('title').textContent = (sel + 1) + '. ' + n.t + (n.k === 'p' ? ' (문제)' : '');
+        document.getElementById('desc').innerHTML = n.d; document.getElementById('formula').innerHTML = n.f; document.getElementById('extra').innerHTML = n.x || '';
+        document.getElementById('links').innerHTML = n.w.map(([h, l], j) => '<a class="btn' + (j === 0 ? ' btn--primary' : '') + '" href="' + h + '">' + l + ' →</a>').join('');
+        document.getElementById('prev').disabled = sel === 0; document.getElementById('next').disabled = sel === N.length - 1;
+      }
+      document.getElementById('prev').addEventListener('click', () => { if (sel > 0) { sel--; render(); } });
+      document.getElementById('next').addEventListener('click', () => { if (sel < N.length - 1) { sel++; render(); } });
+      document.getElementById('reset').addEventListener('click', () => { sel = 0; render(); });
+      window.addEventListener('resize', () => draw());
+      function update() { render(); }
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

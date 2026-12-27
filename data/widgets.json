@@ -24,7 +24,7 @@
       "number": 10,
       "id": "lecture-10",
       "title": "Lecture 10",
-      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, 상태 분포 bound(εt)와 policy coupling, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교"
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, 상태 분포 bound(εt)와 policy coupling, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교, index shifting 3모드, action vs state 확률, 방문 영역 mismatch, surrogate objective의 구성 요소, 작은 policy 변화의 누적, 실제 개선량 vs surrogate(근사 실패), TRPO·PPO 등장 배경"
     },
     {
       "number": 11,
@@ -2699,6 +2699,120 @@
       ],
       "added": "2026-12-27",
       "timestamp": "1:47:12–1:51:29"
+    },
+    {
+      "id": "l10-index-shifting-modes",
+      "lecture": 10,
+      "order": 27,
+      "title": "Index Shifting: From Two Sums to Consecutive Value Differences",
+      "description": "Σ_{t≥1} γ^t V_t − Σ_{t≥0} γ^t V_t를 원래 합산 범위, 인덱스 이동, 두 합 결합의 세 모드로 전환하며 각 시점의 value 항이 한 칸 이동하고 같은 칸끼리 결합되어 Σ γ^t(γV_{t+1} − V_t)가 되는 과정을 애니메이션·색과 계산 결과로 보여주는 위젯.",
+      "path": "lectures/lecture-10/index-shifting-modes.html",
+      "concepts": [
+        "value function"
+      ],
+      "tags": [
+        "index shifting",
+        "PDL"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-action-vs-state-probability",
+      "lecture": 10,
+      "order": 28,
+      "title": "Action Probability vs State Probability",
+      "description": "전진 또는 정지하는 모바일 로봇에서 policy의 전진 선택 확률과 전진했을 때 목표에 도달하는 환경 전이 확률을 분리해 시각화하고 목표 상태 방문 확률을 계산해, action probability는 policy에서 바로 계산되지만 state probability는 환경 dynamics에도 의존해 일반적으로 알기 어렵다는 점을 보여주는 위젯.",
+      "path": "lectures/lecture-10/action-vs-state-probability.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "state marginal",
+        "dynamics"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-state-mismatch-regions",
+      "lecture": 10,
+      "order": 29,
+      "title": "State Distribution Mismatch: Where the Data Is vs Where the New Policy Goes",
+      "description": "장애물 앞에서 왼쪽·오른쪽 영역으로 가는 모바일 로봇에서 기존 policy(왼쪽 90%)와 새 policy의 방문 영역, 상태 방문 확률, 점·heatmap 방문량, 확률에 비례하는 경로 화살표, total variation distance를 보여주고, 기존 데이터가 풍부한 영역과 새 policy가 실제로 방문하는 영역이 달라지는 문제를 설명하는 위젯.",
+      "path": "lectures/lecture-10/state-mismatch-regions.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "total variation",
+        "mobile robot"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-surrogate-components",
+      "lecture": 10,
+      "order": 30,
+      "title": "Building the Surrogate Objective from the PDL",
+      "description": "performance difference lemma에서 state-action marginal 분해, 행동 확률의 importance sampling, 새 상태 분포를 기존 분포로 바꾸는 근사를 거쳐 surrogate objective와 그 미분인 importance sampled policy gradient를 도출하는 6단계를 정확·근사로 구분하고, 기존 상태 분포·행동 확률·advantage는 고정(자물쇠)이며 새 policy의 행동 확률만 학습됨을 보여주는 위젯.",
+      "path": "lectures/lecture-10/surrogate-components.html",
+      "concepts": [
+        "surrogate objective",
+        "importance sampling"
+      ],
+      "tags": [
+        "PDL",
+        "policy gradient"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-small-change-accumulation",
+      "lecture": 10,
+      "order": 31,
+      "title": "Small Policy Changes Accumulate over Time",
+      "description": "기존 policy는 항상 같은 경로를 따르고 새 policy는 매 step ε의 확률로 이탈해 돌아오지 않는 단순화 환경에서 ε와 trajectory 길이 H를 조절해 기존 경로 유지 확률 (1 − ε)^H와 이탈 확률 1 − (1 − ε)^H를 계산하고, 시간에 따른 유지 확률과 예시 경로로 작은 policy 변화의 누적을 보여주는 위젯.",
+      "path": "lectures/lecture-10/small-change-accumulation.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "bound"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-surrogate-vs-true-presets",
+      "lecture": 10,
+      "order": 32,
+      "title": "True Improvement vs Surrogate Objective: When the Approximation Fails",
+      "description": "접근·파지 두 단계 로봇에서 새 policy의 접근 확률 p와 파지 확률 q를 조절해 실제 개선량 10pq − 2.5와 surrogate 5(p − 0.5) + 5(q − 0.5), 절대 오차를 비교하고, 두 번째 상태 방문 확률이 실제는 p·근사는 0.5인 차이, 네 가지 프리셋(근사 실패 포함), 2차원 contour plot을 보여주는 위젯.",
+      "path": "lectures/lecture-10/surrogate-vs-true-presets.html",
+      "concepts": [
+        "surrogate objective"
+      ],
+      "tags": [
+        "PDL",
+        "robot arm"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-trpo-ppo-motivation",
+      "lecture": 10,
+      "order": 33,
+      "title": "Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates",
+      "description": "policy gradient, importance sampling, performance difference lemma, wrong advantage 정당화, state distribution 근사, surrogate objective, 큰 policy update로 인한 근사 오류, policy 변화 제한, TRPO와 PPO를 문제와 해결의 흐름도로 연결하고, TRPO의 trust region·KL 제약과 PPO의 KL penalty·clipping이 해결하려는 문제와 보장의 차이를 설명하는 위젯.",
+      "path": "lectures/lecture-10/trpo-ppo-motivation.html",
+      "concepts": [
+        "PPO",
+        "TRPO"
+      ],
+      "tags": [
+        "trust region",
+        "clipping",
+        "KL divergence"
+      ],
+      "added": "2026-12-27"
     }
   ]
 }
