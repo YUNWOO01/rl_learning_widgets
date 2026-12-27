@@ -76,9 +76,11 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
   ...['gae-bias-variance', 'pg-sample-efficiency', 'data-distribution-mismatch', 'gaussian-policy-divergence', 'importance-sampling', 'pg-to-importance-sampling-map',
     'trajectory-ratio-dynamics', 'causality-importance-weights', 'importance-weight-explosion', 'state-distribution-mismatch-2d', 'surrogate-objective'].map((s) => `lectures/lecture-09/${s}.html`));
 WIDGETS.push(...['state-distribution-bound', 'policy-coupling', 'objective-lower-bound', 'kl-vs-tv', 'ppo-kl-dual-descent', 'natural-gradient-geometry', 'vanilla-vs-natural-field', 'clip-kl-trpo-comparison'].map((s) => `lectures/lecture-10/${s}.html`));
+WIDGETS.push(...['mixture-posterior', 'latent-to-complex', 'log-outside-integral', 'jensen-inequality', 'entropy-term', 'elbo-kl-gap', 'alternating-optimization'].map((s) => `lectures/lecture-11/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 const W9 = (slug) => `lectures/lecture-09/${slug}.html`;
 const W10 = (slug) => `lectures/lecture-10/${slug}.html`;
+const W11 = (slug) => `lectures/lecture-11/${slug}.html`;
 
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
 for (const w of WIDGETS) {
@@ -1886,6 +1888,27 @@ for (const width of [1000, 375]) {
     check('L10 ' + s + ' 상호작용', await fn(page)); await page.click('#reset'); check('L10 ' + s + ' Reset → 초기값', (await text(page, '#stats')) === first);
     for (const id of await page.$$eval('input[type=range]', (e) => e.map((x) => x.id))) for (const side of ['min', 'max']) { await setRange(page, id, await page.$eval('#' + id, (e, k) => e[k], side)); if (await bodyHasBadValues(page)) check('L10 ' + s + ' ' + id + ' ' + side + ' 값 이상', false); }
     check('L10 ' + s + ' 극값에서 에러 없음', errors.length === 0, errors.join(' | ')); await ctx.close();
+  }
+}
+
+/* ---------- L11 ---------- */
+{
+  const T = [
+    ['mixture-posterior', async (p) => { const a = await statVal(p, 'p(L|y)'); await setRange(p, 'y', 0); return a === '0.977' && (await statVal(p, 'p(L|y)')) === '0.500'; }],
+    ['latent-to-complex', async (p) => { const a = await statVal(p, '봉우리'); await setRange(p, 'b', 0); return a === '2' && (await statVal(p, '봉우리')) === '1'; }],
+    ['log-outside-integral', async (p) => { const a = parseFloat((await statVal(p, 'bias')).replace('−', '-')); await setRange(p, 'k', 100); const b = parseFloat((await statVal(p, 'bias')).replace('−', '-')); return a < -1 && b < 0 && b > -0.1; }],
+    ['jensen-inequality', async (p) => { const a = await statVal(p, '간격'); await setRange(p, 'y2', 1); return a === '0.511' && (await statVal(p, '간격')) === '0.000'; }],
+    ['entropy-term', async (p) => { await setRange(p, 'k', 300); return (await statVal(p, 'σ: entropy 있음')) === '0.321' && parseFloat(await statVal(p, 'σ: entropy 없음')) < 0.07; }],
+    ['elbo-kl-gap', async (p) => { const a = await text(p, '#e1'); await p.click('#opt'); return a === '−0.923 = −2.198 + 1.275' && (await statVal(p, 'KL')) === '0.733' && (await statVal(p, 'log p(x)')) === '−0.923'; }],
+    ['alternating-optimization', async (p) => { await p.click('#ts'); const a = await text(p, '#verdict'); await p.click('#reset'); await p.click('#qs'); return a.includes('내려갔습니다') && (await statVal(p, 'KL')) === '0.00'; }],
+  ];
+  for (const [s, fn] of T) {
+    const { page, ctx, errors } = await open(W11(s)); const first = await text(page, '#stats');
+    check('L11 ' + s + ' 상호작용', await fn(page)); await page.click('#reset'); check('L11 ' + s + ' Reset → 초기값', (await text(page, '#stats')) === first);
+    for (const id of await page.$$eval('input[type=range]', (e) => e.map((x) => x.id))) for (const side of ['min', 'max']) { await setRange(page, id, await page.$eval('#' + id, (e, k) => e[k], side)); if (await bodyHasBadValues(page)) check('L11 ' + s + ' ' + id + ' ' + side + ' 값 이상', false); }
+    check('L11 ' + s + ' 극값에서 에러 없음', errors.length === 0, errors.join(' | '));
+    if (await page.locator('#play').count()) { await page.click('#reset'); await page.click('#play'); await page.waitForTimeout(900); check('L11 ' + s + ' Play 진행', (await text(page, '#stats')) !== first); await page.click('#reset'); check('L11 ' + s + ' Reset → 정지', (await text(page, '#play')).includes('Play') && (await text(page, '#stats')) === first); }
+    await ctx.close();
   }
 }
 

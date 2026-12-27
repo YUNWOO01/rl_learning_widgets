@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From a Simple z to a Complex p(x) · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="표준 Gaussian z를 비선형 함수 μ(z)에 통과시켜 p(x)를 만들고, 비선형의 세기와 출력 noise를 조절하며 봉우리가 하나에서 둘로 갈라지는 과정과 sampling이 쉬운 이유를 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html" aria-current="page">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html">④ Jensen's inequality</a></li><li><a href="entropy-term.html">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 2 · 슬라이드 5</div>
+      <h1>From a Simple z to a Complex p(x)</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 단순한 것 둘을 합치면 복잡해진다</h2>
+      <p>z는 random seed, μ(z)는 정해진 계산을 하는 프로그램이라고 생각하면 됩니다. seed는 단순하지만 프로그램이 비선형이면 출력 분포는 복잡해집니다. 로봇 policy라면 z에 따라 왼쪽 행동이나 오른쪽 행동이 나옵니다.</p>
+    </section>
+
+    <section class="widget" aria-label="From a Simple z to a Complex p(x) widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> p(x) = ∫ p(x|z)p(z) dz. p(z)와 p(x|z)는 각각 Gaussian이지만 p(x)는 Gaussian이 아닐 수 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>비선형 변환이 분포를 어떻게 휘게 하는지 본다.</li><li>sampling은 두 번 뽑기로 끝남을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><var>z</var> ~ 𝒩(0, 1) → μ(<var>z</var>) = 2 tanh(<var>bz</var>) + 0.3<var>z</var> → <var>x</var> ~ 𝒩(μ(<var>z</var>), σ²)</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">① 단순한 z와 ② 변환 μ(z)</div><svg class="viz" id="d" role="img" aria-label="z의 밀도와 변환 함수"></svg><div class="legend"><span class="legend__item t-blue">━ p(z) (모양만)</span><span class="legend__item t-orange">━ μ(z)</span></div></div><div class="panel"><div class="panel__title">③ 결과 p(x)</div><svg class="viz" id="p" role="img" aria-label="x의 밀도와 샘플 히스토그램"></svg><div class="legend"><span class="legend__item t-green">━ p(x) 수치 적분</span><span class="legend__item t-gray">■ 샘플 히스토그램</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="re">🎲 다시 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-orange"><label class="control__label" for="b"><span class="name">비선형의 세기 b</span><span class="hint">0 – 4</span></label><div class="control__row"><input type="range" id="b" min="0" max="4" step="0.1" value="2"><input type="number" data-for="b" step="0.1" aria-label="비선형의 세기 b 값"></div></div><div class="control accent-blue"><label class="control__label" for="s"><span class="name">출력 noise σ</span><span class="hint">0.1 – 1.5</span></label><div class="control__row"><input type="range" id="s" min="0.1" max="1.5" step="0.05" value="0.3"><input type="number" data-for="s" step="0.05" aria-label="출력 noise σ 값"></div></div><div class="control accent-blue"><label class="control__label" for="n"><span class="name">샘플 수 N</span><span class="hint">50 – 3000</span></label><div class="control__row"><input type="range" id="n" min="50" max="3000" step="50" value="1000"><input type="number" data-for="n" step="50" aria-label="샘플 수 N 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(b = 2).</b> z는 봉우리 하나인데 x는 둘입니다. tanh가 가운데 z를 양쪽으로 밀어내기 때문입니다.</li>
+        <li><b>만들기는 쉽고 평가는 어렵다.</b> 샘플은 z를 뽑고 μ(z)를 계산하고 noise를 더하면 끝입니다. 특정 x의 밀도(초록 선)는 모든 z를 적분해야 합니다. 여기서는 z가 1차원이라 가능하지만 수백 차원이면 불가능합니다.</li>
+        <li><b>가정.</b> 신경망 대신 식이 간단한 함수 하나를 썼고, σ는 z와 무관하게 고정했습니다(슬라이드에서는 σ도 신경망의 출력).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      let seed = 1;
+      const ctl = { b: RLW.control('b', update), s: RLW.control('s', update), n: RLW.control('n', update) }, XS = Array.from({ length: 201 }, (_, i) => -5 + i * 0.05);
+      function compute() { const b = ctl.b.get(), s = ctl.s.get(), n = ctl.n.get(), d = M.pushforward(b, 0.3, s, XS), sm = M.pushforwardSamples(b, 0.3, s, n, seed), B = 40, h = Array(B).fill(0); sm.forEach((q) => { const i = Math.floor((q.x + 5) / 0.25); if (i >= 0 && i < B) h[i] += 1 / (n * 0.25); }); return { b, s, n, ...d, sm, h }; }
+      function update() {
+        const r = compute(), q = r.sm[0];
+        $('stats').innerHTML = stat('p(x)의 봉우리 수', String(r.peaks), 'green') + stat('첫 샘플 z', fmt(q.z, 2), 'blue') + stat('→ μ(z)', fmt(q.mu, 2), 'orange') + stat('→ x', fmt(q.x, 2));
+        say(r.b === 0 ? 'b = 0이면 변환이 직선입니다. Gaussian을 직선으로 옮기면 p(x)도 Gaussian입니다.' : r.peaks > 1 ? '비선형 변환 때문에 봉우리가 ' + r.peaks + '개로 갈라졌습니다. z의 분포는 그대로입니다.' : '봉우리는 아직 하나입니다. b를 키우거나 σ를 줄여 보세요.');
+        RLW.xyChart($('d'), { width: wOf('d'), height: 230, xDomain: [-3, 3], yDomain: [-3.2, 3.2], xLabel: 'z', yLabel: 'μ(z)', curves: [{ fn: (z) => -3.2 + 3 * M.normPdf(z, 0, 1) / 0.4, className: 'stroke-blue' }, { fn: (z) => M.decoderMean(z, r.b, 0.3), className: 'stroke-orange' }], guides: [{ x: q.z, y: q.mu, className: 'stroke-gray' }], points: [{ x: q.z, y: q.mu, className: 'fill-orange' }] });
+        const top = Math.max(...r.p, ...r.h) * 1.1, el = $('p'), c = RLW.xyChart(el, { width: wOf('p'), height: 230, xDomain: [-5, 5], yDomain: [0, top], xLabel: 'x', yFormat: (v) => fmt(v, 2) });
+        r.h.forEach((v, i) => { if (v > 0) svg('rect', { x: c.x(-5 + i * 0.25), y: c.y(v), width: c.x(0.25) - c.x(0) - 1, height: c.y(0) - c.y(v), class: 'fill-gray', opacity: 0.35 }, el); });
+        svg('polyline', { points: XS.map((x, i) => c.x(x) + ',' + c.y(r.p[i])).join(' '), fill: 'none', class: 'stroke-green', 'stroke-width': 2 }, el);
+      }
+      $('re').addEventListener('click', () => { seed++; update(); });
+      onReset(() => { seed = 1; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1814,6 +1814,86 @@
     return { a, A, none: run('none'), clip: run('clip'), kl: run('kl'), trpo: rec(al * nat[0], al * nat[1]), J0: cmpJ(0, 1) };
   }
 
+  /* ================================================================ Lecture 11: latent variable models, variational inference */
+  function logSumExp(a) { const m = Math.max(...a); return m === -Infinity ? m : m + Math.log(a.reduce((s, v) => s + Math.exp(v - m), 0)); }
+  function normPdf(x, m, s) { return Math.exp(gaussLogPdf(x, m, s)); }
+
+  /** 나무를 왼쪽(z = L, 평균 −m) 또는 오른쪽(z = R, 평균 +m)으로 도는 로봇. y = 나무 옆을 지날 때의 좌우 위치 */
+  function treeMixture(y, w, m, s) {
+    const lL = w > 0 ? Math.log(w) + gaussLogPdf(y, -m, s) : -Infinity, lR = w < 1 ? Math.log(1 - w) + gaussLogPdf(y, m, s) : -Infinity;
+    const lp = logSumExp([lL, lR]), mean = m * (1 - 2 * w), sd = Math.sqrt(s * s + m * m * 4 * w * (1 - w));
+    return { joint: [Math.exp(lL), Math.exp(lR)], p: Math.exp(lp), logp: lp, post: [Math.exp(lL - lp), Math.exp(lR - lp)], single: { mean, sd } };
+  }
+  /** 구간 [−h, h] 안에 있을 확률: mixture와 단일 Gaussian (사다리꼴 적분) */
+  function treeHitProb(w, m, s, h, n = 400) {
+    const g = treeMixture(0, w, m, s).single; let a = 0, b = 0;
+    for (let i = 0; i <= n; i++) { const y = -h + (2 * h * i) / n, k = (i === 0 || i === n ? 0.5 : 1) * (2 * h) / n; a += k * treeMixture(y, w, m, s).p; b += k * normPdf(y, g.mean, g.sd); }
+    return { mixture: a, single: b };
+  }
+
+  /** z ~ N(0,1), x|z ~ N(μ(z), s²), μ(z) = 2·tanh(b·z) + c·z 의 p(x) (수치 적분) */
+  function decoderMean(z, b, c) { return 2 * Math.tanh(b * z) + c * z; }
+  function pushforward(b, c, s, xs, n = 600) {
+    const Z = 6, h = (2 * Z) / n, mu = [], w = [];
+    for (let i = 0; i <= n; i++) { const z = -Z + i * h; mu.push(decoderMean(z, b, c)); w.push((i === 0 || i === n ? 0.5 : 1) * h * normPdf(z, 0, 1)); }
+    const p = xs.map((x) => mu.reduce((a, m, i) => a + w[i] * normPdf(x, m, s), 0));
+    let peaks = 0; for (let i = 1; i < p.length - 1; i++) if (p[i] > p[i - 1] && p[i] >= p[i + 1] && p[i] > 1e-6) peaks++;
+    return { p, peaks };
+  }
+  function pushforwardSamples(b, c, s, N, seed) { const r = makeRng(seed); return Array.from({ length: N }, () => { const z = randn(r), mu = decoderMean(z, b, c); return { z, mu, x: mu + s * randn(r) }; }); }
+
+  /** z ~ N(0,1), x|z ~ N(z, s²). p(x) = N(0, 1 + s²)가 정답. prior sample N개로 p(x)를 추정한 뒤 log를 씌우는 실험을 M번 */
+  function logEstimate(x, s, N, M, seed) {
+    const r = makeRng(seed), logs = []; let sp = 0;
+    for (let k = 0; k < M; k++) { const a = []; for (let j = 0; j < N; j++) a.push(gaussLogPdf(x, randn(r), s)); const l = logSumExp(a) - Math.log(N); logs.push(l); sp += Math.exp(l); }
+    const truth = gaussLogPdf(x, 0, Math.sqrt(1 + s * s)), mean = logs.reduce((a, b) => a + b, 0) / M;
+    return { logs, truth, pTruth: Math.exp(truth), pMean: sp / M, mean, bias: mean - truth };
+  }
+
+  function jensen(y1, y2, w) { const Ey = w * y1 + (1 - w) * y2, logE = Math.log(Ey), Elog = w * Math.log(y1) + (1 - w) * Math.log(y2); return { Ey, logE, Elog, gap: logE - Elog }; }
+
+  /** 링크 길이 1인 2-link 팔. z = 팔꿈치 각도(rad), 손까지의 거리 = |1 + e^{iz}| = 2cos(z/2). z ~ N(0,1), x|z ~ N(2cos(z/2), s²) */
+  const ARM = { s: 0.2, Z: 8, n: 1600 };
+  function armReach(z) { return 2 * Math.cos(z / 2); }
+  function armLogJoint(x, z, s = ARM.s) { return gaussLogPdf(z, 0, 1) + gaussLogPdf(x, armReach(z), s); }
+  function armLogJointGrad(x, z, s = ARM.s) { return -z + ((x - armReach(z)) / (s * s)) * -Math.sin(z / 2); }
+  function armPosterior(x, s = ARM.s) {
+    const h = (2 * ARM.Z) / ARM.n, z = [], lj = [];
+    for (let i = 0; i <= ARM.n; i++) { const v = -ARM.Z + i * h; z.push(v); lj.push(armLogJoint(x, v, s)); }
+    const logp = logSumExp(lj) + Math.log(h);
+    return { z, logp, post: lj.map((l) => Math.exp(l - logp)) };
+  }
+  const EPS_NODES = (() => { const a = []; for (let i = 0; i <= 480; i++) { const e = -6 + i / 40; a.push([e, normPdf(e, 0, 1) / 40]); } const t = a.reduce((s, v) => s + v[1], 0); return a.map(([e, w]) => [e, w / t]); })();
+  /** q = N(mu, sd²)일 때 ℒ = E_q[log p(x,z)] + ℋ(q), KL = log p(x) − ℒ 와 직접 적분한 KL, μ·log σ에 대한 gradient */
+  function armElbo(x, mu, sd, s = ARM.s, logp = armPosterior(x, s).logp) {
+    let first = 0, gm = 0, gl = 0, klDirect = 0;
+    EPS_NODES.forEach(([e, w]) => { const z = mu + sd * e, lj = armLogJoint(x, z, s), g = armLogJointGrad(x, z, s); first += w * lj; gm += w * g; gl += w * g * sd * e; klDirect += w * (gaussLogPdf(z, mu, sd) - (lj - logp)); });
+    const H = entropyGauss(sd);
+    return { first, H, elbo: first + H, logp, kl: logp - first - H, klDirect, gMu: gm, gLsFirst: gl, gLs: gl + 1 };
+  }
+  /** entropy 계수 c(0 또는 1)로 E_q[log p(x,z)] + c·ℋ(q)를 gradient ascent. sd 하한 floor */
+  function armFitQ(x, mu0, sd0, c, steps, { lr = 0.02, clip = 5, floor = 0.02, s = ARM.s } = {}) {
+    const logp = armPosterior(x, s).logp, out = []; let mu = mu0, sd = sd0;
+    const cl = (v) => Math.max(-clip, Math.min(clip, v));
+    for (let k = 0; k <= steps; k++) { const r = armElbo(x, mu, sd, s, logp); out.push({ k, mu, sd, ...r }); mu += lr * cl(r.gMu); sd = Math.max(floor, sd * Math.exp(lr * cl(r.gLsFirst + c))); }
+    return out;
+  }
+
+  /** 두 Gaussian(비중 0.5씩, 분산 s² 고정)의 평균 θ = [θL, θR]를 q와 번갈아 학습. q[i] = q_i(z = L) */
+  function altEval(data, th, q, s) {
+    let logp = 0, L = 0;
+    const post = data.map((x, i) => {
+      const a = Math.log(0.5) + gaussLogPdf(x, th[0], s), b = Math.log(0.5) + gaussLogPdf(x, th[1], s), lp = logSumExp([a, b]), qi = q[i];
+      logp += lp; L += (qi > 0 ? qi * (a - Math.log(qi)) : 0) + (qi < 1 ? (1 - qi) * (b - Math.log(1 - qi)) : 0); return Math.exp(a - lp);
+    });
+    return { logp, L, kl: logp - L, post };
+  }
+  function altQStep(data, th, q, s, eta) { const p = altEval(data, th, q, s).post; return q.map((v, i) => (1 - eta) * v + eta * p[i]); }
+  function altThetaStep(data, th, q) {
+    const wL = q.reduce((a, b) => a + b, 0), wR = q.length - wL, mL = data.reduce((a, x, i) => a + q[i] * x, 0), mR = data.reduce((a, x, i) => a + (1 - q[i]) * x, 0);
+    return [wL > 1e-9 ? mL / wL : th[0], wR > 1e-9 ? mR / wR : th[1]];
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -1853,5 +1933,7 @@
     q2d, gridMax2d, q1d, globalMax1d, randomSearch1d, randomSearchMeanErr, samplesForHit, cemRun, criticQ, actorStep,
     vecNorms, gridBackup, gridVStar, supDist, solveLinear, polyFit, projectedBellmanStep, projectedBellmanRun, approxErr, sampleStates,
     distBound, couplings, couplingSegments, couplingAct, LB, lowerBound, klTv, klSample, ppoKlRun, natural2d, lqr1, lqrKstar, lqrPath, cmpRun, cmpJ,
+    logSumExp, normPdf, treeMixture, treeHitProb, decoderMean, pushforward, pushforwardSamples, logEstimate, jensen,
+    ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
   };
 });

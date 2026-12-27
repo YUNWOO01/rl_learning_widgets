@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What Happens to q Without the Entropy Term? · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="2-link 로봇 팔의 팔꿈치 각도 posterior를 Gaussian q로 근사할 때, entropy 항이 있는 목적함수와 없는 목적함수를 같은 출발점에서 gradient ascent로 학습해 q의 폭이 어떻게 달라지는지 비교하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html">④ Jensen's inequality</a></li><li><a href="entropy-term.html" aria-current="page">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 5 · 슬라이드 13–14</div>
+      <h1>What Happens to q Without the Entropy Term?</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 봉우리 하나에 몰리려는 q</h2>
+      <p>q를 고르는 첫 항 E<sub>q</sub>[log p(x, z)]만 보면, 가장 높은 봉우리에 모든 확률을 몰아넣는 것이 최선입니다. entropy 항은 “될 수 있으면 넓게”를 더합니다. Entropy 자체의 뜻은 <a href="../lecture-09/entropy-regularization.html">9강 Entropy Regularization</a>에서 다룹니다.</p>
+    </section>
+
+    <section class="widget" aria-label="What Happens to q Without the Entropy Term? widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> ℒ = E<sub>q</sub>[log p(x, z)] + ℋ(q). 첫 항은 뾰족하게, 둘째 항은 넓게 당깁니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>entropy가 없으면 σ가 0으로 줄어듦을 본다.</li><li>entropy가 있으면 봉우리의 폭에 맞게 멈춤을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">목적함수 = <span class="t-orange"><var>E<sub>q</sub></var>[log <var>p</var>(<var>x</var>, <var>z</var>)]</span> + <span class="t-green"><var>c</var> · ℋ(<var>q</var>)</span>, <var>c</var> = 1 또는 0</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">posterior와 두 q</div><svg class="viz" id="c" role="img" aria-label="posterior와 두 q의 밀도"></svg><div class="legend"><span class="legend__item t-gray">━ posterior p(z|x)</span><span class="legend__item t-green">━ q: entropy 있음</span><span class="legend__item t-red">━ q: entropy 없음</span></div></div><div class="panel"><div class="panel__title">q의 폭 σ</div><svg class="viz" id="t" role="img" aria-label="step에 따른 q의 표준편차"></svg><div class="legend"><span class="legend__item t-green">━ entropy 있음</span><span class="legend__item t-red">━ entropy 없음</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="play">▶ Play</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue"><label class="control__label" for="k"><span class="name">Gradient step</span><span class="hint">0 – 300</span></label><div class="control__row"><input type="range" id="k" min="0" max="300" step="1" value="0"><input type="number" data-for="k" step="1" aria-label="Gradient step 값"></div></div><div class="control accent-blue"><label class="control__label" for="x"><span class="name">관측한 거리 x</span><span class="hint">1 – 1.9</span></label><div class="control__row"><input type="range" id="x" min="1" max="1.9" step="0.05" value="1.4"><input type="number" data-for="x" step="0.05" aria-label="관측한 거리 x 값"></div></div><div class="control accent-blue"><label class="control__label" for="m"><span class="name">q의 출발점 μ₀</span><span class="hint">−2 – 2</span></label><div class="control__row"><input type="range" id="m" min="-2" max="2" step="0.1" value="0.6"><input type="number" data-for="m" step="0.1" aria-label="q의 출발점 μ₀ 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 300 step 뒤 entropy가 없는 q의 σ는 약 0.06이고 계속 줄어드는 중입니다. 있는 q는 약 0.32에서 멈춥니다. 첫 항만 최대화하면 σ → 0이 최선입니다(수치 계산을 위해 하한 0.04를 두었습니다).</li>
+        <li><b>봉우리는 둘인데 q는 하나만 덮습니다.</b> q가 Gaussian 하나라서 그렇습니다. 출발점 μ₀를 음수로 바꾸면 반대쪽 봉우리로 갑니다.</li>
+        <li><b>모델.</b> 링크 길이가 1인 2-link 팔에서 손까지의 거리는 2cos(z/2)입니다. z ~ 𝒩(0, 1), 거리 측정 noise σ<sub>x</sub> = 0.2로 두었습니다. 설명용 모델이며 강의의 예시가 아닙니다.</li>
+        <li><b>계산.</b> 기댓값과 gradient는 샘플링 없이 수치 적분했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = { k: RLW.control('k', () => { if (!tick) player.pause(); update(); }), x: RLW.control('x', () => { player.pause(); runs = null; update(); }), m: RLW.control('m', () => { player.pause(); runs = null; update(); }) };
+      let runs = null, tick = false;
+      const player = RLW.Player({ button: $('play'), interval: 60, onStart: () => { if (ctl.k.get() >= 300) ctl.k.set(0); }, onTick: () => { if (ctl.k.get() >= 300) return false; tick = true; ctl.k.set(ctl.k.get() + 4); tick = false; } });
+      function compute() {
+        const x = ctl.x.get(), k = Math.round(ctl.k.get());
+        if (!runs) runs = { P: M.armPosterior(x), on: M.armFitQ(x, ctl.m.get(), 0.8, 1, 300, { lr: 0.04, floor: 0.04 }), off: M.armFitQ(x, ctl.m.get(), 0.8, 0, 300, { lr: 0.04, floor: 0.04 }) };
+        return { x, k, P: runs.P, on: runs.on[k], off: runs.off[k], all: runs };
+      }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3);
+        $('stats').innerHTML = stat('σ: entropy 있음', f(r.on.sd), 'green') + stat('σ: entropy 없음', f(r.off.sd), 'red') + stat('KL: entropy 있음', f(r.on.kl), 'green') + stat('KL: entropy 없음', f(r.off.kl), 'red');
+        say(r.k === 0 ? '두 q는 같은 곳에서 출발합니다. Play를 누르거나 step을 옮겨 보세요.' : r.off.sd < 0.6 * r.on.sd ? 'entropy가 없는 q는 한 점으로 뾰족해지고 있습니다 (σ = ' + f(r.off.sd) + '). posterior와의 KL도 더 큽니다.' : '아직 두 q의 폭이 비슷합니다. step을 더 진행해 보세요.', r.k > 0 && r.off.sd < 0.6 * r.on.sd);
+        const pts = r.P.z.map((z, i) => [z, r.P.post[i]]).filter((q) => Math.abs(q[0]) <= 3.2), top = Math.max(1.4, 1.1 * Math.max(...r.P.post, M.normPdf(0, 0, r.on.sd)));
+        RLW.xyChart($('c'), { width: wOf('c'), height: 230, xDomain: [-3.2, 3.2], yDomain: [0, top], xLabel: '팔꿈치 각도 z (rad)', yFormat: (v) => fmt(v, 1), lines: [{ points: pts, className: 'stroke-gray' }], curves: [{ fn: (z) => M.normPdf(z, r.off.mu, r.off.sd), className: 'stroke-red', samples: 500 }, { fn: (z) => M.normPdf(z, r.on.mu, r.on.sd), className: 'stroke-green', samples: 400 }] });
+        const S = (a) => a.filter((_, i) => i % 5 === 0).map((q) => [q.k, q.sd]);
+        RLW.xyChart($('t'), { width: wOf('t'), height: 230, xDomain: [0, 300], yDomain: [0, 1.4], xLabel: 'gradient step', yLabel: 'σ', lines: [{ points: S(r.all.off), className: 'stroke-red' }, { points: S(r.all.on), className: 'stroke-green' }], points: [{ x: r.k, y: r.off.sd, className: 'fill-red' }, { x: r.k, y: r.on.sd, className: 'fill-green' }] });
+      }
+      onReset(() => { player.pause(); runs = null; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

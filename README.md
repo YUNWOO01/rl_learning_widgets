@@ -136,6 +136,13 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 10 | Gradient vs Natural Gradient: Ball vs Ellipse | `lectures/lecture-10/natural-gradient-geometry.html` |
 | 10 | Is This a Problem in Practice? A Two-Parameter Robot | `lectures/lecture-10/vanilla-vs-natural-field.html` |
 | 10 | PPO-clip vs PPO-KL vs TRPO on the Same Batch | `lectures/lecture-10/clip-kl-trpo-comparison.html` |
+| 11 | Mixture and Posterior: Which Way Did the Robot Go? | `lectures/lecture-11/mixture-posterior.html` |
+| 11 | From a Simple z to a Complex p(x) | `lectures/lecture-11/latent-to-complex.html` |
+| 11 | Why Sampling Inside the Log Is Biased | `lectures/lecture-11/log-outside-integral.html` |
+| 11 | Jensen's Inequality: log E[y] ≥ E[log y] | `lectures/lecture-11/jensen-inequality.html` |
+| 11 | What Happens to q Without the Entropy Term? | `lectures/lecture-11/entropy-term.html` |
+| 11 | ELBO + KL = log p(x) | `lectures/lecture-11/elbo-kl-gap.html` |
+| 11 | Alternating Updates of q and θ | `lectures/lecture-11/alternating-optimization.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -309,3 +316,7 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L10 ㉑**: C를 H·r_max 상수로 두면 Ā와 오차 항이 모두 ε에 비례해 하한이 양수가 되지 않습니다. E_{a~old}[A^old] = 0이라 f도 0으로 가는 것까지 써야 “작은 ε이면 개선 보장”이 성립합니다.
 - **L10 ㉓·㉖**: 1-step Gaussian bandit입니다. ㉓은 기댓값을 정확히 계산하고 내부 step size를 β/σ²에 맞춰 줄이며, ㉖은 seed가 있는 샘플을 씁니다. TRPO에 line search는 넣지 않았습니다.
 - **L10 ㉕**: s′ = s + a, γ = 0.95, 정상 분포 대신 discounted 상태 분포로 Fisher를 계산합니다. Peters & Schaal(2008) 그림의 재현이 아니라 같은 현상을 보이는 설명용 계산입니다.
+- **Lecture 11 Variational Inference (2026-12-27 추가)**: 슬라이드 lec-11과 강의 영상의 자동 자막을 바탕으로 11강 ①–⑦을 만들었습니다. Entropy·KL의 일반 설명은 9강 ㉕, 10강 ㉒를 링크하고 11강에서는 q를 고르는 관점만 다룹니다. 모든 수치 예시는 설명용이며 강의의 수치가 아닙니다.
+- **L11 슬라이드 메모**: 슬라이드 15의 KL 첫 인자 q_i(x_i)는 q_i(z)의 오타입니다(교수가 강의에서 정정). 슬라이드 12의 “maximizing this maximizes log p(x_i)”는 엄밀하게는 lower bound를 올린다는 뜻입니다. ⑦에서 간격이 클 때 ℒ은 오르고 log p(x)는 내려가는 예를 보이고 테스트합니다.
+- **L11 ⑤·⑥**: 링크 길이 1인 2-link 팔에서 손까지의 거리는 |1 + e^{iz}| = 2cos(z/2)입니다. z ~ N(0, 1), 측정 noise 0.2이며 기댓값·gradient·KL은 수치 적분합니다. ⑥은 ℒ + (직접 적분한 KL) = log p(x)를 테스트합니다. Gaussian q의 ℒ에는 지역 최적값이 여럿 있어 최적화 버튼은 두 출발점 중 나은 쪽을 고릅니다.
+- **L11 ⑦**: 비중 0.5, σ = 0.5 고정, 평균 두 개만 학습합니다. 슬라이드 17의 gradient step 대신 θ를 닫힌 식으로 한 번에 최적화합니다(η = 1이면 EM).

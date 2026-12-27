@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alternating Updates of q and θ · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="나무를 도는 로봇의 위치 데이터 12개로 두 Gaussian의 평균 θ를 학습하며, q 갱신은 bound와 log-likelihood의 간격을 좁히고 θ 갱신은 bound를 올리지만 간격을 다시 벌릴 수 있음을 단계별로 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html">④ Jensen's inequality</a></li><li><a href="entropy-term.html">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html" aria-current="page">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 7 · 슬라이드 17</div>
+      <h1>Alternating Updates of q and θ</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 목적함수를 두 방향으로</h2>
+      <p>로봇이 나무 옆을 지난 위치 12개가 있지만 왼쪽/오른쪽 의도는 기록되지 않았습니다. 각 데이터의 q<sub>i</sub>(왼쪽일 확률)와 두 경로의 평균 θ를 번갈아 고칩니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Alternating Updates of q and θ widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> ℒ을 q에 대해 최대화하면 간격이 줄고, θ에 대해 최대화하면 bound가 올라갑니다. q를 정확히 맞추면 EM algorithm입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 갱신의 역할을 구분한다.</li><li>θ 갱신 뒤 KL이 다시 커짐을 본다.</li><li>q가 엉성하면 log p(x)가 내려갈 수도 있음을 확인한다.</li></ul>
+      </div>
+      <div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">갱신에 따른 log-likelihood와 ℒ</div><svg class="viz" id="t" role="img" aria-label="갱신에 따른 log-likelihood와 bound"></svg><div class="legend"><span class="legend__item t-green">━ Σ log p(xᵢ)</span><span class="legend__item t-blue">━ Σ ℒᵢ</span></div></div><div class="panel"><div class="panel__title">데이터와 현재 모델</div><svg class="viz" id="c" role="img" aria-label="데이터와 두 성분"></svg><div class="legend"><span class="legend__item t-blue">━ 왼쪽 성분</span><span class="legend__item t-orange">━ 오른쪽 성분</span><span class="legend__item t-gray">막대: qᵢ의 왼쪽(파랑)·오른쪽(주황) 몫</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="qs">① q 갱신</button><button type="button" class="btn" id="ts">② θ 갱신</button><button type="button" class="btn btn--primary" id="play">▶ Play</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue"><label class="control__label" for="e"><span class="name">q 갱신 정도 η</span><span class="hint">0 = 안 함, 1 = 정확히</span></label><div class="control__row"><input type="range" id="e" min="0" max="1" step="0.1" value="1"><input type="number" data-for="e" step="0.1" aria-label="q 갱신 정도 η 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>η = 1에서 ① → ② → ① → ②.</b> q 갱신마다 두 선이 만나고(KL = 0), θ 갱신마다 둘 다 올라가면서 다시 벌어집니다. 이것이 EM algorithm입니다.</li>
+        <li><b>초기 상태에서 바로 ②를 눌러 보세요.</b> ℒ은 −33.19 → −30.92로 오르지만 Σ log p(x)는 −25.61 → −30.92로 떨어집니다. ℒ을 올린다고 log p(x)가 항상 오르는 것은 아닙니다. 직전의 간격이 0이면 반드시 오르거나 유지됩니다.</li>
+        <li><b>강의의 알고리즘과 다른 점.</b> 슬라이드 17은 gradient step을 쓰지만, 이 모델은 답이 식으로 나오므로 θ를 한 번에 최적값으로 옮깁니다. q는 η만큼만 posterior 쪽으로 옮길 수 있습니다.</li>
+        <li><b>모델.</b> 비중 0.5씩, σ = 0.5로 고정하고 두 평균만 학습합니다. 데이터는 직접 정한 12개입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const DATA = [-1.6, -1.3, -1.1, -0.9, -0.6, -0.2, 0.3, 0.7, 0.9, 1.1, 1.4, 1.7], S = 0.5, MAX = 24;
+      const init = () => [{ kind: '시작', th: [-0.2, 0.4], q: DATA.map(() => 0.5) }]; let hist = init();
+      const eta = RLW.control('e', () => { player.pause(); update(); });
+      function step(kind) { const c = hist[hist.length - 1]; if (hist.length > MAX) return false; hist.push(kind === 'q' ? { kind: 'q', th: c.th, q: M.altQStep(DATA, c.th, c.q, S, eta.get()) } : { kind: 'θ', th: M.altThetaStep(DATA, c.th, c.q), q: c.q }); update(); return hist.length <= MAX; }
+      const player = RLW.Player({ button: $('play'), interval: 700, onStart: () => { if (hist.length > MAX) hist = init(); }, onTick: () => step(hist[hist.length - 1].kind === 'q' ? 'θ' : 'q') });
+      function compute() { return hist.map((h) => ({ ...h, ...M.altEval(DATA, h.th, h.q, S) })); }
+      function update() {
+        const a = compute(), r = a[a.length - 1], p = a[a.length - 2], f = (v) => fmt(v, 2), kl = Math.max(0, r.kl);
+        $('stats').innerHTML = stat('Σ log p(xᵢ)', f(r.logp), 'green') + stat('Σ ℒᵢ', f(r.L), 'blue') + stat('KL 합 (간격)', f(kl), 'red') + stat('θ', fmt(r.th[0], 2) + ', ' + fmt(r.th[1], 2));
+        $('qs').disabled = $('ts').disabled = hist.length > MAX;
+        if (!p) say('q는 모두 0.5, θ는 대충 정한 값입니다. ①과 ②를 번갈아 눌러 보세요.');
+        else if (r.kind === 'q') say('q 갱신: log p(x)는 그대로이고 간격이 ' + f(Math.max(0, p.kl)) + ' → ' + f(kl) + '로 바뀌었습니다.');
+        else { const bad = r.logp < p.logp - 1e-9; say('θ 갱신: ℒ이 ' + f(p.L) + ' → ' + f(r.L) + '로 올랐습니다. ' + (bad ? '⚠ 그런데 log p(x)는 ' + f(p.logp) + ' → ' + f(r.logp) + '로 내려갔습니다. bound가 느슨했기 때문입니다.' : 'log p(x)도 ' + f(p.logp) + ' → ' + f(r.logp) + '입니다.'), bad); }
+        const L = (k) => a.map((h, i) => [i, h[k]]), mn = Math.min(...a.map((h) => h.L)) - 1, n = Math.max(6, a.length - 1);
+        RLW.xyChart($('t'), { width: wOf('t'), height: 230, xDomain: [0, n], yDomain: [Math.min(-34, mn), -14], xTicks: Array.from({ length: n + 1 }, (_, i) => i).filter((i) => n <= 12 || i % 4 === 0), xFormat: String, xLabel: '갱신 횟수', yFormat: (v) => fmt(v, 0), lines: [{ points: L('logp'), className: 'stroke-green', dots: true, dotClass: 'fill-green' }, { points: L('L'), className: 'stroke-blue', dots: true, dotClass: 'fill-blue' }, { points: [[a.length - 1, r.L], [a.length - 1, r.logp]], className: 'stroke-red', width: 3 }] });
+        const el = $('c'), c = RLW.xyChart(el, { width: wOf('c'), height: 230, xDomain: [-3, 3], yDomain: [-0.28, 0.5], xLabel: '위치 y', yTicks: [0, 0.2, 0.4], yFormat: (v) => fmt(v, 1), curves: [{ fn: (x) => 0.5 * M.normPdf(x, r.th[0], S), className: 'stroke-blue' }, { fn: (x) => 0.5 * M.normPdf(x, r.th[1], S), className: 'stroke-orange' }] });
+        DATA.forEach((x, i) => { const top = c.y(-0.04), h = c.y(-0.24) - top, hL = h * r.q[i]; svg('rect', { x: c.x(x) - 4, y: top, width: 8, height: hL, class: 'fill-blue' }, el); svg('rect', { x: c.x(x) - 4, y: top + hL, width: 8, height: h - hL, class: 'fill-orange' }, el); });
+      }
+      $('qs').addEventListener('click', () => { player.pause(); step('q'); });
+      $('ts').addEventListener('click', () => { player.pause(); step('θ'); });
+      onReset(() => { player.pause(); hist = init(); eta.reset(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

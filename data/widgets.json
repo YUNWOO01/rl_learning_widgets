@@ -25,6 +25,12 @@
       "id": "lecture-10",
       "title": "Lecture 10",
       "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, 상태 분포 bound(εt)와 policy coupling, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교"
+    },
+    {
+      "number": 11,
+      "id": "lecture-11",
+      "title": "Lecture 11",
+      "summary": "Latent variable model과 variational inference: 나무를 도는 로봇의 mixture와 posterior, 단순한 z에서 복잡한 p(x) 만들기, log 안의 적분을 sampling할 때의 bias, Jensen's inequality, entropy 항의 역할, ELBO + KL = log p(x), q와 θ의 번갈아 최적화(EM)"
     }
   ],
   "widgets": [
@@ -2323,6 +2329,137 @@
       ],
       "added": "2026-12-27",
       "timestamp": "1:39:04–1:44:51"
+    },
+    {
+      "id": "l11-mixture-posterior",
+      "lecture": 11,
+      "order": 1,
+      "title": "Mixture and Posterior: Which Way Did the Robot Go?",
+      "description": "나무를 왼쪽 또는 오른쪽으로 도는 모바일 로봇에서 위치 y만 관측하고, 숨은 의도 z의 posterior p(z|y)가 y, 비중, 간격, 퍼짐에 따라 어떻게 바뀌는지 mixture와 단일 Gaussian을 비교하며 보여주는 위젯.",
+      "path": "lectures/lecture-11/mixture-posterior.html",
+      "concepts": [
+        "latent variable",
+        "mixture of Gaussians",
+        "posterior"
+      ],
+      "tags": [
+        "multi-modal policy",
+        "imitation learning"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "7:34–12:17"
+    },
+    {
+      "id": "l11-latent-to-complex",
+      "lecture": 11,
+      "order": 2,
+      "title": "From a Simple z to a Complex p(x)",
+      "description": "표준 Gaussian z를 비선형 함수 μ(z)에 통과시켜 p(x)를 만들고, 비선형의 세기와 출력 noise를 조절하며 봉우리가 하나에서 둘로 갈라지는 과정과 sampling이 쉬운 이유를 보여주는 위젯.",
+      "path": "lectures/lecture-11/latent-to-complex.html",
+      "concepts": [
+        "latent variable",
+        "generative model"
+      ],
+      "tags": [
+        "decoder",
+        "sampling"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "12:17–15:12"
+    },
+    {
+      "id": "l11-log-outside-integral",
+      "lecture": 11,
+      "order": 3,
+      "title": "Why Sampling Inside the Log Is Biased",
+      "description": "prior에서 뽑은 z 샘플 N개로 p(x)를 추정하는 실험을 반복해, p(x) 추정은 평균적으로 맞지만 log를 씌운 추정은 평균적으로 낮게 나오는 bias와 N에 따른 감소를 정답이 있는 Gaussian 모델에서 확인하는 위젯.",
+      "path": "lectures/lecture-11/log-outside-integral.html",
+      "concepts": [
+        "maximum likelihood",
+        "latent variable",
+        "bias"
+      ],
+      "tags": [
+        "Monte Carlo",
+        "intractable integral"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "17:12–18:57"
+    },
+    {
+      "id": "l11-jensen-inequality",
+      "lecture": 11,
+      "order": 4,
+      "title": "Jensen's Inequality: log E[y] ≥ E[log y]",
+      "description": "두 값 y₁, y₂를 확률 w로 섞어 log 곡선 위의 점(log E[y])과 현 위의 점(E[log y])을 비교하고, 두 값이 가까울수록 간격이 0에 가까워짐을 보여주는 위젯.",
+      "path": "lectures/lecture-11/jensen-inequality.html",
+      "concepts": [
+        "Jensen's inequality",
+        "lower bound"
+      ],
+      "tags": [
+        "concave",
+        "log"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "29:40–31:17"
+    },
+    {
+      "id": "l11-entropy-term",
+      "lecture": 11,
+      "order": 5,
+      "title": "What Happens to q Without the Entropy Term?",
+      "description": "2-link 로봇 팔의 팔꿈치 각도 posterior를 Gaussian q로 근사할 때, entropy 항이 있는 목적함수와 없는 목적함수를 같은 출발점에서 gradient ascent로 학습해 q의 폭이 어떻게 달라지는지 비교하는 위젯.",
+      "path": "lectures/lecture-11/entropy-term.html",
+      "concepts": [
+        "entropy",
+        "ELBO",
+        "variational inference"
+      ],
+      "tags": [
+        "mode collapse",
+        "KL divergence"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "37:09–40:09"
+    },
+    {
+      "id": "l11-elbo-kl-gap",
+      "lecture": 11,
+      "order": 6,
+      "title": "ELBO + KL = log p(x)",
+      "description": "로봇 팔의 손 거리 x에서 팔꿈치 각도 z를 추론하는 문제에서 q = N(μ, σ²)를 직접 움직이며, lower bound ℒ과 KL의 합이 항상 log p(x)로 고정되고 q가 posterior에 가까울수록 bound가 올라감을 보여주는 위젯.",
+      "path": "lectures/lecture-11/elbo-kl-gap.html",
+      "concepts": [
+        "ELBO",
+        "KL divergence",
+        "variational inference"
+      ],
+      "tags": [
+        "lower bound",
+        "posterior"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "41:49–50:06"
+    },
+    {
+      "id": "l11-alternating-optimization",
+      "lecture": 11,
+      "order": 7,
+      "title": "Alternating Updates of q and θ",
+      "description": "나무를 도는 로봇의 위치 데이터 12개로 두 Gaussian의 평균 θ를 학습하며, q 갱신은 bound와 log-likelihood의 간격을 좁히고 θ 갱신은 bound를 올리지만 간격을 다시 벌릴 수 있음을 단계별로 보여주는 위젯.",
+      "path": "lectures/lecture-11/alternating-optimization.html",
+      "concepts": [
+        "EM algorithm",
+        "ELBO",
+        "variational inference"
+      ],
+      "tags": [
+        "alternating optimization",
+        "coordinate ascent"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "50:06–55:00"
     }
   ]
 }

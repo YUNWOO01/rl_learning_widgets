@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why Sampling Inside the Log Is Biased · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="prior에서 뽑은 z 샘플 N개로 p(x)를 추정하는 실험을 반복해, p(x) 추정은 평균적으로 맞지만 log를 씌운 추정은 평균적으로 낮게 나오는 bias와 N에 따른 감소를 정답이 있는 Gaussian 모델에서 확인하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html" aria-current="page">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html">④ Jensen's inequality</a></li><li><a href="entropy-term.html">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 3 · 슬라이드 7</div>
+      <h1>Why Sampling Inside the Log Is Biased</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 적분을 샘플 평균으로 바꾸면 안 되나?</h2>
+      <p>p(x) = E<sub>z~p(z)</sub>[p(x|z)]이므로 z를 뽑아 평균 내면 될 것 같습니다. p(x)만 필요하다면 맞습니다. 하지만 학습에 필요한 것은 log p(x)입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Why Sampling Inside the Log Is Biased widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> E[log(샘플 평균)] ≤ log E[샘플 평균] = log p(x). log는 직선이 아니라서 평균과 순서를 바꿀 수 없습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>p(x) 추정은 unbiased임을 본다.</li><li>log p(x) 추정은 낮은 쪽으로 치우침을 본다.</li><li>x가 드문 값일수록 심해짐을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">log <var>p</var>(<var>x</var>) ≈ log ( (1/<var>N</var>) Σ<sub><var>j</var></sub> <var>p</var>(<var>x</var>|<var>z<sub>j</sub></var>) ), <var>z<sub>j</sub></var> ~ <var>p</var>(<var>z</var>)</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">log 추정값의 분포 (실험 2000번)</div><svg class="viz" id="h" role="img" aria-label="log 추정 히스토그램"></svg><div class="legend"><span class="legend__item t-gray">■ 추정값</span><span class="legend__item t-green">╌ 정답</span><span class="legend__item t-red">╌ 추정의 평균</span></div></div><div class="panel"><div class="panel__title">샘플 수 N에 따른 평균 추정</div><svg class="viz" id="n2" role="img" aria-label="N에 따른 bias"></svg><div class="legend"><span class="legend__item t-red">━ 추정의 평균</span><span class="legend__item t-green">╌ 정답 log p(x)</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue"><label class="control__label" for="k"><span class="name">샘플 수 N</span><span class="hint">1 – 100</span></label><div class="control__row"><input type="range" id="k" min="1" max="100" step="1" value="5"><input type="number" data-for="k" step="1" aria-label="샘플 수 N 값"></div></div><div class="control accent-blue"><label class="control__label" for="x"><span class="name">관측 x</span><span class="hint">0 – 3</span></label><div class="control__row"><input type="range" id="x" min="0" max="3" step="0.1" value="1.5"><input type="number" data-for="x" step="0.1" aria-label="관측 x 값"></div></div><div class="control accent-blue"><label class="control__label" for="s"><span class="name">p(x|z)의 퍼짐 σ</span><span class="hint">0.2 – 1</span></label><div class="control__row"><input type="range" id="s" min="0.2" max="1" step="0.05" value="0.3"><input type="number" data-for="s" step="0.05" aria-label="p(x|z)의 퍼짐 σ 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(N = 5).</b> p(x) 추정의 평균은 정답과 거의 같습니다. log 추정의 평균은 1.8가량 낮습니다.</li>
+        <li><b>왜 낮은 쪽인가.</b> 뽑은 z가 모두 x와 멀면 추정값이 0에 가까워지고, log를 씌우면 아주 큰 음수가 됩니다. 반대쪽으로는 그만큼 크게 벗어날 수 없습니다.</li>
+        <li><b>N을 충분히 늘리면 되지 않나?</b> 이 1차원 예에서는 됩니다. z가 고차원이면 prior에서 뽑은 z가 x를 설명할 확률이 급격히 작아집니다.</li>
+        <li><b>모델.</b> z ~ 𝒩(0, 1), x|z ~ 𝒩(z, σ²)이므로 정답은 p(x) = 𝒩(x; 0, 1 + σ²)입니다. seed를 고정한 실제 샘플링 결과입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = { k: RLW.control('k', update), x: RLW.control('x', update), s: RLW.control('s', update) }, NS = [1, 2, 3, 5, 10, 20, 50, 100];
+      function compute() { const k = Math.round(ctl.k.get()), x = ctl.x.get(), s = ctl.s.get(); return { k, x, s, ...M.logEstimate(x, s, k, 2000, 1), curve: NS.map((n) => [Math.log10(n), M.logEstimate(x, s, n, 600, 2).mean]) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3);
+        $('stats').innerHTML = stat('정답 p(x)', f(r.pTruth)) + stat('p(x) 추정의 평균', f(r.pMean)) + stat('정답 log p(x)', f(r.truth), 'green') + stat('log 추정의 평균', f(r.mean), 'red') + stat('bias', f(r.bias), 'red');
+        say('p(x) 추정은 평균 ' + f(r.pMean) + '으로 정답 ' + f(r.pTruth) + '에 가깝지만, log를 씌우면 평균 ' + fmt(-r.bias, 2) + '만큼 낮게 나옵니다.' + (r.k < 10 ? ' N을 늘리면 줄어듭니다.' : ''), r.bias < -0.1);
+        const lo = Math.floor(Math.max(r.truth - 12, Math.min(...r.logs))) , hi = Math.ceil(r.truth + 2), B = 36, bw = (hi - lo) / B, h = Array(B).fill(0); r.logs.forEach((l) => { h[Math.max(0, Math.min(B - 1, Math.floor((l - lo) / bw)))] += 1 / r.logs.length; });
+        const el = $('h'), c = RLW.xyChart(el, { width: wOf('h'), height: 220, xDomain: [lo, hi], yDomain: [0, Math.max(...h) * 1.15], xLabel: 'log p(x)의 추정값 (왼쪽 끝 막대는 그 이하 전부)', yFormat: (v) => fmt(v, 2) });
+        h.forEach((v, i) => { if (v > 0) svg('rect', { x: c.x(lo + i * bw), y: c.y(v), width: Math.max(1, c.x(bw) - c.x(0) - 1), height: c.y(0) - c.y(v), class: 'fill-gray', opacity: 0.45 }, el); });
+        [[r.truth, 'stroke-green'], [Math.max(lo, r.mean), 'stroke-red']].forEach(([v, k]) => svg('line', { x1: c.x(v), x2: c.x(v), y1: 14, y2: c.y(0), class: k, 'stroke-width': 2, 'stroke-dasharray': '6 4' }, el));
+        RLW.xyChart($('n2'), { width: wOf('n2'), height: 220, xDomain: [0, 2], yDomain: [r.truth - 6, r.truth + 1], xTicks: [0, 1, 2], xFormat: (v) => String(10 ** v), xLabel: 'N (log 눈금)', yLabel: 'log p(x)', yFormat: (v) => fmt(v, 0), lines: [{ points: r.curve, className: 'stroke-red', dots: true, dotClass: 'fill-red' }], hlines: [{ y: r.truth, className: 'stroke-green' }], points: r.mean > r.truth - 6 ? [{ x: Math.log10(r.k), y: r.mean, className: 'fill-red' }] : [] });
+      }
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

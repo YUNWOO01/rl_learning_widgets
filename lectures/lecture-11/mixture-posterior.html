@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mixture and Posterior: Which Way Did the Robot Go? · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="나무를 왼쪽 또는 오른쪽으로 도는 모바일 로봇에서 위치 y만 관측하고, 숨은 의도 z의 posterior p(z|y)가 y, 비중, 간격, 퍼짐에 따라 어떻게 바뀌는지 mixture와 단일 Gaussian을 비교하며 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html" aria-current="page">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html">④ Jensen's inequality</a></li><li><a href="entropy-term.html">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 1 · 슬라이드 4, 8</div>
+      <h1>Mixture and Posterior: Which Way Did the Robot Go?</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 state, 다른 행동</h2>
+      <p>시연자는 나무 앞에서 왼쪽이나 오른쪽으로 돕니다. 데이터에는 옆으로 비켜간 위치 y만 남고, 어느 쪽을 의도했는지(z)는 남지 않습니다. Gaussian 하나로 맞추면 평균이 나무 위에 놓입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Mixture and Posterior: Which Way Did the Robot Go? widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> p(y) = Σ<sub>z</sub> p(y|z)p(z). 관측 y를 보고 z를 거꾸로 추측한 것이 posterior p(z|y)입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>Mixture가 왜 필요한지 본다.</li><li>prior p(z)와 posterior p(z|y)를 구분한다.</li><li>y가 애매하면 posterior도 애매해짐을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><var>p</var>(<var>y</var>) = <var>p</var>(L)<var>p</var>(<var>y</var>|L) + <var>p</var>(R)<var>p</var>(<var>y</var>|R) = <span id="e1"></span></div><div class="eq eq--wrap"><var>p</var>(L|<var>y</var>) = <span id="e2"></span></div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">위치 y의 밀도</div><svg class="viz" id="c" role="img" aria-label="mixture와 단일 Gaussian 밀도"></svg><div class="legend"><span class="legend__item t-blue">━ 왼쪽 성분</span><span class="legend__item t-orange">━ 오른쪽 성분</span><span class="legend__item t-green">━ mixture p(y)</span><span class="legend__item t-gray">╌ Gaussian 하나</span><span class="legend__item t-gray">▒ 나무 |y| ≤ 0.3</span></div></div><div class="panel"><div class="panel__title">z에 대한 믿음: prior → posterior</div><svg class="viz" id="b" role="img" aria-label="prior와 posterior 막대"></svg></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue"><label class="control__label" for="y"><span class="name">관측한 위치 y</span><span class="hint">−2.5 – 2.5</span></label><div class="control__row"><input type="range" id="y" min="-2.5" max="2.5" step="0.05" value="-0.3"><input type="number" data-for="y" step="0.05" aria-label="관측한 위치 y 값"></div></div><div class="control accent-blue"><label class="control__label" for="w"><span class="name">왼쪽 비중 p(z = L)</span><span class="hint">0.05 – 0.95</span></label><div class="control__row"><input type="range" id="w" min="0.05" max="0.95" step="0.05" value="0.5"><input type="number" data-for="w" step="0.05" aria-label="왼쪽 비중 p(z = L) 값"></div></div><div class="control accent-blue"><label class="control__label" for="m"><span class="name">좌우 간격 m</span><span class="hint">0 – 1.8</span></label><div class="control__row"><input type="range" id="m" min="0" max="1.8" step="0.05" value="1"><input type="number" data-for="m" step="0.05" aria-label="좌우 간격 m 값"></div></div><div class="control accent-blue"><label class="control__label" for="s"><span class="name">퍼짐 σ</span><span class="hint">0.2 – 1</span></label><div class="control__row"><input type="range" id="s" min="0.2" max="1" step="0.05" value="0.4"><input type="number" data-for="s" step="0.05" aria-label="퍼짐 σ 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(y = −0.3).</b> 나무 정면에 가까운 위치인데도 p(L|y) ≈ 0.977입니다. 퍼짐이 작아서 오른쪽 성분이 이 위치를 거의 만들지 못하기 때문입니다.</li>
+        <li><b>y = 0으로 옮기면</b> posterior가 0.5 : 0.5가 됩니다. 관측만으로는 z를 알 수 없습니다.</li>
+        <li><b>Gaussian 하나</b>는 같은 평균과 분산을 갖도록 맞춘 것입니다(maximum likelihood의 극한과 같음). 가운데, 즉 나무 위에 확률을 가장 많이 둡니다.</li>
+        <li><b>가정.</b> 나무는 |y| ≤ 0.3, 두 성분의 σ는 같습니다. 모든 숫자는 설명용이며 강의의 수치가 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = { y: RLW.control('y', update), w: RLW.control('w', update), m: RLW.control('m', update), s: RLW.control('s', update) };
+      function compute() { const y = ctl.y.get(), w = ctl.w.get(), m = ctl.m.get(), s = ctl.s.get(); return { y, w, m, s, ...M.treeMixture(y, w, m, s), hit: M.treeHitProb(w, m, s, 0.3) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3), g = r.single;
+        $('e1').textContent = f(r.joint[0]) + ' + ' + f(r.joint[1]) + ' = ' + f(r.p);
+        $('e2').textContent = 'p(L)p(y|L) / p(y) = ' + f(r.post[0]);
+        $('stats').innerHTML = stat('p(L|y)', f(r.post[0]), 'blue') + stat('p(R|y)', f(r.post[1]), 'orange') + stat('나무에 닿을 확률: mixture', f(r.hit.mixture), 'green') + stat('나무에 닿을 확률: Gaussian 하나', f(r.hit.single), 'red');
+        const c = Math.max(...r.post), side = r.post[0] >= r.post[1] ? '왼쪽' : '오른쪽';
+        say(c > 0.9 ? 'y = ' + fmt(r.y, 2) + '이면 ' + side + '으로 돌았다고 거의 확신할 수 있습니다 (posterior ' + f(c) + ').' : c > 0.6 ? side + '일 가능성이 높지만 확실하지 않습니다. 그래서 z 하나가 아니라 분포로 추측합니다.' : '어느 쪽인지 거의 알 수 없습니다. z를 하나로 찍으면 절반쯤 틀립니다.');
+        const w = wOf('c'), mx = Math.max(M.normPdf(0, 0, r.s) * Math.max(r.w, 1 - r.w), M.treeMixture(0, r.w, r.m, r.s).p, M.normPdf(0, 0, g.sd)) * 1.15;
+        RLW.xyChart($('c'), { width: w, height: 230, xDomain: [-3, 3], yDomain: [0, mx], xLabel: 'y (왼쪽 ← 나무 0 → 오른쪽)', yFormat: (q) => fmt(q, 1), bands: [{ x0: -0.3, x1: 0.3, label: '' }], curves: [
+          { fn: (q) => M.normPdf(q, g.mean, g.sd), className: 'stroke-gray', dashed: true }, { fn: (q) => r.w * M.normPdf(q, -r.m, r.s), className: 'stroke-blue' }, { fn: (q) => (1 - r.w) * M.normPdf(q, r.m, r.s), className: 'stroke-orange' }, { fn: (q) => M.treeMixture(q, r.w, r.m, r.s).p, className: 'stroke-green' }], vlines: [{ x: r.y, label: '관측 y' }], points: [{ x: r.y, y: r.p, className: 'fill-green' }] });
+        RLW.barChart($('b'), [{ label: 'p(L)', value: r.w, className: 'fill-gray' }, { label: 'p(L|y)', value: r.post[0], className: 'fill-blue' }, { label: 'p(R)', value: 1 - r.w, className: 'fill-gray' }, { label: 'p(R|y)', value: r.post[1], className: 'fill-orange' }], { width: wOf('b'), height: 230, domain: [0, 1] });
+      }
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

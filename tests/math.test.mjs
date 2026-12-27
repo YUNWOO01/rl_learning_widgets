@@ -1149,3 +1149,25 @@ test('L10-3: KL·TV, PPO-KL, natural gradient, clip·KL·TRPO', () => {
   const ks = M.lqrKstar(0.95), v = M.lqrPath(-1.6, 0.4, 0.01, 0.95, 25, 'vanilla', 0.04).at(-1), n = M.lqrPath(-1.6, 0.4, 0.01, 0.95, 25, 'natural', 0.02).at(-1); assert.ok(Math.abs(n[0] - ks) < 0.05 && Math.abs(v[0] - ks) > 0.5);
   for (const seed of [1, 7, 42]) for (const N of [20, 100]) { const r = M.cmpRun({ K: 100, lr: 0.05, clip: 0.2, beta: 3, eps: 0.05, N, seed }); for (const m of ['none', 'clip', 'kl']) r[m].forEach((q) => assert.ok(Number.isFinite(q.kl) && Number.isFinite(q.J))); assert.ok(r.trpo.kl > 0.02 && r.trpo.kl < 0.1); }
 });
+
+test('L11: mixture posterior, pushforward, log 추정의 bias, Jensen', () => {
+  for (const [y, w, m, s] of [[-0.3, 0.5, 1, 0.4], [2.5, 0.05, 1.8, 0.2], [0, 0.95, 0, 1], [-2.5, 0.5, 1.8, 0.2]]) { const r = M.treeMixture(y, w, m, s); close(r.post[0] + r.post[1], 1, 1e-12); close(r.joint[0] + r.joint[1], r.p, 1e-12); }
+  close(M.treeMixture(0, 0.5, 1, 0.4).post[0], 0.5, 1e-12); close(M.treeMixture(-0.3, 0.5, 1, 0.4).post[0], 0.977, 1e-3); close(M.treeMixture(0.7, 0.3, 0, 0.5).post[0], 0.3, 1e-12);
+  const h = M.treeHitProb(0.5, 1, 0.4, 0.3); assert.ok(h.mixture < h.single);
+  const xs = Array.from({ length: 401 }, (_, i) => -8 + i * 0.04), lin = M.pushforward(0, 0.3, 0.3, xs), non = M.pushforward(2, 0.3, 0.3, xs);
+  assert.equal(lin.peaks, 1); assert.equal(non.peaks, 2); close(non.p.reduce((a, b) => a + b, 0) * 0.04, 1, 1e-4); xs.forEach((x, i) => close(lin.p[i], M.normPdf(x, 0, Math.sqrt(0.18)), 1e-6));
+  let prev = -Infinity; for (const N of [1, 5, 20, 100]) { const r = M.logEstimate(1.5, 0.3, N, 2000, 1); assert.ok(r.bias < 0 && r.bias > prev); prev = r.bias; close(r.pMean, r.pTruth, 0.02); }
+  const j = M.jensen(1, 9, 0.5); close(j.logE, Math.log(5)); close(j.Elog, Math.log(9) / 2); for (const w of [0, 0.3, 1]) for (const y of [0.2, 4, 10]) assert.ok(M.jensen(y, 3, w).gap >= -1e-12); close(M.jensen(3, 3, 0.4).gap, 0, 1e-12);
+});
+
+test('L11: ELBO + KL = log p(x), gradient, entropy 항, q·θ 번갈아 최적화', () => {
+  for (const x of [1, 1.4, 1.9]) for (const [m, s] of [[0, 1], [1.5, 0.1], [-3, 1.5], [3, 0.3]]) { const r = M.armElbo(x, m, s); assert.ok(r.klDirect >= -1e-9 && r.elbo <= r.logp + 1e-9); close(r.elbo + r.klDirect, r.logp, 1e-6); }
+  const e = 1e-5, g = M.armElbo(1.4, 0.7, 0.5), E = (m, ls) => M.armElbo(1.4, m, Math.exp(ls)).elbo, l = Math.log(0.5);
+  close((E(0.7 + e, l) - E(0.7 - e, l)) / (2 * e), g.gMu, 1e-4); close((E(0.7, l + e) - E(0.7, l - e)) / (2 * e), g.gLs, 1e-4);
+  const P = M.armPosterior(1.4); close(P.post.reduce((a, b) => a + b, 0) * 0.01, 1, 1e-6); close(M.armReach(0), 2); close(M.armReach(Math.PI), 0, 1e-12);
+  const on = M.armFitQ(1.4, 0.6, 0.8, 1, 300, { lr: 0.04, floor: 0.04 }).at(-1), off = M.armFitQ(1.4, 0.6, 0.8, 0, 300, { lr: 0.04, floor: 0.04 }).at(-1);
+  close(on.sd, 0.321, 1e-3); close(on.kl, 0.733, 1e-3); assert.ok(off.sd < 0.07 && off.kl > on.kl);
+  const D = [-1.6, -1.3, -1.1, -0.9, -0.6, -0.2, 0.3, 0.7, 0.9, 1.1, 1.4, 1.7]; let th = [-0.2, 0.4], q = D.map(() => 0.5), a = M.altEval(D, th, q, 0.5);
+  const bad = M.altEval(D, M.altThetaStep(D, th, q), q, 0.5); assert.ok(bad.L > a.L && bad.logp < a.logp); // 느슨한 bound: ℒ↑인데 log p↓
+  for (let i = 0; i < 6; i++) { q = M.altQStep(D, th, q, 0.5, 1); const b = M.altEval(D, th, q, 0.5); close(b.kl, 0, 1e-9); close(b.logp, a.logp, 1e-12); th = M.altThetaStep(D, th, q); a = M.altEval(D, th, q, 0.5); assert.ok(a.L >= b.L - 1e-12 && a.logp >= b.logp - 1e-12 && a.kl >= -1e-12); }
+});

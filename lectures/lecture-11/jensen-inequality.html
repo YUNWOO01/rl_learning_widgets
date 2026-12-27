@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jensen&#x27;s Inequality: log E[y] ≥ E[log y] · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="두 값 y₁, y₂를 확률 w로 섞어 log 곡선 위의 점(log E[y])과 현 위의 점(E[log y])을 비교하고, 두 값이 가까울수록 간격이 0에 가까워짐을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 11</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 11 위젯 흐름"><div class="flow__label">Latent variable model</div><ol><li><a href="mixture-posterior.html">① Mixture와 posterior</a></li><li><a href="latent-to-complex.html">② 단순한 z → 복잡한 p(x)</a></li></ol><div class="flow__label">왜 학습이 어려운가</div><ol><li><a href="log-outside-integral.html">③ log가 적분 밖에</a></li></ol><div class="flow__label">Lower bound</div><ol><li><a href="jensen-inequality.html" aria-current="page">④ Jensen's inequality</a></li><li><a href="entropy-term.html">⑤ Entropy 항을 끄면?</a></li><li><a href="elbo-kl-gap.html">⑥ ELBO + KL = log p(x)</a></li></ol><div class="flow__label">학습 알고리즘</div><ol><li><a href="alternating-optimization.html">⑦ q와 θ 번갈아 최적화</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 11 · Widget 4 · 슬라이드 12</div>
+      <h1>Jensen&#x27;s Inequality: log E[y] ≥ E[log y]</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 평균과 log의 순서</h2>
+      <p>log를 먼저 씌우고 평균 내는 것과, 평균을 먼저 내고 log를 씌우는 것은 결과가 다릅니다. 어느 쪽이 큰지는 log 곡선이 볼록한 방향이 정합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Jensen&#x27;s Inequality: log E[y] ≥ E[log y] widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 곡선이 위로 볼록(concave)하면, 곡선 위 두 점을 이은 선분은 항상 곡선 아래에 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 양을 그래프의 점으로 구분한다.</li><li>등호가 되는 조건을 찾는다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">log <var>E</var>[<var>y</var>] = <span id="e1"></span></div><div class="eq eq--wrap"><var>E</var>[log <var>y</var>] = <span id="e2"></span></div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="panel"><div class="panel__title">log 곡선과 현</div><svg class="viz" id="c" role="img" aria-label="log 곡선 위의 두 점과 현"></svg><div class="legend"><span class="legend__item t-gray">━ log y</span><span class="legend__item t-blue">━ 두 점을 이은 현</span><span class="legend__item t-green">● log E[y]</span><span class="legend__item t-blue">● E[log y]</span><span class="legend__item t-red">━ 간격</span></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2"><div class="control accent-blue"><label class="control__label" for="y1"><span class="name">y₁</span><span class="hint">0.2 – 10</span></label><div class="control__row"><input type="range" id="y1" min="0.2" max="10" step="0.1" value="1"><input type="number" data-for="y1" step="0.1" aria-label="y₁ 값"></div></div><div class="control accent-blue"><label class="control__label" for="y2"><span class="name">y₂</span><span class="hint">0.2 – 10</span></label><div class="control__row"><input type="range" id="y2" min="0.2" max="10" step="0.1" value="9"><input type="number" data-for="y2" step="0.1" aria-label="y₂ 값"></div></div><div class="control accent-blue"><label class="control__label" for="w"><span class="name">y₁의 확률 w</span><span class="hint">0 – 1</span></label><div class="control__row"><input type="range" id="w" min="0" max="1" step="0.05" value="0.5"><input type="number" data-for="w" step="0.05" aria-label="y₁의 확률 w 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(1과 9).</b> E[y] = 5, log 5 = 1.609이고 E[log y] = (0 + 2.197)/2 = 1.099입니다.</li>
+        <li><b>Variational inference와의 연결.</b> 여기서 y는 p(x|z)p(z)/q(z)입니다. q가 정확한 posterior이면 이 값이 모든 z에서 p(x)로 같아지고, 간격이 0이 됩니다.</li>
+        <li><b>등호 조건.</b> w가 0이나 1이거나 y₁ = y₂일 때입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const ctl = { y1: RLW.control('y1', update), y2: RLW.control('y2', update), w: RLW.control('w', update) };
+      function compute() { const a = ctl.y1.get(), b = ctl.y2.get(), w = ctl.w.get(); return { a, b, w, ...M.jensen(a, b, w) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3), g = Math.max(0, r.gap);
+        $('e1').textContent = 'log(' + fmt(r.w, 2) + ' × ' + fmt(r.a, 1) + ' + ' + fmt(1 - r.w, 2) + ' × ' + fmt(r.b, 1) + ') = log ' + fmt(r.Ey, 2) + ' = ' + f(r.logE);
+        $('e2').textContent = fmt(r.w, 2) + ' × ' + f(Math.log(r.a)) + ' + ' + fmt(1 - r.w, 2) + ' × ' + f(Math.log(r.b)) + ' = ' + f(r.Elog);
+        $('stats').innerHTML = stat('log E[y]', f(r.logE), 'green') + stat('E[log y]', f(r.Elog), 'blue') + stat('간격', f(g), 'red');
+        say(g < 1e-9 ? '간격이 0입니다. y가 항상 같은 값이면 등호가 성립합니다.' : 'log E[y]가 ' + f(g) + '만큼 큽니다. 두 값을 가깝게 하면 간격이 줄어듭니다.');
+        const el = $('c'), c = RLW.xyChart(el, { width: Math.max(260, Math.min(760, el.clientWidth || 700)), height: 215, xDomain: [0, 10.5], yDomain: [-1.8, 2.6], xLabel: 'y', yLabel: 'log y', curves: [{ fn: (x) => (x > 0.1 ? Math.log(x) : NaN), className: 'stroke-gray' }], lines: [{ points: [[r.a, Math.log(r.a)], [r.b, Math.log(r.b)]], className: 'stroke-blue' }, { points: [[r.Ey, r.Elog], [r.Ey, r.logE]], className: 'stroke-red', width: 4 }], points: [{ x: r.a, y: Math.log(r.a), className: 'fill-gray', label: 'y₁' }, { x: r.b, y: Math.log(r.b), className: 'fill-gray', label: 'y₂' }, { x: r.Ey, y: r.Elog, className: 'fill-blue' }, { x: r.Ey, y: r.logE, className: 'fill-green' }] });
+      }
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
