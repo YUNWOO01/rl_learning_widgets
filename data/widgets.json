@@ -31,6 +31,12 @@
       "id": "lecture-11",
       "title": "Lecture 11",
       "summary": "Latent variable model과 variational inference: 나무를 도는 로봇의 mixture와 posterior, 단순한 z에서 복잡한 p(x) 만들기, log 안의 적분을 sampling할 때의 bias, Jensen's inequality, entropy 항의 역할, ELBO + KL = log p(x), q와 θ의 번갈아 최적화(EM)"
+    },
+    {
+      "number": 12,
+      "id": "lecture-12",
+      "title": "Lecture 12",
+      "summary": "Amortized variational inference와 control as inference: q를 저장하는 세 방법, policy gradient vs reparameterization trick, VAE 계산 그래프, KL 항과 prior sampling, conditional VAE policy, diffusion을 여러 층의 VAE로 보기, 경로의 확률과 exp(보상), hard vs soft value iteration, soft max와 temperature, 낙관적인 transition, action prior, forward × backward message"
     }
   ],
   "widgets": [
@@ -2460,6 +2466,239 @@
       ],
       "added": "2026-12-27",
       "timestamp": "50:06–55:00"
+    },
+    {
+      "id": "l12-amortized-q",
+      "lecture": 12,
+      "order": 1,
+      "title": "Three Ways to Store q",
+      "description": "센서값 x에서 로봇의 진짜 위치 z를 추론하는 문제에서 q를 데이터마다 따로, 모두 하나로, encoder 하나로 두는 세 방법의 lower bound와 파라미터 수, 새 데이터에 대한 대응을 비교하는 위젯.",
+      "path": "lectures/lecture-12/amortized-q.html",
+      "concepts": [
+        "amortized inference",
+        "variational inference",
+        "ELBO"
+      ],
+      "tags": [
+        "encoder",
+        "posterior"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "8:01–14:21"
+    },
+    {
+      "id": "l12-pg-vs-reparameterization",
+      "lecture": 12,
+      "order": 2,
+      "title": "Policy Gradient vs the Reparameterization Trick",
+      "description": "같은 목적함수 E[r(z)]의 gradient를 policy gradient와 reparameterization trick으로 2,000번씩 추정해, 두 추정의 평균은 같지만 퍼짐이 크게 다름을 히스토그램으로 보여주는 위젯.",
+      "path": "lectures/lecture-12/pg-vs-reparameterization.html",
+      "concepts": [
+        "reparameterization trick",
+        "policy gradient",
+        "variance"
+      ],
+      "tags": [
+        "gradient estimator",
+        "Monte Carlo"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "15:20–31:37"
+    },
+    {
+      "id": "l12-vae-computation-graph",
+      "lecture": 12,
+      "order": 3,
+      "title": "Walking Through the VAE Computation Graph",
+      "description": "데이터 하나가 encoder, ε, z, decoder를 지나 하한 ℒ이 되기까지의 숫자와, 거꾸로 φ와 θ에 전달되는 gradient를 단계별로 보여주는 위젯.",
+      "path": "lectures/lecture-12/vae-computation-graph.html",
+      "concepts": [
+        "VAE",
+        "reparameterization trick",
+        "ELBO"
+      ],
+      "tags": [
+        "encoder",
+        "decoder",
+        "backpropagation"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "23:46–33:43"
+    },
+    {
+      "id": "l12-kl-prior-sampling",
+      "lecture": 12,
+      "order": 4,
+      "title": "Why Can We Sample z from the Prior?",
+      "description": "데이터 5개짜리 작은 VAE를 KL 항의 무게를 바꿔 가며 학습해, KL이 없으면 posterior들이 흩어져 prior에서 뽑은 z가 decoder가 본 적 없는 빈 곳에 떨어짐을 보여주는 위젯.",
+      "path": "lectures/lecture-12/kl-prior-sampling.html",
+      "concepts": [
+        "VAE",
+        "KL divergence",
+        "generative model"
+      ],
+      "tags": [
+        "prior",
+        "posterior",
+        "latent space"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "33:43–36:02"
+    },
+    {
+      "id": "l12-conditional-vae-policy",
+      "lecture": 12,
+      "order": 5,
+      "title": "A Conditional VAE Policy Around the Tree",
+      "description": "나무 앞의 로봇에서 학습 때는 encoder가 시연 행동을 보고 z를 추측하고, 실행 때는 prior에서 뽑은 z가 왼쪽과 오른쪽을 정하는 conditional VAE policy를 보여주는 위젯.",
+      "path": "lectures/lecture-12/conditional-vae-policy.html",
+      "concepts": [
+        "conditional VAE",
+        "imitation learning",
+        "multi-modal policy"
+      ],
+      "tags": [
+        "encoder",
+        "decoder",
+        "ACT"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "45:19–49:53"
+    },
+    {
+      "id": "l12-diffusion-as-vae",
+      "lecture": 12,
+      "order": 6,
+      "title": "Diffusion as a Many-Layer VAE",
+      "description": "왼쪽과 오른쪽으로 갈라진 1차원 행동 분포를 diffusion으로 만들며, 한 번에 noise를 걷으면 가운데 나무로 가고 여러 단계로 걷으면 두 봉우리가 살아나는 과정을 보여주는 위젯.",
+      "path": "lectures/lecture-12/diffusion-as-vae.html",
+      "concepts": [
+        "diffusion",
+        "VAE",
+        "generative model"
+      ],
+      "tags": [
+        "denoising",
+        "multi-modal policy",
+        "flow matching"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "49:53–56:02"
+    },
+    {
+      "id": "l12-trajectory-probability",
+      "lecture": 12,
+      "order": 7,
+      "title": "Trajectory Probability Is exp(Total Reward)",
+      "description": "나무를 도는 로봇의 가능한 경로를 모두 나열하고 p(τ|O) ∝ exp(보상 합)으로 확률을 매겨, 조금 돌아가는 실수는 흔하고 나무에 부딪히는 실수는 거의 없음을 보여주는 위젯.",
+      "path": "lectures/lecture-12/trajectory-probability.html",
+      "concepts": [
+        "control as inference",
+        "optimality variable",
+        "inverse RL"
+      ],
+      "tags": [
+        "graphical model",
+        "suboptimal behavior"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:06:28–1:15:43"
+    },
+    {
+      "id": "l12-soft-value-iteration",
+      "lecture": 12,
+      "order": 8,
+      "title": "Backward Messages: Hard vs Soft Value Iteration",
+      "description": "나무를 도는 차선 세계에서 마지막 시점부터 거꾸로 value를 채우며, hard max를 쓰는 value iteration과 log Σ exp를 쓰는 backward message의 값과 policy를 나란히 비교하는 위젯.",
+      "path": "lectures/lecture-12/soft-value-iteration.html",
+      "concepts": [
+        "control as inference",
+        "value iteration",
+        "backward message"
+      ],
+      "tags": [
+        "soft max",
+        "dynamic programming"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:19:48–1:36:04"
+    },
+    {
+      "id": "l12-soft-max-temperature",
+      "lecture": 12,
+      "order": 9,
+      "title": "Soft Max, Advantage, and Temperature",
+      "description": "세 행동의 Q에서 V = α log Σ exp(Q/α)와 policy exp((Q − V)/α)를 계산해, temperature가 낮아지면 max와 greedy policy에 가까워지고 높아지면 고르게 퍼짐을 보여주는 위젯.",
+      "path": "lectures/lecture-12/soft-max-temperature.html",
+      "concepts": [
+        "control as inference",
+        "soft max",
+        "temperature"
+      ],
+      "tags": [
+        "Boltzmann exploration",
+        "advantage",
+        "log-sum-exp"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:42:34–1:47:12"
+    },
+    {
+      "id": "l12-optimistic-transition",
+      "lecture": 12,
+      "order": 10,
+      "title": "The Optimistic Transition Problem",
+      "description": "절벽 옆 지름길과 안전한 우회로 중 하나를 고르는 로봇에서, 평균 E[V]와 backward message의 log E[exp V]가 위험한 행동을 얼마나 다르게 평가하는지 보여주는 위젯.",
+      "path": "lectures/lecture-12/optimistic-transition.html",
+      "concepts": [
+        "control as inference",
+        "stochastic dynamics",
+        "backward message"
+      ],
+      "tags": [
+        "optimism",
+        "risk"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:29:48–1:32:11"
+    },
+    {
+      "id": "l12-action-prior",
+      "lecture": 12,
+      "order": 11,
+      "title": "Folding the Action Prior into the Reward",
+      "description": "작은 행동을 좋아하는 action prior를 따로 둔 경우와 그 log를 reward에 더하고 prior를 없앤 경우의 V와 policy가 정확히 같음을 보여주는 위젯.",
+      "path": "lectures/lecture-12/action-prior.html",
+      "concepts": [
+        "control as inference",
+        "action prior",
+        "reward"
+      ],
+      "tags": [
+        "soft max",
+        "without loss of generality"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:36:04–1:39:53"
+    },
+    {
+      "id": "l12-forward-backward-messages",
+      "lecture": 12,
+      "order": 12,
+      "title": "Forward × Backward: Where Will the Hand Be?",
+      "description": "출발점에서 목표까지 손을 뻗는 로봇에서 forward message와 backward message를 곱해 시점별 위치 분포를 구하고, 양 끝은 좁고 가운데가 가장 넓어짐을 보여주는 위젯.",
+      "path": "lectures/lecture-12/forward-backward-messages.html",
+      "concepts": [
+        "control as inference",
+        "forward message",
+        "state marginal"
+      ],
+      "tags": [
+        "hidden Markov model",
+        "inverse RL"
+      ],
+      "added": "2026-12-27",
+      "timestamp": "1:47:12–1:51:29"
     }
   ]
 }

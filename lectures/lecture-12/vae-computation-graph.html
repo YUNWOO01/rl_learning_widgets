@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walking Through the VAE Computation Graph · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="데이터 하나가 encoder, ε, z, decoder를 지나 하한 ℒ이 되기까지의 숫자와, 거꾸로 φ와 θ에 전달되는 gradient를 단계별로 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html" aria-current="page">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 3 · 슬라이드 8, 11</div>
+      <h1>Walking Through the VAE Computation Graph</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — PyTorch가 하는 일을 손으로 따라가기</h2>
+      <p>슬라이드 8 아래의 그림을 숫자로 채웁니다. 신경망 대신 곱셈 하나짜리 encoder(μ = w·x)와 decoder(x̂ = a·z)를 씁니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Walking Through the VAE Computation Graph widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> ε을 밖에서 뽑아 넣으면 z는 μ와 σ의 평범한 함수입니다. 그래서 gradient가 decoder에서 z를 지나 encoder까지 흐릅니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>Forward에서 숫자가 만들어지는 순서를 따라간다.</li><li>Gradient가 z를 지나 μ와 σ로 나뉘어 흐름을 본다.</li><li>KL 항이 μ를 0으로, σ를 1로 당김을 확인한다.</li></ul>
+      </div>
+      <div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="panel"><div class="panel__title">계산 그래프</div><svg class="viz" id="g" role="img" aria-label="VAE 계산 그래프"></svg><div class="legend"><span class="legend__item t-blue">━ forward 값</span><span class="legend__item t-orange">━ backward gradient</span><span class="legend__item t-gray">○ 아직 계산 전</span></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">← 이전</button><button type="button" class="btn btn--primary" id="next">다음 →</button><button type="button" class="btn" id="play">▶ Play</button><button type="button" class="btn" id="eps">ε 다시 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-orange"><label class="control__label" for="x"><span class="name">데이터 x</span><span class="hint">−3 – 3</span></label><div class="control__row"><input type="range" id="x" min="-3" max="3" step="0.1" value="1.5"><input type="number" data-for="x" step="0.1" aria-label="데이터 x 값"></div></div><div class="control accent-blue"><label class="control__label" for="w"><span class="name">encoder w</span><span class="hint">0 – 1.5</span></label><div class="control__row"><input type="range" id="w" min="0" max="1.5" step="0.05" value="0.8"><input type="number" data-for="w" step="0.05" aria-label="encoder w 값"></div></div><div class="control accent-blue"><label class="control__label" for="sd"><span class="name">encoder σ</span><span class="hint">0.1 – 1.5</span></label><div class="control__row"><input type="range" id="sd" min="0.1" max="1.5" step="0.05" value="0.5"><input type="number" data-for="sd" step="0.05" aria-label="encoder σ 값"></div></div><div class="control accent-red"><label class="control__label" for="e"><span class="name">noise ε</span><span class="hint">−2.5 – 2.5</span></label><div class="control__row"><input type="range" id="e" min="-2.5" max="2.5" step="0.1" value="-0.4"><input type="number" data-for="e" step="0.1" aria-label="noise ε 값"></div></div><div class="control accent-green"><label class="control__label" for="a"><span class="name">decoder a</span><span class="hint">0 – 1.5</span></label><div class="control__row"><input type="range" id="a" min="0" max="1.5" step="0.05" value="1"><input type="number" data-for="a" step="0.05" aria-label="decoder a 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> x = 1.5 → μ = 1.2, σ = 0.5, ε = −0.4 → z = 1.0 → x̂ = 1.0입니다. 재구성 항 −0.726, KL 1.038, 하한의 추정값은 −1.764입니다.</li>
+        <li><b>샘플 하나의 추정이다.</b> ε을 다시 뽑으면 ℒ 추정값이 바뀝니다. 평균은 “정확한 ℒ”이고, 정확한 ℒ만 log p(x)를 넘지 않습니다. 추정값은 넘을 수 있습니다.</li>
+        <li><b>ε에는 gradient를 쓰지 않습니다.</b> ε은 파라미터가 아니라 밖에서 들어온 숫자입니다.</li>
+        <li><b>σ의 gradient에는 ε이 곱해집니다.</b> ∂z/∂σ = ε이기 때문입니다.</li>
+        <li><b>단순화.</b> σ는 원래 x의 함수이지만 여기서는 직접 조절합니다. Decoder의 출력 표준편차는 0.5로 고정했습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const S = 0.5; let st = 5, seed = 1;
+      const go = () => { player.pause(); update(); };
+      const ctl = { x: RLW.control('x', go), w: RLW.control('w', go), sd: RLW.control('sd', go), e: RLW.control('e', go), a: RLW.control('a', go) };
+      const player = RLW.Player({ button: $('play'), interval: 1100, onStart: () => { if (st >= 5) { st = 0; update(); } }, onTick: () => { st = Math.min(5, st + 1); update(); return st < 5; } });
+      const NAMES = ['① 데이터 x를 넣는다.', '② Encoder φ가 μ와 σ를 낸다.', '③ ε을 뽑아 z = μ + εσ를 만든다.', '④ Decoder θ가 z에서 x̂을 만든다.', '⑤ 재구성 항과 KL을 계산해 ℒ을 얻는다.', '⑥ 거꾸로 미분한다. gradient가 z를 지나 μ와 σ로 간다.'];
+      function compute() { return { st, x: ctl.x.get(), ...M.vaeGraph({ x: ctl.x.get(), w: ctl.w.get(), sd: ctl.sd.get(), eps: ctl.e.get(), a: ctl.a.get(), s: S }) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3), on = (k, v) => (r.st >= k ? v : '—');
+        $('stats').innerHTML = stat('재구성 log p(x|z)', on(4, f(r.rec)), 'blue') + stat('KL(q ‖ p(z))', on(4, f(r.kl)), 'red') + stat('ℒ 추정 (ε 하나)', on(4, f(r.elbo)), 'orange') + stat('정확한 ℒ / log p(x)', on(4, f(r.elboExact) + ' / ' + f(r.logp)), 'green');
+        say(NAMES[r.st] + (r.st === 5 ? ' ∂ℒ/∂μ = ' + f(r.dMuRec) + ' (재구성) ' + (r.dMuKl < 0 ? '− ' + f(-r.dMuKl) : '+ ' + f(r.dMuKl)) + ' (KL) = ' + f(r.dMu) + '입니다.' : r.st === 4 ? ' ℒ = ' + f(r.rec) + ' − ' + f(r.kl) + ' = ' + f(r.elbo) + '입니다.' : ''));
+        $('prev').disabled = r.st === 0; $('next').disabled = r.st === 5;
+        const W = Math.max(280, $('g').clientWidth || 640), nar = W < 560, H = nar ? 490 : 270, el = $('g'); clear(el); el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const P = nar ? { x: [0.5, 40], mu: [0.24, 125], sd: [0.76, 125], eps: [0.14, 215], z: [0.5, 215], xh: [0.5, 300], rec: [0.36, 385], kl: [0.84, 385], L: [0.6, 465] } : { x: [0.07, 110], mu: [0.25, 60], sd: [0.25, 160], eps: [0.44, 28], z: [0.44, 110], xh: [0.63, 110], rec: [0.85, 60], kl: [0.44, 235], L: [0.85, 190] };
+        const p = (k) => [P[k][0] * W, P[k][1]], bw = nar ? 82 : 92, bh = 40;
+        const mk = svg('defs', null, el); ['blue', 'orange', 'gray'].forEach((c) => { const m = svg('marker', { id: 'ah-' + c, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, mk); svg('path', { d: 'M0 0 L8 4 L0 8 z', class: 'fill-' + c }, m); });
+        const clip = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(dx ? (bw / 2 + 3) / Math.abs(dx) : 9, dy ? (bh / 2 + 3) / Math.abs(dy) : 9); return [a[0] + dx * t, a[1] + dy * t]; };
+        const edge = (a, b, k, g, off) => {
+          const A = p(a), B = p(b), s = clip(A, B), e = clip(B, A), act = r.st >= k, back = r.st === 5 && g !== undefined;
+          svg('line', { x1: s[0], y1: s[1], x2: e[0], y2: e[1], class: back ? 'stroke-orange' : act ? 'stroke-blue' : 'stroke-gray', 'stroke-width': back ? 2.5 : 1.8, 'stroke-dasharray': act ? null : '4 4', 'marker-end': back ? null : 'url(#ah-' + (act ? 'blue' : 'gray') + ')', 'marker-start': back ? 'url(#ah-orange)' : null }, el);
+          if (back) svg('text', { x: (s[0] + e[0]) / 2 + (off ? off[0] : 0), y: (s[1] + e[1]) / 2 + (off ? off[1] : -7), 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange mono halo', text: fmt(g, 2) }, el);
+        };
+        edge('x', 'mu', 1); edge('x', 'sd', 1); edge('mu', 'z', 2, r.dMuRec, nar ? [-24, 8] : null); edge('sd', 'z', 2, r.dSdRec, nar ? [-26, 0] : [-16, -4]); edge('eps', 'z', 2); edge('z', 'xh', 3, r.dz, nar ? [-28, 4] : null); edge('xh', 'rec', 4, (r.x - r.xhat) / (S * S), nar ? [-28, 4] : null);
+        edge('sd', 'kl', 4, r.dSdKl, nar ? [22, 30] : [-22, 14]); if (!nar) edge('mu', 'kl', 4, r.dMuKl, [48, 34]);
+        edge('rec', 'L', 4); edge('kl', 'L', 4);
+        const node = (k, name, val, at, cls) => { const [cx, cy] = p(k), act = r.st >= at; svg('rect', { x: cx - bw / 2, y: cy - bh / 2, width: bw, height: bh, rx: 5, class: (act ? 'fill-' + cls + '-bg stroke-' + cls : 'fill-bg stroke-gray'), 'stroke-width': r.st === at ? 2.5 : 1.2 }, el); svg('text', { x: cx, y: cy - 4, 'text-anchor': 'middle', 'font-size': 11, class: 'label-muted', text: name }, el); svg('text', { x: cx, y: cy + 13, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 600, class: 'mono', text: act ? val : '—' }, el); };
+        node('x', '데이터 x', fmt(r.x, 2), 0, 'orange'); node('mu', 'μ = w·x', fmt(r.mu, 2), 1, 'blue'); node('sd', 'σ', fmt(r.sd, 2), 1, 'blue'); node('eps', 'ε ~ 𝒩(0,1)', fmt(r.eps, 2), 2, 'gray'); node('z', 'z = μ + εσ', fmt(r.z, 2), 2, 'blue'); node('xh', 'x̂ = a·z', fmt(r.xhat, 2), 3, 'green'); node('rec', '재구성', fmt(r.rec, 3), 4, 'blue'); node('kl', 'KL(μ, σ)', fmt(r.kl, 3), 4, 'red'); node('L', 'ℒ = 재구성 − KL', fmt(r.elbo, 3), 4, 'orange');
+      }
+      $('next').addEventListener('click', () => { player.pause(); st = Math.min(5, st + 1); update(); });
+      $('prev').addEventListener('click', () => { player.pause(); st = Math.max(0, st - 1); update(); });
+      $('eps').addEventListener('click', () => { const g = M.makeRng(100 + seed++); ctl.e.set(+M.clamp(M.randn(g), -2.5, 2.5).toFixed(1), true); go(); });
+      onReset(() => { player.pause(); st = 5; seed = 1; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

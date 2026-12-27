@@ -143,6 +143,18 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 11 | What Happens to q Without the Entropy Term? | `lectures/lecture-11/entropy-term.html` |
 | 11 | ELBO + KL = log p(x) | `lectures/lecture-11/elbo-kl-gap.html` |
 | 11 | Alternating Updates of q and θ | `lectures/lecture-11/alternating-optimization.html` |
+| 12 | Three Ways to Store q | `lectures/lecture-12/amortized-q.html` |
+| 12 | Policy Gradient vs the Reparameterization Trick | `lectures/lecture-12/pg-vs-reparameterization.html` |
+| 12 | Walking Through the VAE Computation Graph | `lectures/lecture-12/vae-computation-graph.html` |
+| 12 | Why Can We Sample z from the Prior? | `lectures/lecture-12/kl-prior-sampling.html` |
+| 12 | A Conditional VAE Policy Around the Tree | `lectures/lecture-12/conditional-vae-policy.html` |
+| 12 | Diffusion as a Many-Layer VAE | `lectures/lecture-12/diffusion-as-vae.html` |
+| 12 | Trajectory Probability Is exp(Total Reward) | `lectures/lecture-12/trajectory-probability.html` |
+| 12 | Backward Messages: Hard vs Soft Value Iteration | `lectures/lecture-12/soft-value-iteration.html` |
+| 12 | Soft Max, Advantage, and Temperature | `lectures/lecture-12/soft-max-temperature.html` |
+| 12 | The Optimistic Transition Problem | `lectures/lecture-12/optimistic-transition.html` |
+| 12 | Folding the Action Prior into the Reward | `lectures/lecture-12/action-prior.html` |
+| 12 | Forward × Backward: Where Will the Hand Be? | `lectures/lecture-12/forward-backward-messages.html` |
 
 전체 목록과 검색은 메인 페이지(`index.html`)에서 확인할 수 있으며, 목록은 `data/widgets.json`에서 관리합니다.
 
@@ -320,3 +332,11 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L11 슬라이드 메모**: 슬라이드 15의 KL 첫 인자 q_i(x_i)는 q_i(z)의 오타입니다(교수가 강의에서 정정). 슬라이드 12의 “maximizing this maximizes log p(x_i)”는 엄밀하게는 lower bound를 올린다는 뜻입니다. ⑦에서 간격이 클 때 ℒ은 오르고 log p(x)는 내려가는 예를 보이고 테스트합니다.
 - **L11 ⑤·⑥**: 링크 길이 1인 2-link 팔에서 손까지의 거리는 |1 + e^{iz}| = 2cos(z/2)입니다. z ~ N(0, 1), 측정 noise 0.2이며 기댓값·gradient·KL은 수치 적분합니다. ⑥은 ℒ + (직접 적분한 KL) = log p(x)를 테스트합니다. Gaussian q의 ℒ에는 지역 최적값이 여럿 있어 최적화 버튼은 두 출발점 중 나은 쪽을 고릅니다.
 - **L11 ⑦**: 비중 0.5, σ = 0.5 고정, 평균 두 개만 학습합니다. 슬라이드 17의 gradient step 대신 θ를 닫힌 식으로 한 번에 최적화합니다(η = 1이면 EM).
+- **Lecture 12 Variational Inference in RL (2026-12-27 추가)**: 슬라이드 lec-12와 강의 영상의 자동 자막을 바탕으로 12강 ①–⑫를 만들었습니다. ⑧은 7강 GridWorld Value Iteration, ⑨는 7강 Exploration Strategy와 9강 ㉕, ⑤는 11강 ①·②와 일부 겹치지만 각각 backward message, V = log Σ exp Q, 학습용 encoder에 초점을 둡니다(사용자 결정). 모든 수치 예시는 설명용이며 강의의 수치가 아닙니다.
+- **L12 슬라이드 메모**: 슬라이드 9의 첫 식 J(φ) ≈ …는 ∇J(φ)입니다(교수가 강의에서 정정). 슬라이드 17의 conditional VAE bound에서 q(z|s)는 슬라이드 14처럼 행동도 보는 q(z|s, a)로 읽어야 하고, diffusion의 기댓값은 KL 항과 같은 q(·|a₀)입니다. 강의 음성은 noising을 prior, denoising을 posterior라고 말하지만 슬라이드 17의 표시(noising = q, denoising = p)가 맞습니다. 슬라이드 27·30의 β_t(s_{t+1}, a_{t+1})은 β_{t+1}입니다.
+- **L12 상수**: β_t(s) = E_{a~p(a|s)}[β_t(s, a)]와 V = log ∫ exp Q는 균일한 prior의 상수(log |A|)만큼 다릅니다. π = exp(Q − V)의 합이 1이 되는 것은 뒤쪽 정의입니다. ⑧·⑨는 뒤쪽을 쓰고 ⑪은 prior를 그대로 둡니다.
+- **L12 ①**: θ를 고정한 linear-Gaussian 모델이라 직선 encoder로 posterior를 정확히 맞출 수 있습니다. **②**의 baseline은 보충입니다. policy gradient 추정의 분산은 닫힌 식으로 구하고 시뮬레이션과 비교합니다.
+- **L12 ④**: decoder 평균은 q가 주어졌을 때의 최적값 Σ q_j x_j / Σ q_j입니다. KL 무게 c는 강의에 없는 보충이며(c = 1이 강의의 ℒ), c = 0은 수렴하지 않으므로 1,200 step에서 멈춥니다. **⑤**의 decoder는 직접 정한 함수입니다.
+- **L12 ⑥**: 신경망 대신 정확한 E[a₀|a_τ]를 쓰는 DDPM sampling입니다. 역방향 분산은 q(a_{τ−Δτ}|a_τ, a₀)의 분산이라 단계 수가 적으면 봉우리가 진짜보다 좁게 나옵니다.
+- **L12 ⑦·⑧·⑫**: 같은 차선 세계를 씁니다. V₁ = log Z, policy의 곱 = 경로 확률, α·β = 시점별 주변분포를 모든 경로를 나열한 결과와 비교해 테스트합니다. 마지막 시점에는 행동이 없습니다.
+- `ONLY=lecture-12 node tests/e2e.mjs`처럼 공통 검사를 한 강의만 돌릴 수 있습니다(전체 검사는 그대로 `node tests/e2e.mjs`).

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Conditional VAE Policy Around the Tree · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="나무 앞의 로봇에서 학습 때는 encoder가 시연 행동을 보고 z를 추측하고, 실행 때는 prior에서 뽑은 z가 왼쪽과 오른쪽을 정하는 conditional VAE policy를 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html" aria-current="page">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 5 · 슬라이드 14–16</div>
+      <h1>A Conditional VAE Policy Around the Tree</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 모든 것에 상태를 붙인다</h2>
+      <p>11강의 <a href="../lecture-11/mixture-posterior.html">나무를 도는 로봇</a>을 VAE로 만듭니다. x는 상태(카메라 이미지), y는 행동, z는 어느 쪽으로 갈지입니다. Encoder는 학습에만 쓰입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="A Conditional VAE Policy Around the Tree widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 학습: 상태와 행동을 보고 z를 추측합니다. 실행: 행동이 없으므로 prior에서 z를 뽑아 decoder에 넣습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>시연 행동에 따라 q(z|x, y)가 옮겨 감을 본다.</li><li>실행할 때 z가 왼쪽·오른쪽을 고름을 본다.</li><li>고를 것이 없는 상태에서는 z가 쓰이지 않음을 확인한다.</li></ul>
+      </div>
+      <div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">학습: 시연 행동 y를 보고 z를 추측</div><svg class="viz" id="c" role="img" aria-label="prior와 encoder의 분포"></svg><div class="legend"><span class="legend__item t-gray">╌ prior p(z)</span><span class="legend__item t-blue">━ encoder q(z|x, y)</span><span class="legend__item t-green">╌ 실행 때 고른 z</span></div></div><div class="panel"><div class="panel__title">실행: z를 정하면 나오는 행동</div><svg class="viz" id="g" role="img" aria-label="행동의 분포"></svg><div class="legend"><span class="legend__item t-orange">━ 전체 행동 분포 p(y|x)</span><span class="legend__item t-green">━ 고른 z의 p(y|x, z)</span><span class="legend__item t-blue">╌ 시연 행동 y</span><span class="legend__item t-red">▮ 나무</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="st" role="group" aria-label="상태 x"><button type="button" data-v="tree" aria-pressed="true">앞에 나무가 있다</button><button type="button" data-v="open" aria-pressed="false">앞이 비어 있다</button></div><button type="button" class="btn btn--primary" id="draw">prior에서 z 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-blue"><label class="control__label" for="y"><span class="name">시연 행동 y (학습)</span><span class="hint">−1.8 – 1.8</span></label><div class="control__row"><input type="range" id="y" min="-1.8" max="1.8" step="0.1" value="-1"><input type="number" data-for="y" step="0.1" aria-label="시연 행동 y (학습) 값"></div></div><div class="control accent-green"><label class="control__label" for="z"><span class="name">latent z (실행)</span><span class="hint">−3 – 3</span></label><div class="control__row"><input type="range" id="z" min="-3" max="3" step="0.1" value="0.8"><input type="number" data-for="z" step="0.1" aria-label="latent z (실행) 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>시연 y = −1(왼쪽).</b> Encoder는 μ = −0.91, σ = 0.43을 냅니다. y = +1이면 부호만 반대입니다.</li>
+        <li><b>y = 0(나무 정면).</b> 어느 쪽 의도였는지 애매해 하한이 낮아집니다.</li>
+        <li><b>나무에 닿을 확률.</b> Conditional VAE는 0.103, 같은 평균과 분산의 Gaussian 하나는 0.240입니다. 남는 확률은 왼쪽과 오른쪽 사이를 잇는 z가 있기 때문입니다.</li>
+        <li><b>앞이 비어 있으면</b> 행동이 z와 무관하므로 q가 prior와 같고 KL은 0입니다.</li>
+        <li><b>모델.</b> Decoder 평균은 tanh(4z), 출력 표준편차는 0.4(비어 있을 때 0.2)로 직접 정했습니다. 학습한 신경망이 아닙니다. q는 ℒ이 가장 큰 Gaussian입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function segCtl(id, cb) { const el = $(id), bs = [...el.querySelectorAll('button')], init = bs.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.v; let v = init; const set = (x) => { v = x; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === x))); }; bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(v); })); return { get: () => v, set, reset: () => set(init) }; }
+
+      let seed = 1; const cache = {}; const state = segCtl('st', update), ctl = { y: RLW.control('y', update), z: RLW.control('z', update) };
+      function compute() { const s = state.get(), y = +ctl.y.get().toFixed(2), key = s + y, q = cache[key] || (cache[key] = M.cvEncode(s, y)); return { s, y, z: ctl.z.get(), q, m: M.cvMean(s, ctl.z.get()), sd: M.cvSd(s), hit: M.cvHit(s), single: M.cvSingle(s) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 2), tree = r.s === 'tree', dir = r.m < -0.3 ? '왼쪽' : r.m > 0.3 ? '오른쪽' : '정면';
+        $('stats').innerHTML = stat('encoder q', 'μ ' + f(r.q.mu) + ', σ ' + f(r.q.sd), 'blue') + stat('KL(q ‖ prior)', f(Math.max(0, r.q.kl)), 'red') + stat('ℒ / log p(y|x)', f(r.q.elbo) + ' / ' + f(r.q.logp)) + (tree ? stat('나무에 닿을 확률 (Gaussian 하나라면 ' + fmt(r.single.hit, 3) + ')', fmt(r.hit, 3), 'orange') : stat('나무', '없음'));
+        say(tree ? '실행할 때 z = ' + fmt(r.z, 1) + '이면 행동의 평균은 ' + f(r.m) + ', 즉 ' + dir + '입니다. 이때 encoder는 쓰지 않습니다.' : '고를 것이 없는 상태입니다. z를 바꿔도 행동이 같고, encoder는 prior와 같은 분포를 냅니다.');
+        RLW.xyChart($('c'), { width: wOf('c'), height: 230, xDomain: [-3.2, 3.2], yDomain: [0, Math.max(0.45, M.normPdf(0, 0, r.q.sd)) * 1.08], xLabel: 'latent z (왼쪽 ← → 오른쪽)', yFormat: (v) => fmt(v, 1), curves: [{ fn: (z) => M.normPdf(z, 0, 1), className: 'stroke-gray', dashed: true }, { fn: (z) => M.normPdf(z, r.q.mu, r.q.sd), className: 'stroke-blue', samples: 300 }], vlines: [{ x: r.z, className: 'stroke-green' }] });
+        RLW.xyChart($('g'), { width: wOf('g'), height: 230, xDomain: [-2.4, 2.4], yDomain: [0, tree ? 1.1 : 2.2], xLabel: '행동 y (옆으로 비키는 거리)', yFormat: (v) => fmt(v, 1), bands: tree ? [{ x0: -0.3, x1: 0.3, className: 'fill-red-bg' }] : [], curves: [{ fn: (y) => Math.exp(M.cvLogp(r.s, y)), className: 'stroke-orange', samples: 90 }, { fn: (y) => M.normPdf(y, r.m, r.sd), className: 'stroke-green' }], vlines: [{ x: r.y, className: 'stroke-blue' }] });
+      }
+      $('draw').addEventListener('click', () => { const g = M.makeRng(40 + seed++); ctl.z.set(+M.clamp(M.randn(g), -3, 3).toFixed(1)); });
+      onReset(() => { seed = 1; state.reset(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

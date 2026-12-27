@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Optimistic Transition Problem · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="절벽 옆 지름길과 안전한 우회로 중 하나를 고르는 로봇에서, 평균 E[V]와 backward message의 log E[exp V]가 위험한 행동을 얼마나 다르게 평가하는지 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html" aria-current="page">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 10 · 슬라이드 28</div>
+      <h1>The Optimistic Transition Problem</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 운이 좋을 것이라고 믿는 로봇</h2>
+      <p>Dynamics가 확률적이면 backward message의 Q에 log E[exp V]가 나타납니다. 이것은 행동이 아니라 다음 상태에 대한 soft max입니다. 교수는 이를 낙관적인 원숭이라고 불렀습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="The Optimistic Transition Problem widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> log E[exp V]는 성공했을 때의 값이 거의 전부를 차지합니다. 실패의 벌점이 아무리 커도 log(성공 확률)만큼만 손해로 칩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>같은 상황에서 두 값의 차이를 읽는다.</li><li>실패 벌점을 키워도 낙관적인 값은 거의 변하지 않음을 본다.</li><li>결정적인 환경(p = 0 또는 1)에서는 둘이 같음을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-green">평균</span> E[<var>V</var>] = <span id="e1"></span></div><div class="eq eq--wrap"><span class="t-red">낙관적</span> log E[exp <var>V</var>] = <span id="e2"></span></div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">성공 확률에 따른 지름길의 평가</div><svg class="viz" id="c" role="img" aria-label="성공 확률에 따른 두 평가값"></svg><div class="legend"><span class="legend__item t-green">━ 평균 E[V]</span><span class="legend__item t-red">━ log E[exp V]</span><span class="legend__item t-gray">╌ 우회로의 값</span></div></div><div class="panel"><div class="panel__title">지름길을 고를 확률</div><svg class="viz" id="b" role="img" aria-label="지름길을 고를 확률"></svg></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="worse">실패 벌점 −30</button><button type="button" class="btn" id="det">결정적 환경 (p = 1)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-blue"><label class="control__label" for="p"><span class="name">지름길 성공 확률 p</span><span class="hint">0 – 1</span></label><div class="control__row"><input type="range" id="p" min="0" max="1" step="0.05" value="0.5"><input type="number" data-for="p" step="0.05" aria-label="지름길 성공 확률 p 값"></div></div><div class="control accent-red"><label class="control__label" for="bad"><span class="name">절벽에 떨어지면 V</span><span class="hint">−30 – 0</span></label><div class="control__row"><input type="range" id="bad" min="-30" max="0" step="1" value="-20"><input type="number" data-for="bad" step="1" aria-label="절벽에 떨어지면 V 값"></div></div><div class="control accent-gray"><label class="control__label" for="safe"><span class="name">우회로의 V</span><span class="hint">−10 – 0</span></label><div class="control__row"><input type="range" id="safe" min="-10" max="0" step="0.5" value="-2"><input type="number" data-for="safe" step="0.5" aria-label="우회로의 V 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 반반의 확률로 절벽에 떨어지는데도 낙관적인 값은 −0.69입니다. 평균은 −10입니다. 우회로는 −2이므로 두 방법의 결정이 반대입니다.</li>
+        <li><b>지름길을 고를 확률</b>은 낙관적으로 78.7%, 평균으로 0.03%입니다.</li>
+        <li><b>실패 벌점을 −30으로 바꿔도</b> 낙관적인 값은 −0.69 그대로입니다.</li>
+        <li><b>왜 이런가.</b> 질문이 “끝까지 최적이었다고 할 때 무엇을 했을까”이기 때문입니다. 끝까지 최적이었다면 떨어지지 않았다는 뜻이므로, dynamics까지 운 좋은 쪽으로 바꿔 생각합니다. 조건을 붙인 뒤의 성공 확률이 거의 100%로 표시됩니다.</li>
+        <li><b>해결은 다음 강의입니다.</b> 교수는 variational inference로 이 문제를 고친다고 예고했습니다.</li>
+        <li><b>모델.</b> 성공하면 V = 0인 한 단계 선택 문제입니다. 숫자는 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      const pct = (p, d) => fmt(100 * p, d === undefined ? 1 : d) + '%';
+
+      const ctl = { p: RLW.control('p', update), bad: RLW.control('bad', update), safe: RLW.control('safe', update) };
+      function compute() { const p = ctl.p.get(), bad = ctl.bad.get(), safe = ctl.safe.get(); return { p, bad, safe, ...M.optimistic(p, 0, bad, safe) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 2), pp = fmt(r.p, 2), q = fmt(1 - r.p, 2);
+        $('e1').textContent = pp + ' × 0 + ' + q + ' × (' + fmt(r.bad, 0) + ') = ' + f(r.mean); $('e2').textContent = 'log(' + pp + ' × e⁰ + ' + q + ' × exp(' + fmt(r.bad, 0) + ')) = ' + f(r.opt);
+        $('stats').innerHTML = stat('평균 E[V]', f(r.mean), 'green') + stat('낙관적 log E[exp V]', f(r.opt), 'red') + stat('우회로', f(r.safe)) + stat('조건을 붙인 뒤의 성공 확률', pct(r.postOk));
+        const eq = (x) => Math.abs(x - r.safe) < 1e-9, tie = eq(r.mean) || eq(r.opt), o = r.opt > r.safe && !eq(r.opt), m = r.mean > r.safe && !eq(r.mean);
+        say(Math.abs(r.opt - r.mean) < 0.005 ? '두 값이 같습니다. 결과가 정해져 있으면 낙관할 것이 없습니다.' : tie ? (eq(r.mean) ? '평균' : '낙관적인 값') + '으로는 지름길과 우회로가 동률입니다. ' + (eq(r.mean) ? '낙관적으로' : '평균으로') + ' 계산하면 ' + ((eq(r.mean) ? o : m) ? '지름길이' : '우회로가') + ' 낫다고 나옵니다.' : o && !m ? '⚠ 평균으로는 우회로가 낫지만, 낙관적으로 계산하면 지름길이 낫다고 나옵니다.' : '낙관적인 값이 평균보다 ' + f(r.opt - r.mean) + ' 높습니다. 이번에는 두 방법의 결정이 같습니다.', o && !m && !tie);
+        const lo = Math.min(-10, r.bad);
+        RLW.xyChart($('c'), { width: wOf('c'), height: 230, xDomain: [0, 1], yDomain: [lo - 1, 1], xLabel: '지름길 성공 확률 p', yLabel: '값', xFormat: (v) => fmt(v, 1), yFormat: (v) => fmt(v, 0), curves: [{ fn: (p) => M.optimistic(p, 0, r.bad, r.safe).mean, className: 'stroke-green' }, { fn: (p) => M.optimistic(p, 0, r.bad, r.safe).opt, className: 'stroke-red', samples: 400 }], hlines: [{ y: r.safe, className: 'stroke-gray' }], points: [{ x: r.p, y: r.mean, className: 'fill-green' }, { x: r.p, y: r.opt, className: 'fill-red' }] });
+        RLW.barChart($('b'), [{ label: '평균으로 계산', value: r.piMean, valueLabel: pct(r.piMean, 2), className: 'fill-green' }, { label: '낙관적으로 계산', value: r.piOpt, valueLabel: pct(r.piOpt, 1), className: 'fill-red' }], { width: wOf('b'), height: 230, domain: [0, 1] });
+      }
+      $('worse').addEventListener('click', () => ctl.bad.set(-30)); $('det').addEventListener('click', () => ctl.p.set(1));
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

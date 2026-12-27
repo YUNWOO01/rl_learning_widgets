@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diffusion as a Many-Layer VAE · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="왼쪽과 오른쪽으로 갈라진 1차원 행동 분포를 diffusion으로 만들며, 한 번에 noise를 걷으면 가운데 나무로 가고 여러 단계로 걷으면 두 봉우리가 살아나는 과정을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html" aria-current="page">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 6 · 슬라이드 17</div>
+      <h1>Diffusion as a Many-Layer VAE</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — z가 여러 개인 VAE</h2>
+      <p>Diffusion에서 데이터에 없는 변수는 중간 단계의 noise 섞인 행동 전부입니다. 이것들을 z로 보면 층이 많은 VAE가 됩니다. Homework 1의 flow matching과 방향만 반대입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Diffusion as a Many-Layer VAE widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Noise를 섞는 과정이 q(encoder), 걷어 내는 과정이 p(decoder)입니다. 한 단계마다 단순한 Gaussian이어도 여러 번 쌓으면 복잡한 분포가 됩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>τ = 1(noise)에서 τ = 0(행동)으로 가는 경로를 따라간다.</li><li>단계 수에 따라 최종 분포가 달라짐을 본다.</li><li>한 단계의 출력은 평균에 가까움을 확인한다.</li></ul>
+      </div>
+      <div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">경로 24개: noise → 행동</div><svg class="viz" id="p" role="img" aria-label="noise를 걷어 내는 경로"></svg><div class="legend"><span class="legend__item t-blue">━ 행동 a가 바뀌는 경로</span><span class="legend__item t-red">▮ 나무</span></div></div><div class="panel"><div class="panel__title">지금 단계의 분포 (2,000개)</div><svg class="viz" id="h" role="img" aria-label="현재 단계의 히스토그램"></svg><div class="legend"><span class="legend__item t-blue">▮ 만든 표본</span><span class="legend__item t-orange">━ 진짜 행동 분포</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="play">▶ Play</button><button type="button" class="btn" id="again">noise 다시 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-blue"><label class="control__label" for="N"><span class="name">단계 수 N</span><span class="hint">1 – 50</span></label><div class="control__row"><input type="range" id="N" min="1" max="50" step="1" value="10"><input type="number" data-for="N" step="1" aria-label="단계 수 N 값"></div></div><div class="control accent-green"><label class="control__label" for="k"><span class="name">걷어 낸 단계</span><span class="hint">0 – N</span></label><div class="control__row"><input type="range" id="k" min="0" max="10" step="1" value="10"><input type="number" data-for="k" step="1" aria-label="걷어 낸 단계 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>N = 1.</b> 모든 행동이 0 근처, 즉 나무로 갑니다. Noise만 보고 한 번에 맞히려니 왼쪽과 오른쪽의 평균을 내기 때문입니다.</li>
+        <li><b>N을 늘리면</b> 나무에 닿는 비율이 2단계 24.9%, 5단계 2.0%, 10단계 0.2%로 줄어듭니다. 표본 2,000개로 잰 값입니다.</li>
+        <li><b>일반 VAE는 한 층으로도 봉우리 둘을 만듭니다.</b> <a href="conditional-vae-policy.html">⑤</a>처럼 encoder를 학습하기 때문입니다. Diffusion의 q는 noise를 섞는 고정된 과정이라 층이 많아야 합니다.</li>
+        <li><b>표기.</b> 강의처럼 diffusion 방식으로 a₁이 noise, a₀이 최종 행동입니다. Flow matching은 반대입니다.</li>
+        <li><b>모델.</b> 행동은 ±1 근처 표준편차 0.15의 두 봉우리입니다. 신경망 대신 정확한 E[a₀|a_τ]를 씁니다. Noise schedule은 cosine 모양으로 직접 정했습니다. 단계 수가 10 정도면 봉우리의 폭이 진짜보다 조금 좁게 나옵니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      const pct = (p, d) => fmt(100 * p, d === undefined ? 1 : d) + '%';
+
+      let seed = 1, cache = null, key = ''; const S = 2000;
+      const ctl = { N: RLW.control('N', () => { player.pause(); syncK(true); update(); }), k: RLW.control('k', () => { player.pause(); update(); }) };
+      function syncK(full) { const N = Math.round(ctl.N.get()); $('k').max = String(N); document.querySelector('input[data-for="k"]').max = String(N); ctl.k.set(full ? N : Math.min(N, ctl.k.get()), true); }
+      const player = RLW.Player({ button: $('play'), interval: 350, onStart: () => { if (ctl.k.get() >= ctl.N.get()) { ctl.k.set(0, true); update(); } }, onTick: () => { const k = Math.min(ctl.N.get(), ctl.k.get() + 1); ctl.k.set(k, true); update(); return k < ctl.N.get(); } });
+      function compute() { const N = Math.round(ctl.N.get()), kk = N + '/' + seed; if (key !== kk) { key = kk; cache = M.diffRun(N, S, seed); } const k = Math.round(ctl.k.get()); return { N, k, tau: 1 - k / N, now: cache.paths.map((p) => p[k]), ...cache }; }
+      function update() {
+        const r = compute(), hit = r.now.filter((a) => Math.abs(a) < 0.3).length / S;
+        $('stats').innerHTML = stat('지금 τ', fmt(r.tau, 2)) + stat('왼쪽 (a < −0.3)', pct(r.now.filter((a) => a < -0.3).length / S), 'blue') + stat('오른쪽 (a > 0.3)', pct(r.now.filter((a) => a > 0.3).length / S), 'blue') + stat('나무에 닿는 비율', pct(hit), hit > 0.05 ? 'red' : 'green');
+        say(r.k < r.N ? (r.k === 0 ? '아직 순수한 noise입니다. 숨은 변수 a₁을 prior에서 뽑은 상태입니다.' : r.k + '단계를 걷어 냈습니다. 중간의 a도 모두 숨은 변수입니다.') : r.N === 1 ? '⚠ 한 번에 걷으면 왼쪽과 오른쪽의 평균으로 갑니다. 가운데는 나무입니다.' : r.N + '단계로 걷어 낸 결과입니다. 나무에 닿는 비율은 ' + pct(hit) + '입니다.', r.k === r.N && hit > 0.05);
+        const el = $('p'), c = RLW.xyChart(el, { width: wOf('p'), height: 240, xDomain: [0, 1], yDomain: [-3, 3], xLabel: '걷어 낸 정도 1 − τ (noise → 행동)', yLabel: '행동 a' });
+        svg('rect', { x: c.x(0.97), y: c.y(0.3), width: c.x(1) - c.x(0.97), height: c.y(-0.3) - c.y(0.3), class: 'fill-red', opacity: 0.6 }, el);
+        r.paths.slice(0, 24).forEach((p) => { svg('polyline', { points: p.slice(0, r.k + 1).map((a, i) => c.x(i / r.N).toFixed(1) + ',' + c.y(M.clamp(a, -3, 3)).toFixed(1)).join(' '), fill: 'none', class: 'stroke-blue', 'stroke-width': 1.3, opacity: 0.55 }, el); svg('circle', { cx: c.x(r.k / r.N), cy: c.y(M.clamp(p[r.k], -3, 3)), r: 2.8, class: 'fill-blue' }, el); });
+        const B = 48, h = M.histogram(r.now, -3, 3, B), d = h.counts.map((v) => v / S / h.w), e2 = $('h'), tr = (a) => 0.5 * (M.normPdf(a, -1, M.DIFF.d) + M.normPdf(a, 1, M.DIFF.d)), top = Math.max(1.5, ...d) * 1.08;
+        const q = RLW.xyChart(e2, { width: wOf('h'), height: 240, xDomain: [-3, 3], yDomain: [0, top], xLabel: '행동 a', yFormat: (v) => fmt(v, 1), bands: [{ x0: -0.3, x1: 0.3, className: 'fill-red-bg' }], curves: [{ fn: tr, className: 'stroke-orange', samples: 300 }] });
+        d.forEach((v, i) => { if (v) svg('rect', { x: q.x(-3 + i * h.w), y: q.y(v), width: Math.max(1, q.x(h.w) - q.x(0) - 1), height: q.y(0) - q.y(v), class: 'fill-blue', opacity: 0.55 }, e2); });
+      }
+      $('again').addEventListener('click', () => { player.pause(); seed += 1; update(); });
+      onReset(() => { player.pause(); seed = 1; ctl.N.reset(true); syncK(true); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

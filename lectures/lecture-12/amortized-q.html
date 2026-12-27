@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Three Ways to Store q · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="센서값 x에서 로봇의 진짜 위치 z를 추론하는 문제에서 q를 데이터마다 따로, 모두 하나로, encoder 하나로 두는 세 방법의 lower bound와 파라미터 수, 새 데이터에 대한 대응을 비교하는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html" aria-current="page">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 1 · 슬라이드 4–5</div>
+      <h1>Three Ways to Store q</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 데이터가 늘면 q도 늘어난다</h2>
+      <p>11강의 알고리즘은 데이터마다 μ<sub>i</sub>, σ<sub>i</sub>를 저장합니다. 12강은 x를 넣으면 μ와 σ가 나오는 함수 하나로 바꿉니다. 하한 자체의 뜻은 <a href="../lecture-11/elbo-kl-gap.html">11강 ELBO + KL</a>에서 다룹니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Three Ways to Store q widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 어떤 q를 써도 ℒ은 유효한 하한입니다. 하지만 모두 같은 q를 쓰면 하한이 느슨하고, 데이터마다 따로 두면 파라미터가 끝없이 늡니다. Encoder는 둘의 장점을 합칩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>공유한 q도 유효한 하한이지만 간격이 큼을 본다.</li><li>Encoder의 파라미터 수가 데이터 수와 무관함을 확인한다.</li><li>처음 보는 x에 바로 답할 수 있는 방법을 구분한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-blue"><var>q</var><sub>φ</sub>(<var>z</var>|<var>x</var>)</span> = 𝒩(<var>w</var><var>x</var> + <var>b</var>, <var>σ</var>²) &nbsp; <span id="e1"></span></div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">데이터마다의 posterior와 q</div><svg class="viz" id="c" role="img" aria-label="x마다 posterior와 q의 평균과 폭"></svg><div class="legend"><span class="legend__item t-orange">┃ 진짜 posterior 평균 ± σ</span><span class="legend__item t-blue">┃ q 평균 ± σ</span><span class="legend__item t-red">╌ 새 데이터</span></div></div><div class="panel"><div class="panel__title">q에 필요한 파라미터 수</div><svg class="viz" id="n" role="img" aria-label="데이터 수에 따른 파라미터 수"></svg><div class="legend"><span class="legend__item t-red">━ 데이터마다 따로</span><span class="legend__item t-gray">━ 모두 하나</span><span class="legend__item t-green">━ encoder</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="m" role="group" aria-label="q를 두는 방법"><button type="button" data-v="each" aria-pressed="false">데이터마다 따로</button><button type="button" data-v="shared" aria-pressed="false">모두 하나</button><button type="button" data-v="encoder" aria-pressed="true">encoder</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-blue"><label class="control__label" for="k"><span class="name">encoder 학습 step</span><span class="hint">0 – 100</span></label><div class="control__row"><input type="range" id="k" min="0" max="100" step="1" value="20"><input type="number" data-for="k" step="1" aria-label="encoder 학습 step 값"></div></div><div class="control accent-blue"><label class="control__label" for="nn"><span class="name">데이터 수 N</span><span class="hint">3 – 60</span></label><div class="control__row"><input type="range" id="nn" min="3" max="60" step="1" value="6"><input type="number" data-for="nn" step="1" aria-label="데이터 수 N 값"></div></div><div class="control accent-red"><label class="control__label" for="xn"><span class="name">새 데이터 x</span><span class="hint">−3 – 3</span></label><div class="control__row"><input type="range" id="xn" min="-3" max="3" step="0.1" value="2.5"><input type="number" data-for="xn" step="0.1" aria-label="새 데이터 x 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(데이터 6개).</b> 평균 log p(x)는 −1.686입니다. 모두 하나의 q를 쓰면 ℒ은 −4.285로 2.600 낮습니다. 데이터마다 따로 두면 간격이 0입니다.</li>
+        <li><b>Encoder를 0 → 5 → 20 step 학습해 보세요.</b> 간격이 3.817 → 0.072 → 0.001로 줄어듭니다.</li>
+        <li><b>Encoder가 항상 정확한 것은 아닙니다.</b> 이 모델은 진짜 posterior의 평균이 x의 직선이라 직선 encoder로 충분합니다. 실제로는 신경망을 쓰고, 신경망이 표현하지 못한 만큼 간격이 남습니다.</li>
+        <li><b>공유한 q의 모양.</b> θ를 고정한 이 예에서 최적의 공유 q는 posterior 평균들의 한가운데에 놓인 좁은 분포입니다.</li>
+        <li><b>모델.</b> z ~ 𝒩(0, 1), x|z ~ 𝒩(z, 0.5²)의 설명용 모델입니다. 강의의 수치가 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function segCtl(id, cb) { const el = $(id), bs = [...el.querySelectorAll('button')], init = bs.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.v; let v = init; const set = (x) => { v = x; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === x))); }; bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(v); })); return { get: () => v, set, reset: () => set(init) }; }
+
+      const BASE = [-2, -1.2, -0.5, 0.3, 0.9, 1.8], S = 0.5, ext = (() => { const r = M.makeRng(5); return Array.from({ length: 60 }, () => M.clamp(M.randn(r) * Math.sqrt(1 + S * S), -3, 3)); })();
+      const mode = segCtl('m', update), ctl = { k: RLW.control('k', update), nn: RLW.control('nn', update), xn: RLW.control('xn', update) };
+      function compute() { const N = Math.round(ctl.nn.get()), data = BASE.concat(ext).slice(0, N), K = Math.round(ctl.k.get()); return { N, K, mode: mode.get(), xn: ctl.xn.get(), ...M.amortFit(data, S, mode.get(), K) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 3), q = r.q(r.xn), nw = M.lgElbo(r.xn, q.mu, q.sd, S);
+        $('e1').textContent = r.phi ? 'w = ' + f(r.phi.w) + ', b = ' + f(r.phi.b) + ', σ = ' + f(r.phi.sd) : '(지금은 encoder를 쓰지 않음)';
+        $('stats').innerHTML = stat('평균 log p(x)', f(r.logp), 'green') + stat('평균 ℒ', f(r.elbo), 'blue') + stat('평균 간격 KL', f(r.gap), 'red') + stat('q의 파라미터 수', String(r.params));
+        const ne = '새 데이터 x = ' + fmt(r.xn, 1) + ': ';
+        say(r.mode === 'each' ? '간격은 0이지만 파라미터가 2 × ' + r.N + ' = ' + r.params + '개입니다. ' + ne + '저장된 μ, σ가 없어 최적화를 새로 해야 합니다.' : r.mode === 'shared' ? '유효한 하한이지만 ' + f(r.gap) + '만큼 느슨합니다. ' + ne + '같은 q를 그대로 쓰므로 간격이 ' + f(nw.gap) + '입니다.' : '파라미터는 N과 무관하게 3개입니다. ' + ne + 'encoder가 바로 μ = ' + fmt(q.mu, 2) + ', σ = ' + fmt(q.sd, 2) + '을 냅니다 (간격 ' + f(nw.gap) + ').', r.gap > 1);
+        const el = $('c'), c = RLW.xyChart(el, { width: wOf('c'), height: 240, xDomain: [-3.3, 3.3], yDomain: [-3.2, 3.2], xLabel: '센서값 x', yLabel: '진짜 위치 z', vlines: [{ x: r.xn, className: 'stroke-red' }] });
+        const bar = (x, m, s, k, dx) => { svg('line', { x1: c.x(x) + dx, x2: c.x(x) + dx, y1: c.y(m - s), y2: c.y(m + s), class: 'stroke-' + k, 'stroke-width': r.N > 25 ? 1.5 : 3, 'stroke-linecap': 'round' }, el); svg('circle', { cx: c.x(x) + dx, cy: c.y(m), r: r.N > 25 ? 2 : 3.5, class: 'fill-' + k }, el); };
+        const dx = r.N > 25 ? 1.5 : 3; r.rows.forEach((d) => { bar(d.x, d.post.mean, d.post.sd, 'orange', -dx); bar(d.x, d.mu, d.sd, 'blue', dx); });
+        if (r.mode !== 'each') bar(r.xn, q.mu, q.sd, 'blue', dx);
+        RLW.xyChart($('n'), { width: wOf('n'), height: 240, xDomain: [0, 60], yDomain: [0, 125], xLabel: '데이터 수 N', yFormat: (v) => fmt(v, 0), curves: [{ fn: (n) => 2 * n, className: 'stroke-red' }, { fn: () => 3.6, className: 'stroke-green' }, { fn: () => 1.6, className: 'stroke-gray' }], points: [{ x: r.N, y: r.params, className: r.mode === 'each' ? 'fill-red' : r.mode === 'shared' ? 'fill-gray' : 'fill-green', label: String(r.params) + '개' }] });
+      }
+      onReset(() => { mode.reset(); Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1171,3 +1171,46 @@ test('L11: ELBO + KL = log p(x), gradient, entropy 항, q·θ 번갈아 최적�
   const bad = M.altEval(D, M.altThetaStep(D, th, q), q, 0.5); assert.ok(bad.L > a.L && bad.logp < a.logp); // 느슨한 bound: ℒ↑인데 log p↓
   for (let i = 0; i < 6; i++) { q = M.altQStep(D, th, q, 0.5, 1); const b = M.altEval(D, th, q, 0.5); close(b.kl, 0, 1e-9); close(b.logp, a.logp, 1e-12); th = M.altThetaStep(D, th, q); a = M.altEval(D, th, q, 0.5); assert.ok(a.L >= b.L - 1e-12 && a.logp >= b.logp - 1e-12 && a.kl >= -1e-12); }
 });
+
+test('L12: amortized q, PG vs reparam, VAE 계산 그래프', () => {
+  const D = [-2, -1.2, -0.5, 0.3, 0.9, 1.8], h = 1e-5;
+  for (const x of [-2, 0.3, 2.5]) { const p = M.lgPosterior(x, 0.5), e = M.lgElbo(x, p.mean, p.sd, 0.5); close(e.elbo, e.logp, 1e-12); for (const [m, s] of [[0, 1], [1, 0.2], [-2, 1.5]]) { const r = M.lgElbo(x, m, s, 0.5); close(r.gap, M.gaussKL(m, s, p.mean, p.sd), 1e-10); close(r.elbo, r.rec - r.klPrior, 1e-12); } }
+  const each = M.amortFit(D, 0.5, 'each', 0), sh = M.amortFit(D, 0.5, 'shared', 0), en = M.amortFit(D, 0.5, 'encoder', 100);
+  close(each.gap, 0, 1e-12); assert.equal(each.params, 12); assert.equal(sh.params, 2); assert.equal(en.params, 3); close(sh.gap, 2.6, 1e-3); close(en.gap, 0, 1e-3); close(en.phi.w, 0.8, 1e-3);
+  const m0 = sh.rows[0].mu, s0 = sh.rows[0].sd, J = (m, s) => D.reduce((a, x) => a + M.lgElbo(x, m, s, 0.5).elbo, 0); for (const [m, s] of [[m0 + 0.05, s0], [m0 - 0.05, s0], [m0, s0 * 1.05], [m0, s0 * 0.95]]) assert.ok(J(m, s) < J(m0, s0)); // 공유 q의 최적성
+  for (const n of [3, 60]) for (const K of [0, 7, 100]) assert.ok(Number.isFinite(M.amortFit(Array.from({ length: n }, (_, i) => -3 + (6 * i) / (n - 1)), 0.5, 'encoder', K).elbo));
+  for (const [mu, sd] of [[0, 0.5], [1, 0.3], [-2, 1]]) for (const b of [false, true]) { const r = M.gradCompare({ x: 1.5, s: 0.5, mu, sd, M: 1, R: 60000, seed: 3, baseline: b }); close(r.pgS.mean, r.truth, 4 * r.sdPg / Math.sqrt(60000)); close(r.rpS.mean, r.truth, 0.05); close(r.pgS.sd / r.sdPg, 1, 0.05); close(r.rpS.sd / r.sdRp, 1, 0.02); }
+  const g = M.gradCompare({ x: 1.5, s: 0.5, mu: 0, sd: 0.5, M: 1, R: 10, seed: 1, baseline: false }); close(g.truth, 6); close(g.sdRp, 2.5); close(g.sdPg, 17.537, 1e-3);
+  const o = { x: 1.5, w: 0.8, sd: 0.5, eps: -0.4, a: 1, s: 0.5 }, v = M.vaeGraph(o), L = (k, d) => M.vaeGraph({ ...o, [k]: o[k] + d }).elbo;
+  close(v.elbo, -1.764, 1e-3); close(v.dW, (L('w', h) - L('w', -h)) / (2 * h), 1e-6); close(v.dSd, (L('sd', h) - L('sd', -h)) / (2 * h), 1e-6); close(v.dA, (L('a', h) - L('a', -h)) / (2 * h), 1e-6);
+  const rng = M.makeRng(9); let s = 0; for (let i = 0; i < 40000; i++) s += M.vaeGraph({ ...o, eps: M.randn(rng) }).elbo / 40000; close(s, v.elboExact, 0.02); assert.ok(v.elboExact <= v.logp);
+});
+
+test('L12: KL 항과 prior sampling, conditional VAE, diffusion', () => {
+  const r1 = M.vae5Train(1), r0 = M.vae5Train(0), r6 = M.vae5Train(6); assert.ok(r0.hole > 0.2 && r1.hole < 0.02 && r6.hole < 0.01); assert.ok(r0.rmse < r1.rmse && r1.rmse < r6.rmse && r0.kl > r1.kl && r1.kl > r6.kl); assert.ok(r1.elbo > r0.elbo && r1.elbo > r6.elbo);
+  const a = M.vae5Eval([-1, -0.5, 0, 0.5, 1], [0.4, 0.4, 0.4, 0.4, 0.4], 1); close(a.agg.reduce((x, y) => x + y, 0) * 0.04, 1, 1e-6);
+  const e = 1e-4, mu = [-1, -0.5, 0.1, 0.5, 1], sd = [0.4, 0.3, 0.5, 0.4, 0.4], b = M.vae5Eval(mu, sd, 0.7), up = mu.slice(), dn = mu.slice(); up[1] += e; dn[1] -= e; close((M.vae5Eval(up, sd, 0.7).obj - M.vae5Eval(dn, sd, 0.7).obj) / (2 * e), b.gMu[1] / 5, 1e-3); // decoder가 최적이라 포락선 정리로 일치
+  for (const y of [-1.8, -1, 0, 0.3, 1.8]) { const q = M.cvEncode('tree', y); assert.ok(q.elbo <= q.logp + 1e-9 && q.kl >= -1e-9); } close(M.cvEncode('tree', -1).mu, -M.cvEncode('tree', 1).mu, 0.02);
+  const op = M.cvEncode('open', 0.3); close(op.kl, 0, 1e-6); close(op.elbo, op.logp, 1e-6); close(M.cvHit('tree'), 0.103, 1e-3); close(M.cvSingle('tree').hit, 0.24, 1e-3);
+  const S = M.cvSamples('tree', 40000, 2); close(S.filter((q) => Math.abs(q.y) < 0.3).length / 40000, M.cvHit('tree'), 0.01);
+  const d1 = M.diffRun(1, 2000, 1), d10 = M.diffRun(10, 2000, 1), d50 = M.diffRun(50, 4000, 1); assert.equal(d1.hit, 1); assert.ok(d10.hit < 0.01); close(d50.left, 0.5, 0.04); close(Math.sqrt(M.meanVar(d50.end.filter((x) => x > 0)).var), 0.15, 0.03);
+  close(M.diffAbar(0), 1); assert.ok(M.diffAbar(1) < 1e-3); close(M.diffDenoise(1.1, 1 - 1e-9), 1.1, 1e-3);
+});
+
+test('L12: 경로의 확률, backward·forward message가 전수 나열과 같다', () => {
+  for (const w of [M.LANE, { ...M.LANE, k: 0.3, tree: 3, goal: 1 }, { ...M.LANE, k: 0 }, { m: 3, T: 8, tt: 4, tree: 2, move: 0.5, goal: 1, start: 1, k: 1 }]) {
+    const e = M.laneTrajs(w), b = M.laneBackward(w, true), g = M.laneMarginal(w); close(e.trajs.reduce((s, x) => s + x.prob, 0), 1, 1e-9); close(b.V[1][w.start + w.m], e.logZ, 1e-9);
+    for (let t = 1; t <= w.T; t++) { const p = Array(2 * w.m + 1).fill(0); e.trajs.forEach((x) => { p[x.p[t - 1] + w.m] += x.prob; }); p.forEach((v, i) => close(v, g.P[t][i], 1e-9)); }
+    const x = e.trajs[5]; let pr = 1; for (let t = 1; t < w.T; t++) pr *= M.lanePolicy(b.Q[t][x.p[t - 1] + w.m], true)[x.p[t] - x.p[t - 1] + 1]; close(pr, x.prob, 1e-9); // policy의 곱 = 경로 확률
+    const hd = M.laneBackward(w, false); close(hd.V[1][w.start + w.m], e.trajs[0].R, 1e-9); for (let t = 1; t <= w.T; t++) hd.V[t].forEach((v, i) => assert.ok(b.V[t][i] >= v - 1e-12));
+  }
+  const e = M.laneTrajs(M.LANE); assert.equal(e.trajs.length, 517); close(e.trajs[0].prob, 0.0377, 1e-4); close(M.laneBackward(M.LANE, true).V[1][2], 1.279, 1e-3); close(M.laneBackward(M.LANE, false).V[1][2], -2, 1e-12);
+  const W = { m: 6, T: 13, tt: 0, tree: 0, move: 0.5, goal: 5, start: 0, k: 1 }, s = M.laneMarginal(W).sd; assert.equal(s.indexOf(Math.max(...s.slice(1))), 7); close(s[1], 0); close(s[7], 1.316, 1e-3);
+});
+
+test('L12: soft max, 낙관적 transition, action prior', () => {
+  for (const q of [[1, 2, 3], [-5, 5, 0], [1000, 2000, 3000], [0, 0, 0]]) for (const al of [0.02, 0.1, 1, 5]) { const r = M.softValue(q, al); close(r.pi.reduce((a, b) => a + b, 0), 1, 1e-6); assert.ok(r.V >= r.max - 1e-9 && r.V <= r.max + al * Math.log(3) + 1e-9); }
+  close(M.softValue([1, 2, 3], 1).V, 3.408, 1e-3); assert.ok(M.softValue([1000, 2000, 3000], 1).naiveOverflow); close(M.softValue([1, 2, 3], 5).V, 7.56, 1e-2);
+  for (const p of [0, 0.05, 0.5, 1]) for (const b of [-30, -1, 0]) { const r = M.optimistic(p, 0, b, -2); assert.ok(r.opt >= r.mean - 1e-12); if (p === 0 || p === 1 || b === 0) close(r.opt, r.mean, 1e-12); } close(M.optimistic(0.5, 0, -20, -2).opt, Math.log(0.5), 1e-6);
+  for (const w of [0.4, 1, 5, Infinity]) { const r = M.actionPrior([-1, -0.5, -0.8, 0, 0.2], w); close(r.V, r.Vt, 1e-12); r.piPrior.forEach((p, i) => close(p, r.piFold[i], 1e-12)); close(r.piFold.reduce((a, b) => a + b, 0), 1, 1e-12); if (w === Infinity) { r.piFold.forEach((p, i) => close(p, r.piNone[i], 1e-12)); close(r.V0 - r.V, Math.log(5), 1e-12); } }
+});

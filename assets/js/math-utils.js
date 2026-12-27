@@ -1894,6 +1894,155 @@
     return [wL > 1e-9 ? mL / wL : th[0], wR > 1e-9 ? mR / wR : th[1]];
   }
 
+  /* ================================================================ Lecture 12: amortized VI, VAE, diffusion, control as inference */
+  /** z ~ N(0,1), x|z ~ N(z, s²): posterior와 log p(x)를 정확히 아는 모델 */
+  function lgPosterior(x, s) { const c = 1 / (s * s) + 1; return { mean: x / (s * s) / c, sd: Math.sqrt(1 / c), logp: gaussLogPdf(x, 0, Math.sqrt(1 + s * s)) }; }
+  function lgElbo(x, mu, sd, s) {
+    const rec = -0.5 * Math.log(2 * Math.PI * s * s) - ((x - mu) ** 2 + sd * sd) / (2 * s * s), prior = -0.5 * Math.log(2 * Math.PI) - (mu * mu + sd * sd) / 2, H = entropyGauss(sd), logp = lgPosterior(x, s).logp;
+    return { rec, prior, H, klPrior: gaussKL(mu, sd, 0, 1), elbo: rec + prior + H, logp, gap: logp - rec - prior - H };
+  }
+  /** q를 저장하는 세 방법. each: 데이터마다 (μ_i, σ_i), shared: 하나, encoder: μ = w·x + b, σ 공통 (gradient ascent K step) */
+  function amortFit(data, s, method, K) {
+    const n = data.length, c = 1 / (s * s) + 1; let q, phi = null, params;
+    if (method === 'each') { q = (x) => { const p = lgPosterior(x, s); return { mu: p.mean, sd: p.sd }; }; params = 2 * n; }
+    else if (method === 'shared') { const m = data.reduce((a, x) => a + lgPosterior(x, s).mean, 0) / n; q = () => ({ mu: m, sd: Math.sqrt(1 / c) }); params = 2; }
+    else {
+      let w = 0, b = 0, l = 0; const lr = 0.5 / (c * Math.max(1, data.reduce((a, x) => a + x * x, 0) / n));
+      for (let k = 0; k < K; k++) { let gw = 0, gb = 0; data.forEach((x) => { const g = (x - (w * x + b)) / (s * s) - (w * x + b); gw += (g * x) / n; gb += g / n; }); const gl = 1 - Math.exp(2 * l) * c; w += lr * gw; b += lr * gb; l += lr * gl; }
+      phi = { w, b, sd: Math.exp(l) }; q = (x) => ({ mu: w * x + b, sd: Math.exp(l) }); params = 3;
+    }
+    const rows = data.map((x) => { const v = q(x); return { x, ...v, ...lgElbo(x, v.mu, v.sd, s), post: lgPosterior(x, s) }; }), avg = (k) => rows.reduce((a, r) => a + r[k], 0) / n;
+    return { rows, q, phi, params, elbo: avg('elbo'), logp: avg('logp'), gap: avg('gap') };
+  }
+
+  /** J(μ) = E_{z~N(μ,σ²)}[r(z)], r(z) = log p(x|z) + log p(z) 의 μ-gradient를 M개 샘플로 추정하는 실험을 R번 */
+  function gradCompare({ x, s, mu, sd, M, R, seed, baseline }) {
+    const rng = makeRng(seed), r = (z) => gaussLogPdf(x, z, s) + gaussLogPdf(z, 0, 1), dr = (z) => (x - z) / (s * s) - z, e = lgElbo(x, mu, sd, s), b = baseline ? e.rec + e.prior : 0, pg = [], rp = [];
+    for (let k = 0; k < R; k++) { let a = 0, c = 0; for (let j = 0; j < M; j++) { const z = mu + sd * randn(rng); a += ((z - mu) / (sd * sd)) * (r(z) - b); c += dr(z); } pg.push(a / M); rp.push(c / M); }
+    const st = (v) => { const t = meanVar(v); return { mean: t.mean, sd: Math.sqrt(t.var) }; }, c = 1 / (s * s) + 1;
+    // r(μ+σε) = r0 + g·σε − cσ²ε²/2 이므로 PG 한 샘플 (ε/σ)(r − b)의 분산은 정확히 계산된다
+    const g = dr(mu), r0 = r(mu) - b, A = -(c * sd * sd) / 2, varPg = (r0 * r0 + 6 * r0 * A + 15 * A * A + 3 * g * g * sd * sd) / (sd * sd) - g * g;
+    return { pg, rp, truth: g, pgS: st(pg), rpS: st(rp), sdPg: Math.sqrt(varPg / M), sdRp: Math.sqrt((c * c * sd * sd) / M) };
+  }
+
+  /** VAE 계산 그래프 한 번: encoder μ = w·x, σ → z = μ + εσ → decoder 평균 a·z, 표준편차 s. forward와 backward */
+  function vaeGraph({ x, w, sd, eps, a, s }) {
+    const mu = w * x, z = mu + eps * sd, xhat = a * z, rec = gaussLogPdf(x, xhat, s), kl = gaussKL(mu, sd, 0, 1);
+    const dz = (a * (x - xhat)) / (s * s), dMuRec = dz, dSdRec = eps * dz, dMuKl = -mu, dSdKl = -(sd - 1 / sd);
+    const recExact = -0.5 * Math.log(2 * Math.PI * s * s) - ((x - a * mu) ** 2 + a * a * sd * sd) / (2 * s * s), logp = gaussLogPdf(x, 0, Math.sqrt(a * a + s * s));
+    return { mu, sd, eps, z, xhat, rec, kl, elbo: rec - kl, elboExact: recExact - kl, logp, dz, dMuRec, dSdRec, dMuKl, dSdKl, dMu: dMuRec + dMuKl, dSd: dSdRec + dSdKl, dW: (dMuRec + dMuKl) * x, dA: (z * (x - xhat)) / (s * s) };
+  }
+
+  /** 데이터 5개짜리 작은 VAE. q_i = N(μ_i, σ_i²), decoder 평균은 그때그때 최적값 m(z) = Σ q_j x_j / Σ q_j, 출력 표준편차 s 고정.
+   *  목적함수: 평균_i [E_q log N(x_i; m(z), s²) − w·KL(q_i ‖ N(0,1))] (w = 1이 강의의 ℒ) */
+  const VAE5 = { x: [-2, -1, 0, 1, 2], s: 0.5, lo: -8, hi: 8, n: 400 };
+  function vae5Eval(mu, sd, w) {
+    const { x, s, lo, hi, n } = VAE5, h = (hi - lo) / n, K = x.length, z = [], m = [], agg = [], Q = x.map(() => []);
+    for (let i = 0; i <= n; i++) { const zz = lo + i * h, lq = x.map((_, k) => gaussLogPdf(zz, mu[k], sd[k])), t = logSumExp(lq); let mm = 0; lq.forEach((l, k) => { Q[k].push(Math.exp(l)); mm += Math.exp(l - t) * x[k]; }); z.push(zz); m.push(mm); agg.push(Math.exp(t) / K); }
+    let rec = 0, mse = 0, kl = 0, hole = 0; const gMu = [], gLs = [];
+    for (let k = 0; k < K; k++) {
+      let gm = 0, gl = 0;
+      for (let i = 0; i <= n; i++) {
+        const q = Q[k][i] * h, d = x[k] - m[i], f = -(d * d) / (2 * s * s), u = (z[i] - mu[k]) / sd[k]; mse += (q * d * d) / K; rec += (q * (f - 0.5 * Math.log(2 * Math.PI * s * s))) / K;
+        gm += (q * f * u) / sd[k]; gl += q * f * (u * u - 1);
+      }
+      kl += gaussKL(mu[k], sd[k], 0, 1) / K; gMu.push(gm - w * mu[k]); gLs.push(gl - w * (sd[k] * sd[k] - 1));
+    }
+    z.forEach((v, i) => { const p = normPdf(v, 0, 1); if (agg[i] < 0.1 * p) hole += p * h; });
+    return { z, m, agg, rec, rmse: Math.sqrt(mse), kl, elbo: rec - kl, obj: rec - w * kl, hole, gMu, gLs };
+  }
+  function vae5Train(w, steps = 1200, lr = 0.02) {
+    let mu = VAE5.x.map((x) => 0.4 * x), sd = VAE5.x.map(() => 0.5);
+    for (let t = 0; t < steps; t++) { const r = vae5Eval(mu, sd, w), c = (g) => clamp(g, -3, 3); mu = mu.map((v, k) => v + lr * c(r.gMu[k])); sd = sd.map((v, k) => clamp(v * Math.exp(lr * c(r.gLs[k])), 0.05, 3)); }
+    return { mu, sd, ...vae5Eval(mu, sd, w) };
+  }
+
+  /** Conditional VAE policy. 상태 tree: decoder 평균 tanh(k·z), 상태 open: 평균 0. 행동 = 옆으로 비키는 거리 y */
+  const CV = { k: 4, s: 0.4, sOpen: 0.2 };
+  function cvMean(state, z) { return state === 'tree' ? Math.tanh(CV.k * z) : 0; }
+  function cvSd(state) { return state === 'tree' ? CV.s : CV.sOpen; }
+  function cvElbo(state, y, mu, sd) { let rec = 0; EPS_NODES.forEach(([e, w]) => { rec += w * gaussLogPdf(y, cvMean(state, mu + sd * e), cvSd(state)); }); const kl = gaussKL(mu, sd, 0, 1); return { rec, kl, elbo: rec - kl }; }
+  function cvLogp(state, y) { const v = []; EPS_NODES.forEach(([e, w]) => v.push(Math.log(w) + gaussLogPdf(y, cvMean(state, e), cvSd(state)))); return logSumExp(v); }
+  /** 가장 좋은 Gaussian q(z|state, y): 좁혀 가는 격자 탐색 */
+  function cvEncode(state, y) {
+    let best = null, cm = 0, cs = 0.8, rm = 2, rs = 0.75;
+    for (let it = 0; it < 6; it++) { const m0 = cm, s0 = cs; for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) { const m = m0 + (rm * i) / 10, sd = s0 + (rs * j) / 10; if (sd < 0.03) continue; const r = cvElbo(state, y, m, sd); if (!best || r.elbo > best.elbo + 1e-12) best = { mu: m, sd, ...r }; } cm = best.mu; cs = best.sd; rm /= 4; rs /= 4; }
+    return { ...best, logp: cvLogp(state, y) };
+  }
+  function cvHit(state, h = 0.3) { let p = 0; const n = 200; for (let i = 0; i <= n; i++) p += ((i === 0 || i === n ? 0.5 : 1) * 2 * h / n) * Math.exp(cvLogp(state, -h + (2 * h * i) / n)); return p; }
+  /** 전체 행동 분포와 평균·분산이 같은 Gaussian 하나 */
+  function cvSingle(state, h = 0.3) { let v = 0; EPS_NODES.forEach(([e, w]) => { v += w * cvMean(state, e) ** 2; }); const sd = Math.sqrt(v + cvSd(state) ** 2); let p = 0; const n = 200; for (let i = 0; i <= n; i++) p += ((i === 0 || i === n ? 0.5 : 1) * 2 * h / n) * normPdf(-h + (2 * h * i) / n, 0, sd); return { sd, hit: p }; }
+  function cvSamples(state, N, seed) { const r = makeRng(seed); return Array.from({ length: N }, () => { const z = randn(r), m = cvMean(state, z); return { z, m, y: m + cvSd(state) * randn(r) }; }); }
+
+  /** 1차원 diffusion. 행동 a0 ~ ½N(−1, d²) + ½N(1, d²), a_τ = √ᾱ a0 + √(1−ᾱ) ε. 정확한 E[a0|a_τ]로 N번 거꾸로 걷는다 (DDPM, 분산은 q의 posterior) */
+  const DIFF = { d: 0.15 };
+  function diffAbar(tau) { return Math.cos((Math.PI / 2) * 0.99 * tau) ** 2; }
+  function diffDenoise(a, ab) {
+    const v = ab * DIFF.d ** 2 + 1 - ab, r = Math.sqrt(ab), l = [-1, 1].map((c) => gaussLogPdf(a, r * c, Math.sqrt(v))), t = logSumExp(l);
+    return [-1, 1].reduce((s, c, i) => s + Math.exp(l[i] - t) * (c + ((r * DIFF.d ** 2) / v) * (a - r * c)), 0);
+  }
+  function diffRun(N, S, seed) {
+    const rng = makeRng(seed), paths = Array.from({ length: S }, () => [randn(rng)]);
+    for (let i = N; i >= 1; i--) {
+      const ab = diffAbar(i / N), abp = diffAbar((i - 1) / N), al = ab / abp, be = 1 - al, va = ((1 - abp) / (1 - ab)) * be;
+      paths.forEach((p) => { const a = p[p.length - 1], a0 = diffDenoise(a, ab); p.push(((Math.sqrt(abp) * be) / (1 - ab)) * a0 + ((Math.sqrt(al) * (1 - abp)) / (1 - ab)) * a + Math.sqrt(va) * randn(rng)); });
+    }
+    const end = paths.map((p) => p[p.length - 1]);
+    return { paths, end, hit: end.filter((a) => Math.abs(a) < 0.3).length / S, left: end.filter((a) => a < -0.3).length / S, right: end.filter((a) => a > 0.3).length / S };
+  }
+
+  /** 나무를 도는 로봇의 차선 세계. 시점 t = 1..T, 좌우 위치 o = −m..m, 행동 −1/0/+1 (다음 위치 o + a), 마지막 시점에는 행동이 없다.
+   *  보상: −move·|a|, 나무(시점 tt, 위치 0) −tree, 마지막 −goal·|o|. 벽을 넘는 행동은 할 수 없다. k는 보상 전체의 배율 */
+  const LANE = { m: 2, T: 7, tt: 4, tree: 10, move: 1, goal: 4, start: 0, k: 1 };
+  const LANE_A = [-1, 0, 1];
+  function laneR(w, t, o, a) { return -w.k * ((t < w.T ? w.move * Math.abs(a) : 0) + (t === w.tt && o === 0 ? w.tree : 0) + (t === w.T ? w.goal * Math.abs(o) : 0)); }
+  /** backward: V[t][o+m], Q[t][o+m][a]. soft면 V = log Σ exp Q, hard면 max Q */
+  function laneBackward(w, soft) {
+    const V = [], Q = [], n = 2 * w.m + 1;
+    V[w.T] = Array.from({ length: n }, (_, i) => laneR(w, w.T, i - w.m, 0));
+    for (let t = w.T - 1; t >= 1; t--) {
+      Q[t] = Array.from({ length: n }, (_, i) => LANE_A.map((a) => (i + a < 0 || i + a >= n ? -Infinity : laneR(w, t, i - w.m, a) + V[t + 1][i + a])));
+      V[t] = Q[t].map((q) => (soft ? logSumExp(q) : Math.max(...q)));
+    }
+    return { V, Q };
+  }
+  function lanePolicy(q, soft) { if (soft) { const v = logSumExp(q); return q.map((x) => Math.exp(x - v)); } const m = Math.max(...q), c = q.filter((x) => x > m - 1e-9).length; return q.map((x) => (x > m - 1e-9 ? 1 / c : 0)); }
+  /** forward: α_t(o) = p(s_t | O_{1:t−1}). 시점마다 합이 1이 되게 나눈다 */
+  function laneForward(w) {
+    const n = 2 * w.m + 1, A = []; A[1] = Array(n).fill(0); A[1][w.start + w.m] = 1;
+    for (let t = 1; t < w.T; t++) { const q = Array(n).fill(0); A[t].forEach((p, i) => LANE_A.forEach((a) => { if (i + a >= 0 && i + a < n) q[i + a] += p * Math.exp(laneR(w, t, i - w.m, a)); })); const z = q.reduce((x, y) => x + y, 0); A[t + 1] = q.map((x) => x / z); }
+    return A;
+  }
+  function laneMarginal(w) {
+    const { V } = laneBackward(w, true), A = laneForward(w), P = [], sd = [];
+    for (let t = 1; t <= w.T; t++) { const l = A[t].map((a, i) => (a > 0 ? Math.log(a) : -Infinity) + V[t][i]), z = logSumExp(l); P[t] = l.map((x) => Math.exp(x - z)); sd[t] = distSd(P[t], w.m); }
+    return { A, V, P, sd };
+  }
+  function distSd(p, m) { const e = p.reduce((s, x, i) => s + x * (i - m), 0); return Math.sqrt(p.reduce((s, x, i) => s + x * (i - m - e) ** 2, 0)); }
+  /** 가능한 경로를 모두 나열하고 p(τ|O) = exp(Σr)/Z */
+  function laneTrajs(w) {
+    const out = []; (function go(p, R) { const t = p.length, o = p[t - 1]; if (t === w.T) { out.push({ p: p.slice(), R: R + laneR(w, t, o, 0) }); return; } LANE_A.forEach((a) => { if (Math.abs(o + a) <= w.m) { p.push(o + a); go(p, R + laneR(w, t, o, a)); p.pop(); } }); })([w.start], 0);
+    const Z = logSumExp(out.map((x) => x.R)); out.forEach((x) => { x.prob = Math.exp(x.R - Z); }); out.sort((a, b) => b.R - a.R);
+    const sum = (f) => out.filter(f).reduce((s, x) => s + x.prob, 0);
+    return { trajs: out, logZ: Z, crash: sum((x) => x.p[w.tt - 1] === 0), left: sum((x) => x.p[w.tt - 1] < 0), right: sum((x) => x.p[w.tt - 1] > 0), goal: sum((x) => x.p[w.T - 1] === 0) };
+  }
+
+  /** soft max: V = α log Σ exp(Q/α), π = exp((Q − V)/α) */
+  function softValue(q, al) { const V = al * logSumExp(q.map((x) => x / al)), mx = Math.max(...q); return { V, max: mx, mean: q.reduce((a, b) => a + b, 0) / q.length, pi: q.map((x) => Math.exp((x - V) / al)), naiveOverflow: !Number.isFinite(q.reduce((a, x) => a + Math.exp(x / al), 0)) }; }
+
+  /** 확률적 전이의 backup: 평균 E[V]와 낙관적 log E[exp V]. 우회로는 확정 가치 safe */
+  function optimistic(p, vOk, vBad, safe) {
+    const opt = logSumExp([p > 0 ? Math.log(p) + vOk : -Infinity, p < 1 ? Math.log(1 - p) + vBad : -Infinity]), mean = p * vOk + (1 - p) * vBad, pick = (q) => Math.exp(q - logSumExp([q, safe]));
+    return { opt, mean, piOpt: pick(opt), piMean: pick(mean), postOk: p > 0 ? Math.exp(Math.log(p) + vOk - opt) : 0 };
+  }
+
+  /** action prior: prior를 따로 둔 policy ∝ p(a) exp Q(a) 와, reward에 log p(a)를 더하고 prior를 없앤 policy */
+  function actionPrior(q, width) {
+    const c = (q.length - 1) / 2, raw = q.map((_, i) => (width === Infinity ? 0 : -((i - c) ** 2) / (2 * width * width))), z = logSumExp(raw), lp = raw.map((x) => x - z);
+    const V = logSumExp(q.map((x, i) => x + lp[i])), pA = q.map((x, i) => Math.exp(lp[i]) * Math.exp(x - V)), qt = q.map((x, i) => x + lp[i]), Vt = logSumExp(qt), pB = qt.map((x) => Math.exp(x - Vt)), V0 = logSumExp(q);
+    return { prior: lp.map(Math.exp), logPrior: lp, V, piPrior: pA, qTilde: qt, Vt, piFold: pB, piNone: q.map((x) => Math.exp(x - V0)), V0 };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -1935,5 +2084,7 @@
     distBound, couplings, couplingSegments, couplingAct, LB, lowerBound, klTv, klSample, ppoKlRun, natural2d, lqr1, lqrKstar, lqrPath, cmpRun, cmpJ,
     logSumExp, normPdf, treeMixture, treeHitProb, decoderMean, pushforward, pushforwardSamples, logEstimate, jensen,
     ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
+    lgPosterior, lgElbo, amortFit, gradCompare, vaeGraph, VAE5, vae5Eval, vae5Train, CV, cvMean, cvSd, cvElbo, cvLogp, cvEncode, cvHit, cvSingle, cvSamples,
+    DIFF, diffAbar, diffDenoise, diffRun, LANE, LANE_A, laneR, laneBackward, lanePolicy, laneForward, laneMarginal, laneTrajs, distSd, softValue, optimistic, actionPrior,
   };
 });

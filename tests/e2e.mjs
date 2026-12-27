@@ -77,13 +77,16 @@ WIDGETS.push(...['q-learning-vs-fitted-q-iteration', 'target-network-simulator',
     'trajectory-ratio-dynamics', 'causality-importance-weights', 'importance-weight-explosion', 'state-distribution-mismatch-2d', 'surrogate-objective'].map((s) => `lectures/lecture-09/${s}.html`));
 WIDGETS.push(...['state-distribution-bound', 'policy-coupling', 'objective-lower-bound', 'kl-vs-tv', 'ppo-kl-dual-descent', 'natural-gradient-geometry', 'vanilla-vs-natural-field', 'clip-kl-trpo-comparison'].map((s) => `lectures/lecture-10/${s}.html`));
 WIDGETS.push(...['mixture-posterior', 'latent-to-complex', 'log-outside-integral', 'jensen-inequality', 'entropy-term', 'elbo-kl-gap', 'alternating-optimization'].map((s) => `lectures/lecture-11/${s}.html`));
+WIDGETS.push(...['amortized-q', 'pg-vs-reparameterization', 'vae-computation-graph', 'kl-prior-sampling', 'conditional-vae-policy', 'diffusion-as-vae', 'trajectory-probability', 'soft-value-iteration', 'soft-max-temperature', 'optimistic-transition', 'action-prior', 'forward-backward-messages'].map((s) => `lectures/lecture-12/${s}.html`));
 const W8 = (slug) => `lectures/lecture-08/${slug}.html`;
 const W9 = (slug) => `lectures/lecture-09/${slug}.html`;
 const W10 = (slug) => `lectures/lecture-10/${slug}.html`;
 const W11 = (slug) => `lectures/lecture-11/${slug}.html`;
+const W12 = (slug) => `lectures/lecture-12/${slug}.html`;
 
+const ONLY = process.env.ONLY; // 예: ONLY=lecture-12 → 공통 검사를 해당 경로만
 /* ---------- generic: all widgets × (standalone/embed) × (desktop/mobile) × (light/dark) ---------- */
-for (const w of WIDGETS) {
+for (const w of WIDGETS.filter((x) => !ONLY || x.includes(ONLY))) {
   const slug = w.split('/').pop().replace('.html', '');
   for (const embed of [false, true]) for (const width of [1000, 375]) for (const scheme of ['light', 'dark']) {
     const tag = `${slug} ${embed ? 'embed' : 'standalone'} ${width}px ${scheme}`;
@@ -1932,6 +1935,23 @@ for (const width of [1000, 375]) {
   const { page, ctx } = await open(W9('gaussian-policy-2d') + '?dock=off');
   check('dock: ?dock=off → 고정 안 함', (await page.locator('.panel--dock').count()) === 0 && (await page.locator('#g10').count()) === 1);
   await ctx.close();
+}
+
+/* ---------- Lecture 12 ---------- */
+{
+  const run = async (slug, fn) => { const { page, ctx, errors } = await open(W12(slug)); const st = () => text(page, '#stats'); await fn(page, st); await page.click('#reset'); check(`L12 ${slug}: 에러 없음`, errors.length === 0, errors.join(' | ')); check(`L12 ${slug}: NaN 없음`, !(await bodyHasBadValues(page))); await ctx.close(); };
+  await run('amortized-q', async (p, st) => { check('L12-1 encoder 20 step: 간격 0.001, 파라미터 3', /0\.001/.test(await st()) && /3$/.test((await st()).trim())); await p.click('#m [data-v="shared"]'); check('L12-1 공유 q: ℒ −4.285, 간격 2.600', /−4\.285/.test(await st()) && /2\.600/.test(await st()), await st()); await p.click('#m [data-v="each"]'); await setRange(p, 'nn', 60); check('L12-1 따로: 파라미터 120', /120/.test(await st())); await setRange(p, 'nn', 3); });
+  await run('pg-vs-reparameterization', async (p, st) => { const a = await st(); check('L12-2 이론 표준편차 17.54 / 2.50', /17\.54 \/ 2\.50/.test(a), a); await p.check('#bl'); check('L12-2 baseline 9.36', /9\.36/.test(await st())); await p.click('#again'); check('L12-2 다시 뽑기', (await st()) !== a); await setRange(p, 'M', 100); await setRange(p, 'sd', 0.1); });
+  await run('vae-computation-graph', async (p, st) => { check('L12-3 ℒ 추정 −1.764', /−1\.764/.test(await st())); await p.click('#prev'); check('L12-3 이전 단계 ⑤', /⑤/.test(await text(p, '#verdict'))); await p.click('#eps'); check('L12-3 ε 다시 뽑기로 값이 바뀜', !/−1\.764/.test(await st())); await p.click('#play'); await p.waitForTimeout(1300); await p.click('#play'); });
+  await run('kl-prior-sampling', async (p, st) => { check('L12-4 c = 1: 0.46, 1.03, 0.4%', /0\.46/.test(await st()) && /1\.03/.test(await st()) && /0\.4%/.test(await st()), await st()); await p.click('#w [data-v="0"]'); check('L12-4 c = 0: 빈 곳 34%', /34\.\d%/.test(await st()), await st()); await p.click('#w [data-v="6"]'); check('L12-4 c = 6: 재구성 1.19', /1\.19/.test(await st()), await st()); await p.click('#again'); });
+  await run('conditional-vae-policy', async (p, st) => { check('L12-5 나무 0.103 vs 0.240', /0\.103/.test(await st()) && /0\.240/.test(await st())); await setRange(p, 'z', -1); check('L12-5 z = −1이면 왼쪽', /왼쪽/.test(await text(p, '#verdict'))); await p.click('#draw'); await p.click('#st [data-v="open"]'); check('L12-5 빈 길: KL 0.00', /0\.00/.test(await st()), await st()); });
+  await run('diffusion-as-vae', async (p, st) => { check('L12-6 N = 10: 0.2%', /0\.2%/.test(await st())); await setRange(p, 'N', 1); check('L12-6 N = 1: 100% 나무', /100\.0%/.test(await st())); await setRange(p, 'N', 5); await setRange(p, 'k', 0); check('L12-6 k = 0: τ = 1', /1\.00/.test(await st())); await p.click('#play'); await p.waitForTimeout(500); check('L12-6 play 진행', !/τ\s*1\.00/.test(await st())); });
+  await run('trajectory-probability', async (p, st) => { check('L12-7 517개, 0.004%', /517/.test(await st()) && /0\.004%/.test(await st())); check('L12-7 3.77%', /3\.77%/.test(await text(p, '#verdict'))); await setRange(p, 'k', 0); check('L12-7 배율 0: 같은 확률 0.19%', /모든 경로의 확률이 같습니다/.test(await text(p, '#verdict')) && /0\.193%/.test(await text(p, '#tb'))); await p.click('#strict'); await setRange(p, 'tree', 0); });
+  await run('soft-value-iteration', async (p, st) => { check('L12-8 hard −2.000, soft 1.279', /−2\.000/.test(await st()) && /1\.279/.test(await st())); await setRange(p, 't', 7); check('L12-8 t = 7이면 V₁ 없음', /—/.test(await st())); await p.click('#back'); check('L12-8 한 시점 계산', (await p.inputValue('#t')) === '6'); await setRange(p, 't', 1); await setRange(p, 'k', 10); check('L12-8 배율 10: −1.711', /−1\.711/.test(await st()), await st()); });
+  await run('soft-max-temperature', async (p, st) => { check('L12-9 V = 3.408', /3\.408/.test(await st())); await setRange(p, 'al', 5); check('L12-9 α = 5: 7.560', /7\.560/.test(await st()), await st()); await p.click('#big'); check('L12-9 1,000배, α = 5: exp(600)은 계산 가능', /계산 가능/.test(await st()), await st()); await setRange(p, 'al', 1); check('L12-9 1,000배, α = 1: 넘침', /넘침/.test(await st()), await st()); await p.click('#big'); await p.click('#tie'); check('L12-9 동률', /2개/.test(await text(p, '#verdict'))); });
+  await run('optimistic-transition', async (p, st) => { check('L12-10 −10.00 vs −0.69', /−10\.00/.test(await st()) && /−0\.69/.test(await st())); await setRange(p, 'p', 0.9); check('L12-10 p = 0.9: 평균은 동률', /평균으로는 지름길과 우회로가 동률.*지름길이 낫다/.test(await text(p, '#verdict')), await text(p, '#verdict')); await setRange(p, 'p', 0.5); await p.click('#worse'); check('L12-10 벌점 −30이어도 −0.69', /−15\.00/.test(await st()) && /−0\.69/.test(await st())); await p.click('#det'); check('L12-10 결정적이면 같음', /두 값이 같습니다/.test(await text(p, '#verdict'))); await setRange(p, 'p', 0); });
+  await run('action-prior', async (p, st) => { check('L12-11 V = −0.416 둘 다', ((await st()).match(/−0\.416/g) || []).length === 2 && /0\.000/.test(await st())); await p.check('#u'); check('L12-11 균일: log 5', /1\.609/.test(await text(p, '#verdict'))); await p.click('#flat'); await p.uncheck('#u'); await setRange(p, 'w', 0.4); });
+  await run('forward-backward-messages', async (p, st) => { check('L12-12 t = 7: 1.32', /1\.32/.test(await st())); await setRange(p, 't', 13); check('L12-12 t = 13: 0.11', /0\.11/.test(await st()), await st()); await p.click('#l [data-v="b"]'); await setRange(p, 't', 7); await p.check('#tr'); check('L12-12 나무: 가운데 확률 0.0%', /확률은 0\.0%/.test(await text(p, '#verdict')), await text(p, '#verdict')); await setRange(p, 'goal', 0); await setRange(p, 'move', 3); });
 }
 
 /* ---------- theme override ---------- */

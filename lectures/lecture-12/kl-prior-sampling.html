@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why Can We Sample z from the Prior? · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="데이터 5개짜리 작은 VAE를 KL 항의 무게를 바꿔 가며 학습해, KL이 없으면 posterior들이 흩어져 prior에서 뽑은 z가 decoder가 본 적 없는 빈 곳에 떨어짐을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html" aria-current="page">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 4 · 슬라이드 12–13</div>
+      <h1>Why Can We Sample z from the Prior?</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 학습 때와 실행 때의 z가 다르다</h2>
+      <p>학습할 때 decoder는 encoder가 낸 z만 봅니다. 새 데이터를 만들 때는 prior에서 뽑은 z를 넣습니다. 교수가 한동안 이상하게 여겼다고 말한 부분입니다. KL 항이 둘을 맞춰 줍니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Why Can We Sample z from the Prior? widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 첫 항은 z에 정보를 담게 하고, KL 항은 posterior들을 prior 안에 채워 넣습니다. 둘의 균형이 sampling을 가능하게 합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>KL 무게가 0이면 빈 곳이 생김을 본다.</li><li>무게가 크면 posterior들이 겹쳐 재구성이 나빠짐을 본다.</li><li>무게 1에서 ℒ이 가장 큼을 확인한다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">평균<sub>i</sub> [ <span class="t-blue">E<sub>q</sub>[log <var>p</var>(<var>x</var><sub>i</sub>|<var>z</var>)]</span> − <var>c</var> · <span class="t-red">KL(<var>q</var>(<var>z</var>|<var>x</var><sub>i</sub>) ‖ <var>p</var>(<var>z</var>))</span> ] &nbsp; <var>c</var> = 1이 강의의 ℒ</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">데이터 5개의 posterior와 prior</div><svg class="viz" id="c" role="img" aria-label="latent 공간의 posterior와 prior"></svg><div class="legend"><span class="legend__item t-blue">━ q(z|xᵢ) ÷ 5</span><span class="legend__item t-gray">╌ prior p(z)</span></div></div><div class="panel"><div class="panel__title">Decoder의 출력과 prior에서 뽑은 z</div><svg class="viz" id="g" role="img" aria-label="z에 따른 decoder 평균과 prior 표본"></svg><div class="legend"><span class="legend__item t-green">━ decoder 평균</span><span class="legend__item t-blue">● 본 적 있는 곳의 z</span><span class="legend__item t-red">● 빈 곳에 떨어진 z</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><span class="t-gray" style="font-size:var(--fs-sm)">KL 무게 c</span><div class="seg" id="w" role="group" aria-label="KL 무게 c"><button type="button" data-v="0" aria-pressed="false">0</button><button type="button" data-v="0.01" aria-pressed="false">0.01</button><button type="button" data-v="0.1" aria-pressed="false">0.1</button><button type="button" data-v="1" aria-pressed="true">1</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="6" aria-pressed="false">6</button></div><button type="button" class="btn btn--primary" id="again">z 다시 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>c = 1.</b> 재구성 오차 0.46, KL 1.03, 빈 곳에 떨어지는 비율은 0.4%입니다.</li>
+        <li><b>c = 0.</b> 재구성 오차는 거의 0이지만 posterior가 좁고 멀리 흩어집니다. Prior에서 뽑은 z의 약 34%가 decoder가 배우지 않은 곳에 떨어집니다.</li>
+        <li><b>c = 6.</b> 빈 곳은 없지만 posterior들이 겹쳐 z를 보고도 어느 데이터인지 알기 어렵습니다.</li>
+        <li><b>“빈 곳”의 기준.</b> posterior 평균 밀도가 prior 밀도의 10%보다 작은 z입니다. 이 위젯에서 정한 기준입니다.</li>
+        <li><b>c는 강의의 식에 없는 보충입니다.</b> 강의의 ℒ은 c = 1입니다. 모델은 데이터 −2, −1, 0, 1, 2와 출력 표준편차 0.5의 설명용이고, decoder 평균은 매번 최적값을 씁니다. c = 0은 끝없이 멀어지므로 1,200 step에서 멈춘 결과입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      function segCtl(id, cb) { const el = $(id), bs = [...el.querySelectorAll('button')], init = bs.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.v; let v = init; const set = (x) => { v = x; bs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === x))); }; bs.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); cb(v); })); return { get: () => v, set, reset: () => set(init) }; }
+      const pct = (p, d) => fmt(100 * p, d === undefined ? 1 : d) + '%';
+
+      let seed = 1; const cache = {}, w = segCtl('w', update);
+      function compute() { const k = w.get(), r = cache[k] || (cache[k] = M.vae5Train(+k)), g = M.makeRng(seed), zs = Array.from({ length: 60 }, () => M.randn(g)); return { c: +k, ...r, zs: zs.map((z) => { const i = Math.round((z - M.VAE5.lo) / (r.z[1] - r.z[0])); return { z, m: r.m[i], hole: r.agg[i] < 0.1 * M.normPdf(r.z[i], 0, 1) }; }) }; }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 2), nh = r.zs.filter((q) => q.hole).length;
+        $('stats').innerHTML = stat('재구성 오차 (RMSE)', f(r.rmse), 'blue') + stat('평균 KL', f(r.kl), 'red') + stat('ℒ (c = 1로 계산)', f(r.elbo), 'green') + stat('prior 중 빈 곳의 비율', pct(r.hole), r.hole > 0.05 ? 'red' : '');
+        say(r.hole > 0.05 ? '⚠ posterior들이 prior를 덮지 못합니다. 뽑은 z 60개 중 ' + nh + '개가 decoder가 배우지 않은 곳에 떨어졌습니다.' : r.rmse > 0.7 ? 'prior는 잘 덮지만 posterior들이 겹칩니다. z에 담긴 정보가 적어 재구성 오차가 ' + f(r.rmse) + '입니다.' : 'posterior들이 서로 구별되면서도 prior를 채웁니다. prior에서 뽑은 z를 decoder가 처리할 수 있습니다.', r.hole > 0.05);
+        const mx = Math.max(0.45, ...r.mu.map((m, k) => M.normPdf(0, 0, r.sd[k]) / 5));
+        RLW.xyChart($('c'), { width: wOf('c'), height: 230, xDomain: [-3.5, 3.5], yDomain: [0, mx * 1.08], xLabel: 'latent z', yFormat: (v) => fmt(v, 1), curves: r.mu.map((m, k) => ({ fn: (z) => M.normPdf(z, m, r.sd[k]) / 5, className: 'stroke-blue', samples: 300 })).concat([{ fn: (z) => M.normPdf(z, 0, 1), className: 'stroke-gray', dashed: true }]) });
+        const pts = r.z.map((z, i) => [z, r.m[i]]).filter((q) => Math.abs(q[0]) <= 3.5), el = $('g');
+        const c = RLW.xyChart(el, { width: wOf('g'), height: 230, xDomain: [-3.5, 3.5], yDomain: [-2.8, 2.8], xLabel: 'latent z', yLabel: '만들어진 x', lines: [{ points: pts, className: 'stroke-green' }] });
+        r.zs.forEach((q) => { if (Math.abs(q.z) <= 3.5) svg('circle', { cx: c.x(q.z), cy: c.y(q.hole ? -2.55 : q.m), r: 3.5, class: q.hole ? 'fill-red' : 'fill-blue', opacity: 0.75 }, el); });
+      }
+      $('again').addEventListener('click', () => { seed += 1; update(); });
+      onReset(() => { seed = 1; w.reset(); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

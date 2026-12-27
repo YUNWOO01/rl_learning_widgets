@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Policy Gradient vs the Reparameterization Trick · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="같은 목적함수 E[r(z)]의 gradient를 policy gradient와 reparameterization trick으로 2,000번씩 추정해, 두 추정의 평균은 같지만 퍼짐이 크게 다름을 히스토그램으로 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html" aria-current="page">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 2 · 슬라이드 6–7, 9</div>
+      <h1>Policy Gradient vs the Reparameterization Trick</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 gradient, 두 가지 추정</h2>
+      <p>Encoder φ의 gradient는 “뽑는 분포”에 φ가 들어 있어 바로 미분할 수 없습니다. Policy gradient는 r의 값만 쓰고, reparameterization은 r의 기울기를 씁니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Policy Gradient vs the Reparameterization Trick widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 두 추정량의 기댓값은 같습니다. 다른 것은 variance입니다. r을 미분할 수 있으면 reparameterization이 훨씬 안정적입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 히스토그램의 중심이 정답과 같음을 확인한다.</li><li>샘플 1개에서 퍼짐이 몇 배 다른지 본다.</li><li>M을 늘리면 둘 다 1/√M로 줄어듦을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-red">PG:</span> (1/<var>M</var>) Σ ∇<sub>μ</sub> log <var>q</var>(<var>z</var><sub>j</sub>) · <var>r</var>(<var>z</var><sub>j</sub>) &nbsp;&nbsp; <span class="t-blue">Reparam:</span> (1/<var>M</var>) Σ ∇<sub>μ</sub> <var>r</var>(<var>μ</var> + <var>ε</var><sub>j</sub><var>σ</var>)</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">Policy gradient 추정 2,000번</div><svg class="viz" id="a" role="img" aria-label="policy gradient 추정값 히스토그램"></svg><div class="legend"><span class="legend__item t-green">╌ 정답</span><span class="legend__item t-red">▮ 추정값</span></div></div><div class="panel"><div class="panel__title">Reparameterization 추정 2,000번</div><svg class="viz" id="b" role="img" aria-label="reparameterization 추정값 히스토그램"></svg><div class="legend"><span class="legend__item t-green">╌ 정답</span><span class="legend__item t-blue">▮ 추정값</span></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="again">다시 뽑기</button><label class="toggle"><input type="checkbox" id="bl"> PG에 baseline 빼기</label><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-blue"><label class="control__label" for="M"><span class="name">샘플 수 M</span><span class="hint">1 – 100</span></label><div class="control__row"><input type="range" id="M" min="1" max="100" step="1" value="1"><input type="number" data-for="M" step="1" aria-label="샘플 수 M 값"></div></div><div class="control accent-blue"><label class="control__label" for="mu"><span class="name">q의 평균 μ</span><span class="hint">−2 – 2</span></label><div class="control__row"><input type="range" id="mu" min="-2" max="2" step="0.1" value="0"><input type="number" data-for="mu" step="0.1" aria-label="q의 평균 μ 값"></div></div><div class="control accent-blue"><label class="control__label" for="sd"><span class="name">q의 폭 σ</span><span class="hint">0.1 – 1</span></label><div class="control__row"><input type="range" id="sd" min="0.1" max="1" step="0.05" value="0.5"><input type="number" data-for="sd" step="0.05" aria-label="q의 폭 σ 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(M = 1).</b> 정답은 6입니다. 추정값의 표준편차는 이론값으로 policy gradient 17.54, reparameterization 2.50입니다. 약 7배 차이입니다.</li>
+        <li><b>같은 정확도에 필요한 샘플.</b> 표준편차가 7배면 샘플은 약 49배 필요합니다.</li>
+        <li><b>Baseline은 강의의 이 부분에는 없는 보충입니다.</b> 평균 r을 빼면 policy gradient의 표준편차가 9.36으로 줄지만 여전히 2.50보다 큽니다.</li>
+        <li><b>r은 11강의 목적함수입니다.</b> r(z) = log p(x|z) + log p(z), x = 1.5, 모델은 z ~ 𝒩(0, 1), x|z ~ 𝒩(z, 0.5²)입니다. 수치는 설명용입니다.</li>
+        <li><b>이산 변수라면.</b> z = μ + εσ처럼 쓸 수 없어 reparameterization을 바로 적용할 수 없습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+
+      const X = 1.5, S = 0.5, R = 2000; let seed = 1;
+      const ctl = { M: RLW.control('M', update), mu: RLW.control('mu', update), sd: RLW.control('sd', update) }; $('bl').addEventListener('change', update);
+      function compute() { return { M: Math.round(ctl.M.get()), ...M.gradCompare({ x: X, s: S, mu: ctl.mu.get(), sd: ctl.sd.get(), M: Math.round(ctl.M.get()), R, seed, baseline: $('bl').checked }) }; }
+      function hist(id, xs, r, span, cls) {
+        const B = 41, lo = r.truth - span, h = M.histogram(xs, lo, r.truth + span, B), out = xs.length - h.counts.reduce((a, b) => a + b, 0), el = $(id);
+        const c = RLW.xyChart(el, { width: wOf(id), height: 220, xDomain: [lo, r.truth + span], yDomain: [0, Math.max(...h.counts) * 1.15], xLabel: 'gradient 추정값' + (out ? ' (그림 밖 ' + out + '개)' : ''), yFormat: (v) => fmt(v, 0) });
+        h.counts.forEach((v, i) => { if (v) svg('rect', { x: c.x(lo + i * h.w), y: c.y(v), width: Math.max(1, c.x(h.w) - c.x(0) - 1), height: c.y(0) - c.y(v), class: cls, opacity: 0.6 }, el); });
+        svg('line', { x1: c.x(r.truth), x2: c.x(r.truth), y1: 14, y2: c.y(0), class: 'stroke-green', 'stroke-width': 2, 'stroke-dasharray': '6 4' }, el);
+      }
+      function update() {
+        const r = compute(), f = (v) => fmt(v, 2), ratio = r.sdPg / r.sdRp;
+        $('stats').innerHTML = stat('정답 ∇J', f(r.truth), 'green') + stat('PG 평균 / 표준편차', f(r.pgS.mean) + ' / ' + f(r.pgS.sd), 'red') + stat('Reparam 평균 / 표준편차', f(r.rpS.mean) + ' / ' + f(r.rpS.sd), 'blue') + stat('이론 표준편차', f(r.sdPg) + ' / ' + f(r.sdRp));
+        say('이론값으로 policy gradient의 표준편차가 ' + fmt(ratio, 1) + '배입니다. 같은 정확도를 얻으려면 샘플이 약 ' + fmt(ratio * ratio, 0) + '배 필요합니다.', ratio > 3);
+        const span = 3 * Math.max(r.sdPg, r.sdRp); hist('a', r.pg, r, span, 'fill-red'); hist('b', r.rp, r, span, 'fill-blue');
+      }
+      $('again').addEventListener('click', () => { seed += 1; update(); });
+      onReset(() => { seed = 1; $('bl').checked = false; Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

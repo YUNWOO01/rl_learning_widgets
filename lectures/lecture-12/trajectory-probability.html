@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trajectory Probability Is exp(Total Reward) · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="나무를 도는 로봇의 가능한 경로를 모두 나열하고 p(τ|O) ∝ exp(보상 합)으로 확률을 매겨, 조금 돌아가는 실수는 흔하고 나무에 부딪히는 실수는 거의 없음을 보여주는 위젯.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .sq { font-family: var(--font-sans, sans-serif); font-style: normal; }
+    .widget p.faint { font-size: var(--fs-xs); }
+    .is-embed .widget { gap: 8px; }
+    .is-embed .widget > .panel, .is-embed .grid-2 > .panel { padding: 8px 12px; }
+    .is-embed .eq { padding: 2px 0; }
+    .is-embed .stat { padding: 6px 10px; }
+    .is-embed .callout { padding: 6px 10px; margin: 0; }
+    .is-embed .widget > .grid-2, .is-embed .widget > .stats { gap: 8px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 12</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 12 위젯 흐름"><div class="flow__label">Part 1 · Amortized VI</div><ol><li><a href="amortized-q.html">① q를 저장하는 세 방법</a></li><li><a href="pg-vs-reparameterization.html">② Policy gradient vs reparam</a></li><li><a href="vae-computation-graph.html">③ VAE 계산 그래프</a></li></ol><div class="flow__label">Part 2 · Generative model</div><ol><li><a href="kl-prior-sampling.html">④ KL 항과 prior sampling</a></li><li><a href="conditional-vae-policy.html">⑤ Conditional VAE policy</a></li><li><a href="diffusion-as-vae.html">⑥ Diffusion은 여러 층의 VAE</a></li></ol><div class="flow__label">Part 3 · Control as inference</div><ol><li><a href="trajectory-probability.html" aria-current="page">⑦ 경로의 확률 = exp(보상 합)</a></li><li><a href="soft-value-iteration.html">⑧ Hard vs soft value iteration</a></li><li><a href="soft-max-temperature.html">⑨ Soft max와 temperature</a></li><li><a href="optimistic-transition.html">⑩ 낙관적인 transition</a></li><li><a href="action-prior.html">⑪ Action prior를 reward에 넣기</a></li><li><a href="forward-backward-messages.html">⑫ Forward × backward</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 12 · Widget 7 · 슬라이드 22–23</div>
+      <h1>Trajectory Probability Is exp(Total Reward)</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 어떤 실수는 더 중요하다</h2>
+      <p>사람과 동물은 항상 최적으로 움직이지 않습니다. 하지만 아무렇게나 틀리지도 않습니다. 결과에 영향이 적은 곳에서만 대충 움직입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Trajectory Probability Is exp(Total Reward) widget">
+      <div class="panel panel--subtle standalone-only">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Dynamics가 결정적이고 가능한 경로의 p(τ)가 모두 같으면, 경로의 확률은 보상 합의 exp에 비례합니다. 보상이 1 낮아질 때마다 확률이 e ≈ 2.72배 작아집니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>최적 경로 하나의 확률은 크지 않음을 본다.</li><li>나무에 부딪힐 확률이 거의 0임을 확인한다.</li><li>보상 배율을 키우면 최적 경로만 남음을 본다.</li></ul>
+      </div>
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><var>p</var>(<var>τ</var>|𝒪<sub>1:T</sub>) ∝ <var>p</var>(<var>τ</var>) exp( <span class="t-orange">Σ<sub>t</sub> <var>r</var>(<var>s</var><sub>t</sub>, <var>a</var><sub>t</sub>)</span> )</div></div></div><div class="stats" id="stats"></div><div id="verdict" class="callout" aria-live="polite"></div><div class="grid-2"><div class="panel"><div class="panel__title">가능한 모든 경로 (진할수록 확률이 높다)</div><svg class="viz" id="m" role="img" aria-label="차선 세계의 경로"></svg><div class="legend"><span class="legend__item t-blue">━ 경로</span><span class="legend__item t-red">● 나무</span><span class="legend__item t-green">● 목표</span></div></div><div class="panel"><div class="panel__title">보상 합이 같은 경로끼리 묶기</div><div class="table-wrap"><table class="data"><thead><tr><th>보상 합</th><th>경로 수</th><th>경로 하나</th><th>모두 더하면</th></tr></thead><tbody id="tb"></tbody></table></div></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="human">대충 걷기 (배율 0.5)</button><button type="button" class="btn" id="strict">정확히 걷기 (배율 5)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div><div class="row2"><div class="control accent-orange"><label class="control__label" for="k"><span class="name">보상 배율</span><span class="hint">0 – 5</span></label><div class="control__row"><input type="range" id="k" min="0" max="5" step="0.1" value="1"><input type="number" data-for="k" step="0.1" aria-label="보상 배율 값"></div></div><div class="control accent-red"><label class="control__label" for="tree"><span class="name">나무 벌점</span><span class="hint">0 – 10</span></label><div class="control__row"><input type="range" id="tree" min="0" max="10" step="0.5" value="10"><input type="number" data-for="tree" step="0.5" aria-label="나무 벌점 값"></div></div><div class="control accent-green"><label class="control__label" for="goal"><span class="name">목표에서 1칸당 벌점</span><span class="hint">0 – 6</span></label><div class="control__row"><input type="range" id="goal" min="0" max="6" step="0.5" value="4"><input type="number" data-for="goal" step="0.5" aria-label="목표에서 1칸당 벌점 값"></div></div><div class="control accent-blue"><label class="control__label" for="move"><span class="name">옆걸음 비용</span><span class="hint">0 – 3</span></label><div class="control__row"><input type="range" id="move" min="0" max="3" step="0.1" value="1"><input type="number" data-for="move" step="0.1" aria-label="옆걸음 비용 값"></div></div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 가능한 경로는 517개입니다. 보상 합 −2의 최적 경로가 18개이고 하나의 확률은 3.77%, 모두 합치면 67.8%입니다.</li>
+        <li><b>한 번 더 흔들리는 실수(−4)</b>는 하나에 0.51%입니다. 최적 경로의 e⁻² ≈ 0.135배입니다. 그래도 54개라 합치면 27.5%입니다.</li>
+        <li><b>나무에 부딪힐 확률</b>은 0.005%보다 작습니다. 큰 실수는 거의 하지 않습니다.</li>
+        <li><b>배율 0.</b> 보상을 무시하므로 517개가 모두 같은 확률이 됩니다. 의도가 없는 원숭이입니다.</li>
+        <li><b>보상은 모두 0 이하입니다.</b> p(𝒪 = 1) = exp(r)이 확률이 되기 위한 조건입니다.</li>
+        <li><b>차선 세계.</b> 시점 7개, 좌우 위치 −2…2, 행동은 왼쪽·유지·오른쪽입니다. 시점 4의 위치 0에 나무가 있습니다. 숫자는 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      const $ = (id) => document.getElementById(id);
+      function stat(label, value, color) { return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>'; }
+      function say(t, warn) { const v = $('verdict'); v.textContent = t; v.className = warn ? 'callout callout--warn' : 'callout'; }
+      function wOf(id, max) { return Math.max(260, Math.min(max || 460, $(id).clientWidth || 440)); }
+      function onReset(fn) { $('reset').addEventListener('click', fn); }
+      const pct = (p, d) => fmt(100 * p, d === undefined ? 1 : d) + '%';
+
+      const ctl = { k: RLW.control('k', update), tree: RLW.control('tree', update), goal: RLW.control('goal', update), move: RLW.control('move', update) };
+      function compute() {
+        const w = { ...M.LANE, tree: ctl.tree.get(), goal: ctl.goal.get(), move: ctl.move.get(), k: 1 }, k = ctl.k.get(), r = M.laneTrajs({ ...w, k }), g = {};
+        r.trajs.forEach((x) => { const raw = -x.p.reduce((s, o, i) => s + (i < w.T - 1 ? w.move * Math.abs(x.p[i + 1] - o) : 0), 0) - (x.p[w.tt - 1] === 0 ? w.tree : 0) - w.goal * Math.abs(x.p[w.T - 1]), key = raw.toFixed(3); const c = g[key] || (g[key] = { R: raw, n: 0, one: x.prob, sum: 0 }); c.n++; c.sum += x.prob; });
+        return { w, k, ...r, groups: Object.values(g).sort((a, b) => b.R - a.R) };
+      }
+      function update() {
+        const r = compute(), best = r.groups[0], W = wOf('m', 460), H = 250, el = $('m');
+        $('stats').innerHTML = stat('가능한 경로', String(r.trajs.length) + '개') + stat('왼쪽 / 오른쪽', pct(r.left) + ' / ' + pct(r.right), 'blue') + stat('나무에 부딪힘', pct(r.crash, 3), r.crash > 0.05 ? 'red' : '') + stat('목표에 정확히 도착', pct(r.goal), 'green');
+        say(r.k === 0 ? '보상을 무시하면 모든 경로의 확률이 같습니다. 아무 의도가 없는 행동입니다.' : '최적 경로는 ' + best.n + '개이고 하나의 확률은 ' + pct(best.one, 2) + '입니다. 최적이 아닌 경로를 고를 확률이 ' + pct(1 - best.sum) + '입니다.', r.crash > 0.05);
+        const c = RLW.xyChart(el, { width: W, height: H, xDomain: [0.8, 7.2], yDomain: [-2.4, 2.4], xTicks: [1, 2, 3, 4, 5, 6, 7], yTicks: [-2, -1, 0, 1, 2], xLabel: '시점 t', yLabel: '좌우 위치', xFormat: String, yFormat: (v) => fmt(v, 0) });
+        const mx = r.trajs[0].prob, seg = {}; r.trajs.forEach((x) => { for (let i = 0; i < 6; i++) { const q = i + ',' + x.p[i] + ',' + x.p[i + 1]; seg[q] = (seg[q] || 0) + x.prob; } });
+        Object.entries(seg).forEach(([q, v]) => { const [i, a, b] = q.split(',').map(Number); if (v > 1e-4) svg('line', { x1: c.x(i + 1), y1: c.y(a), x2: c.x(i + 2), y2: c.y(b), class: 'stroke-blue', 'stroke-width': 1 + 7 * Math.sqrt(v), 'stroke-linecap': 'round', opacity: 0.12 + 0.8 * Math.sqrt(v) }, el); });
+        svg('circle', { cx: c.x(4), cy: c.y(0), r: 11, class: 'fill-red' }, el); svg('text', { x: c.x(4), y: c.y(0) + 4, 'text-anchor': 'middle', 'font-size': 10, class: 'fill-bg', style: 'fill:var(--bg)', text: '나무' }, el);
+        svg('circle', { cx: c.x(1), cy: c.y(0), r: 6, class: 'fill-gray' }, el); svg('circle', { cx: c.x(7), cy: c.y(0), r: 7, class: 'fill-green' }, el);
+        $('tb').innerHTML = r.groups.slice(0, 6).map((g) => '<tr><td>' + fmt(g.R, 1) + '</td><td>' + g.n + '</td><td class="mono">' + pct(g.one, 3) + '</td><td class="mono">' + pct(g.sum) + '</td></tr>').join('') + (r.groups.length > 6 ? '<tr><td>그 아래 전부</td><td>' + r.groups.slice(6).reduce((s, g) => s + g.n, 0) + '</td><td>—</td><td class="mono">' + pct(r.groups.slice(6).reduce((s, g) => s + g.sum, 0)) + '</td></tr>' : '');
+      }
+      $('human').addEventListener('click', () => ctl.k.set(0.5)); $('strict').addEventListener('click', () => ctl.k.set(5));
+      onReset(() => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
