@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>State Distribution Bound의 단계별 증명 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="TV distance 정의에서 시작해 혼합 분포 대입, 기존 분포 항 정리, 공통 계수 1 − (1 − ε)^t를 합 밖으로 꺼내기, TV ≤ 1 적용, 지수형 상한, Bernoulli 부등식, 선형 상한 εt까지 8단계를 한 단계씩 넘겨 보며, ε·t·TV(p_mistake, p_old)를 바꿔 분해식으로 계산한 실제 거리와 최악의 경우 상한을 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .pf { padding: 3px 6px; border-radius: 6px; margin: 2px 0; opacity: .38; }
+    .pf.on { opacity: 1; }
+    .pf.cur { opacity: 1; background: var(--c-blue-bg); }
+    .hc { background: var(--c-green-bg); color: var(--c-green); border-radius: 4px; padding: 0 3px; font-weight: 650; }
+    .hx { text-decoration: line-through; text-decoration-color: var(--c-red); }
+    .pn { display: inline-block; min-width: 1.6em; font-weight: 650; color: var(--fg-muted); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html" aria-current="page">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 22</div>
+      <h1>State Distribution Bound의 단계별 증명</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 혼합 분포에서 εt까지</h2>
+      <p><a href="state-distribution-bound.html">⑳</a>에서 본 혼합 표현 p<sub>θ′</sub>(s<sub>t</sub>) = (1 − ε)<sup>t</sup> p<sub>θ</sub>(s<sub>t</sub>) + (1 − (1 − ε)<sup>t</sup>) p<sub>mistake</sub>(s<sub>t</sub>)에서 시작해, 교수님이 칠판에서 정리한 순서대로 TV bound를 유도합니다. (1 − ε)<sup>t</sup>은 t step 동안 한 번도 다른 행동을 하지 않을 확률(ε이 불일치 확률의 상한이면 최소 일치 확률)이고, p<sub>mistake</sub>는 나머지 경우의 분포(잔여 분포)입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="State Distribution Bound의 단계별 증명 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 새 상태 분포를 “한 번도 실수하지 않은 경우”와 “한 번이라도 실수한 경우”의 혼합으로 쓰면, 기존 분포와의 TV distance가 공통 계수 1 − (1 − ε)<sup>t</sup> × TV(p<sub>mistake</sub>, p<sub>old</sub>)로 정확히 정리됩니다. 알 수 없는 p<sub>mistake</sub>의 거리를 최대값 1로 놓으면 상한이 나오고, Bernoulli 부등식으로 다시 εt로 바꿉니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>8단계 유도를 한 단계씩 따라간다.</li><li>각 단계에서 어떤 항이 정리되고 어떤 부등식이 쓰이는지 색으로 구분한다.</li><li>ε, t, TV(p<sub>mistake</sub>, p<sub>old</sub>)를 바꿔 실제 거리와 최악의 경우 상한을 비교한다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="stepTitle"></div>
+        <div class="eq-block" id="proof"></div>
+        <div class="callout" id="stepNote" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">실제 거리 vs 상한</div><svg class="viz" id="bars" role="img" aria-label="분해식으로 계산한 실제 TV와 지수형·선형 상한 비교"></svg></div>
+        <div class="panel"><div class="panel__title">예시 분포: p<sub>old</sub>(주황), p<sub>mistake</sub>(빨강), p<sub>new</sub>(파랑)</div><svg class="viz" id="dist" role="img" aria-label="세 상태에서 기존, 실수 후, 새 상태 분포"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">◀ 이전 단계</button><button type="button" class="btn btn--primary" id="next">다음 단계 ▶</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="seg" id="steps" style="margin-top:6px"></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">ε: 매 step 다른 행동을 할 확률</span><span class="hint">0 – 0.2</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="0.2" step="0.005" value="0.05"><input type="number" data-for="eps" step="0.005" aria-label="eps 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="t"><span class="name">시점 t</span><span class="hint">0 – 50</span></label>
+              <div class="control__row"><input type="range" id="t" min="0" max="50" step="1" value="10"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="D"><span class="name">D<sub>TV</sub>(p<sub>mistake</sub>, p<sub>old</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="D" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="D" step="0.01" aria-label="D 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>등호와 부등호.</b> 1–4단계는 모두 등호입니다. 실제 거리는 c · D<sub>TV</sub>(p<sub>mistake</sub>, p<sub>old</sub>)로 정확히 계산됩니다(c = 1 − (1 − ε)<sup>t</sup>). 부등호는 5단계(D ≤ 1)와 7단계(Bernoulli)에서만 생깁니다.</li>
+        <li><b>기본값(ε = 0.05, t = 10, D = 0.6).</b> c = 1 − 0.95<sup>10</sup> ≈ 0.401, 실제 TV ≈ 0.241, 지수형 상한 0.401, 선형 상한 εt = 0.5입니다.</li>
+        <li><b>Bernoulli’s inequality.</b> 0 ≤ ε ≤ 1, 정수 t ≥ 0이면 (1 − ε)<sup>t</sup> ≥ 1 − εt입니다. 양변을 1에서 빼면 1 − (1 − ε)<sup>t</sup> ≤ εt가 됩니다. εt가 1을 넘으면 부등식은 여전히 맞지만 TV ≤ 1보다 약해 쓸모가 없습니다(<a href="state-distribution-bound.html">⑳</a>).</li>
+        <li><b>예시 분포.</b> p<sub>old</sub> = [0.5, 0.5, 0], p<sub>mistake</sub> = [0.5(1 − D), 0.5(1 − D), D]로 두어 두 분포의 TV가 정확히 D가 되게 한 보충 예시입니다. 강의는 p<sub>mistake</sub>에 대해 아무것도 가정하지 않으므로 최악의 경우 D = 1을 씁니다.</li>
+        <li><b>3단계의 핵심.</b> (1 − ε)<sup>t</sup>p<sub>old</sub> − p<sub>old</sub> = −(1 − (1 − ε)<sup>t</sup>)p<sub>old</sub>이므로 p<sub>mistake</sub> 항과 같은 계수 c가 나와 하나로 묶입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { eps: RLW.control('eps', update), t: RLW.control('t', update), D: RLW.control('D', update) };
+      const PO = '<span class="t-orange">p<sub>old</sub></span>', PM = '<span class="t-red">p<sub>mistake</sub></span>', PN = '<span class="t-blue">p<sub>new</sub></span>';
+      const K = '(1 − ε)<sup>t</sup>', C = '<span class="hc">[1 − (1 − ε)<sup>t</sup>]</span>', S = '½ Σ<sub>s<sub>t</sub></sub>';
+      const STEPS = [
+        ['TV distance 정의', 'D<sub>TV</sub>(' + PN + ', ' + PO + ') = ' + S + ' |' + PN + '(s<sub>t</sub>) − ' + PO + '(s<sub>t</sub>)|', '비교하려는 양입니다. 상태 s<sub>t</sub>에 대해 합합니다.'],
+        ['혼합 표현 대입', '= ' + S + ' |' + K + ' ' + PO + ' + ' + C + ' ' + PM + ' − ' + PO + '|', 'p<sub>new</sub>를 “한 번도 실수하지 않음(확률 (1 − ε)<sup>t</sup>)”과 “실수함(나머지)”의 혼합으로 바꿉니다.'],
+        ['기존 분포 항 정리', '= ' + S + ' |' + C + ' ' + PM + ' − ' + C + ' ' + PO + '|', K + ' p<sub>old</sub> − p<sub>old</sub> = −[1 − (1 − ε)<sup>t</sup>] p<sub>old</sub>. 두 항이 <b>같은 계수</b>를 갖게 됩니다.'],
+        ['공통 계수를 합산 밖으로', '= ' + C + ' · ' + S + ' |' + PM + ' − ' + PO + '| = ' + C + ' · D<sub>TV</sub>(' + PM + ', ' + PO + ')', '계수는 0 이상이고 s<sub>t</sub>와 무관하므로 절댓값과 합 밖으로 나옵니다. 여기까지는 <b>등호</b>입니다.'],
+        ['TV ≤ 1 적용', '≤ ' + C + ' · 1', 'p<sub>mistake</sub>는 알 수 없으므로 최악의 경우, 즉 TV의 최대값 1을 씁니다(㉑). 첫 번째 부등호입니다.'],
+        ['지수형 상한', 'D<sub>TV</sub>(' + PN + ', ' + PO + ') ≤ 1 − (1 − ε)<sup>t</sup>', '결과 1: ε과 t만으로 정해지는 상한입니다. ε이 작고 t가 짧을수록 0에 가깝습니다.'],
+        ['Bernoulli’s inequality', K + ' ≥ 1 − εt &nbsp;⇒&nbsp; 1 − (1 − ε)<sup>t</sup> ≤ εt', '0 ≤ ε ≤ 1, 정수 t ≥ 0에서 성립합니다. 두 번째 부등호입니다.'],
+        ['선형 상한', 'D<sub>TV</sub>(' + PN + ', ' + PO + ') ≤ <b class="t-red">εt</b>', '결과 2: 기억하기 쉬운 형태입니다. 시간에 따라 선형으로 커지므로 ε을 작게(policy 변화를 작게) 유지해야 합니다.'],
+      ];
+      let step = 0;
+      const segEl = document.getElementById('steps');
+      STEPS.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = (i + 1) + '. ' + s[0]; b.addEventListener('click', () => { step = i; update(); }); segEl.appendChild(b); });
+      document.getElementById('prev').addEventListener('click', () => { step = Math.max(0, step - 1); update(); });
+      document.getElementById('next').addEventListener('click', () => { step = Math.min(7, step + 1); update(); });
+      function update() {
+        const e = ctl.eps.get(), t = Math.round(ctl.t.get()), D = ctl.D.get(), b = M.boundSteps(e, t, D);
+        segEl.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', String(i === step)));
+        document.getElementById('stepTitle').textContent = '단계 ' + (step + 1) + ' / 8 — ' + STEPS[step][0];
+        const val = [b.actual, b.actual, b.actual, b.c * b.D, b.c, b.exp, null, b.lin];
+        document.getElementById('proof').innerHTML = STEPS.map((s, i) => '<div class="pf eq eq--wrap' + (i <= step ? ' on' : '') + (i === step ? ' cur' : '') + '"><span class="pn">' + (i + 1) + '</span>' + s[1] + (i <= step && val[i] !== null ? ' <span class="faint mono">(= ' + fmt(val[i], 4) + ')</span>' : i === 6 && i <= step ? ' <span class="faint mono">(' + fmt(b.pow, 4) + ' ≥ ' + fmt(b.bern, 4) + ')</span>' : '') + '</div>').join('');
+        const notes = STEPS[step][2] + (step === 4 ? ' 지금 D = ' + fmt(D, 2) + '이므로 이 단계에서 ' + fmt(b.c - b.actual, 4) + '만큼 느슨해집니다.' : step === 6 ? ' 지금 (1 − ε)<sup>t</sup> = ' + fmt(b.pow, 4) + ', 1 − εt = ' + fmt(b.bern, 4) + '로 차이는 ' + fmt(b.pow - b.bern, 4) + '입니다.' : '');
+        const sn = document.getElementById('stepNote'); sn.innerHTML = notes; sn.className = (step === 4 || step === 6) ? 'callout callout--warn' : 'callout';
+        document.getElementById('stats').innerHTML = [stat('(1 − ε)<sup>t</sup> 최소 일치 확률', fmt(b.pow, 4), ''), stat('공통 계수 c', fmt(b.c, 4), 'green'), stat('실제 TV = c · D', fmt(b.actual, 4), 'blue'), stat('지수형 상한 1 − (1 − ε)<sup>t</sup>', fmt(b.exp, 4), ''), stat('선형 상한 εt', fmt(b.lin, 4), b.lin > 1 ? 'red' : '')].join('');
+        const be = document.getElementById('bars'), W = Math.max(280, Math.min(440, be.clientWidth || 440));
+        RLW.barChart(be, [{ label: '실제 TV', value: b.actual, className: 'fill-blue', valueLabel: fmt(b.actual, 3) }, { label: '1 − (1 − ε)^t', value: b.exp, className: 'fill-green', valueLabel: fmt(b.exp, 3) }, { label: 'εt', value: b.lin, className: 'fill-red', valueLabel: fmt(b.lin, 3) }], { domain: [0, Math.max(1.05, b.lin * 1.05)], width: W, height: 200 });
+        const de = document.getElementById('dist'); clear(de); de.setAttribute('viewBox', '0 0 340 200');
+        const top = 16, H = 140, base = top + H, bw = 20;
+        [0, 1, 2].forEach((i) => {
+          const gx = 70 + i * 100;
+          [[b.pOld[i], 'fill-orange'], [b.pMis[i], 'fill-red'], [b.pNew[i], 'fill-blue']].forEach(([v, c], k) => { svg('rect', { x: gx - 38 + k * 26, y: base - H * v, width: 22, height: Math.max(0.5, H * v), class: c, opacity: 0.85 }, de); if (v > 0.005) svg('text', { x: gx - 27 + k * 26, y: base - H * v - 3, 'text-anchor': 'middle', 'font-size': 9.5, class: 'mono', text: fmt(v, 2) }, de); });
+          svg('text', { x: gx, y: base + 15, 'text-anchor': 'middle', 'font-size': 11, text: 's' + '₁₂₃'[i] }, de);
+        });
+        svg('line', { x1: 20, x2: 330, y1: base, y2: base, class: 'stroke-border' }, de);
+        svg('text', { x: 170, y: 194, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: 'p_new = ' + fmt(b.pow, 3) + '·p_old + ' + fmt(b.c, 3) + '·p_mistake' }, de);
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); step = 0; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

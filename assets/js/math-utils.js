@@ -2043,6 +2043,59 @@
     return { prior: lp.map(Math.exp), logPrior: lp, V, piPrior: pA, qTilde: qt, Vt, piFold: pB, piNone: q.map((x) => Math.exp(x - V0)), V0 };
   }
 
+  // ── Lecture 10 (4): TV, maximal coupling, bound 증명, trust region ──
+  /** 확률 벡터의 i번째 값을 v로 두고, 나머지를 비율대로 줄이거나 늘려 합을 1로 유지 */
+  function setProb(P, i, v) {
+    v = clamp(v, 0, 1); const rest = P.reduce((s, x, j) => (j === i ? s : s + x), 0), n = P.length;
+    return P.map((x, j) => (j === i ? v : rest > EPS ? (x * (1 - v)) / rest : (1 - v) / (n - 1)));
+  }
+  /** maximal coupling: 대각선 = min(p, q), 나머지 질량은 잔여분 곱 / TV로 비대각선에 배치 */
+  function maximalJoint(P, Q) {
+    const n = P.length, mn = P.map((p, i) => Math.min(p, Q[i])), rp = P.map((p, i) => p - mn[i]), rq = Q.map((q, i) => q - mn[i]);
+    const tv = tvDistance(P, Q), J = P.map(() => Array(n).fill(0));
+    for (let i = 0; i < n; i++) { J[i][i] = mn[i]; if (tv > EPS) for (let j = 0; j < n; j++) if (j !== i) J[i][j] += (rp[i] * rq[j]) / tv; }
+    return jointStats(J, tv);
+  }
+  function independentJoint(P, Q) { return jointStats(P.map((p) => Q.map((q) => p * q)), tvDistance(P, Q)); }
+  function jointStats(J, tv) {
+    const n = J.length, rows = J.map((r) => r.reduce((a, b) => a + b, 0)), cols = J[0].map((_, j) => J.reduce((a, r) => a + r[j], 0));
+    let agree = 0; for (let i = 0; i < n; i++) agree += J[i][i];
+    return { J, rows, cols, agree, disagree: 1 - agree, tv };
+  }
+  /** p_new = (1−ε)^t p_old + c p_mistake, c = 1 − (1−ε)^t → TV(p_new, p_old) = c · TV(p_mistake, p_old) */
+  function boundSteps(eps, t, D) {
+    const pow = Math.pow(1 - eps, t), c = 1 - pow, pOld = [0.5, 0.5, 0], pMis = [0.5 * (1 - D), 0.5 * (1 - D), D];
+    const pNew = pOld.map((o, i) => pow * o + c * pMis[i]);
+    return { pow, c, actual: tvDistance(pNew, pOld), D: tvDistance(pMis, pOld), exp: c, lin: eps * t, bern: 1 - eps * t, pOld, pMis, pNew };
+  }
+  /** 차선 위 경로: 기준 policy는 중앙 유지, 다른 policy는 매 step ε로 실수하고, 한 번 벗어나면 돌아오지 못하고 50%로 더 멀어진다 */
+  function driftPaths(eps, T, N, seed) {
+    const rng = makeRng(seed), paths = [], off = Array(T + 1).fill(0);
+    for (let k = 0; k < N; k++) {
+      let x = 0, dir = 0, first = -1; const xs = [0];
+      for (let t = 1; t <= T; t++) {
+        if (dir === 0) { if (rng() < eps) { dir = rng() < 0.5 ? -1 : 1; x = dir; first = t; } }
+        else if (rng() < 0.5) x += dir;
+        xs.push(x);
+      }
+      paths.push({ xs, first }); for (let t = 0; t <= T; t++) if (first >= 0 && first <= t) off[t]++;
+    }
+    return { paths, frac: off.map((c) => c / N), exact: off.map((_, t) => 1 - Math.pow(1 - eps, t)) };
+  }
+  /** 같은 seed u로 매 step 행동을 뽑는 결합 rollout: 한 번이라도 다른 행동을 한 비율 (매 step 불일치 확률 d) */
+  function coupledRollouts(d, T, N, seed) {
+    const rng = makeRng(seed), split = Array(T + 1).fill(0);
+    for (let k = 0; k < N; k++) { let f = T + 1; for (let t = 1; t <= T; t++) if (rng() < d) { f = t; break; } for (let t = f; t <= T; t++) split[t]++; }
+    return split.map((c, t) => ({ t, frac: c / N, exact: 1 - Math.pow(1 - d, t), lin: d * t }));
+  }
+  /** 1차원 trust region 예시: J(x) = 1 + 1.2x − 0.9x², L(x) = 1 + 1.2x − 0.2x² (x = 0에서 값·기울기 일치) */
+  const TR = { lo: -0.5, hi: 3, J: (x) => 1 + 1.2 * x - 0.9 * x * x, L: (x) => 1 + 1.2 * x - 0.2 * x * x, C: 1 };
+  function trustRegion(delta) {
+    const argL = (a, b) => clamp(3, a, b), xc = argL(-delta, delta), xu = argL(TR.lo, TR.hi);
+    const lbArg = clamp(1.2 / (2 * (0.2 + TR.C)), -delta, delta), xBest = clamp(1.2 / 1.8, -delta, delta);
+    return { xc, xu, Jc: TR.J(xc), Lc: TR.L(xc), Ju: TR.J(xu), Lu: TR.L(xu), J0: TR.J(0), lbArg, xBest, errC: TR.L(xc) - TR.J(xc), errU: TR.L(xu) - TR.J(xu) };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -2086,5 +2139,6 @@
     ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
     lgPosterior, lgElbo, amortFit, gradCompare, vaeGraph, VAE5, vae5Eval, vae5Train, CV, cvMean, cvSd, cvElbo, cvLogp, cvEncode, cvHit, cvSingle, cvSamples,
     DIFF, diffAbar, diffDenoise, diffRun, LANE, LANE_A, laneR, laneBackward, lanePolicy, laneForward, laneMarginal, laneTrajs, distSd, softValue, optimistic, actionPrior,
+    setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
   };
 });

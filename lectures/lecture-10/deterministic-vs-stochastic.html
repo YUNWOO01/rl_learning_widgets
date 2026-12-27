@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deterministic vs Stochastic Policy: 행동 불일치 확률 ε · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="같은 상태에서 세 행동을 고르는 deterministic policy [1, 0, 0]과 stochastic policy [0.6, 0.3, 0.1]를 화살표 두께로 시각화하고 같은 상태를 반복 입력해 행동을 샘플링하며, 기존 deterministic policy와 새 policy의 행동 불일치 확률 ε = 1 − π_new(a_old|s)가 TV distance와 같음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html" aria-current="page">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 19</div>
+      <h1>Deterministic vs Stochastic Policy: 행동 불일치 확률 ε</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 같은 상태, 다른 행동</h2>
+      <p>교수님은 state distribution bound를 먼저 <b>기존 policy가 deterministic</b>인 경우로 유도합니다. 새 policy π<sub>θ′</sub>가 기존 행동과 다른 행동을 할 확률이 ε 이하라고 두는 것입니다. 이 위젯은 그 가정에서 ε이 무엇인지를 세 행동 예시로 보여줍니다. stochastic policy끼리의 경우는 <a href="policy-coupling.html">㉔</a>–<a href="deterministic-to-stochastic.html">㉖</a>에서 maximal coupling으로 일반화합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Deterministic vs Stochastic Policy: 행동 불일치 확률 ε widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 같은 상태 s에서 deterministic policy는 항상 같은 행동을 내고, stochastic policy는 확률에 따라 매번 다른 행동을 낼 수 있습니다. 기존 policy가 deterministic이면 “새 policy가 다른 행동을 할 확률” ε은 새 policy가 기존 행동을 고르지 않을 확률 하나로 정해집니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 종류의 policy를 같은 상태에서 여러 번 샘플링해 차이를 본다.</li><li>행동 불일치 확률 ε = 1 − π<sub>new</sub>(a<sub>old</sub>|s)를 계산한다.</li><li>이 경우 ε이 두 행동 분포의 TV distance와 같다는 것을 확인한다(<a href="state-distribution-bound.html">⑳</a>에서 쓰는 가정).</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap"><span class="t-orange">Deterministic π<sub>old</sub></span>: π<sub>old</sub>(a|s) = 1 (a = a<sub>old</sub>), 0 (그 밖)</div>
+        <div class="eq eq--wrap"><span class="t-red">ε</span> = P(a<sub>new</sub> ≠ a<sub>old</sub>) = 1 − <span class="t-blue">π<sub>new</sub>(a<sub>old</sub>|s)</span> = D<sub>TV</sub>(π<sub>old</sub>(·|s), π<sub>new</sub>(·|s))</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">같은 상태 s에서의 행동 확률 (화살표 두께 ∝ 확률)</div><svg class="viz" id="arrows" role="img" aria-label="기존 deterministic policy와 새 stochastic policy의 세 행동 확률을 화살표 두께로 표시"></svg></div>
+        <div class="panel"><div class="panel__title">같은 상태를 반복 입력해 샘플링</div><svg class="viz" id="samples" role="img" aria-label="두 policy에서 뽑은 행동 기록과 행동별 횟수"></svg><p id="sampleNote" class="faint" style="margin:6px 0 0;font-size:var(--fs-sm)"></p></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn--primary" id="s1">상태 s 1번 입력</button><button type="button" class="btn" id="s10">10번</button><button type="button" class="btn" id="s100">100번</button><button type="button" class="btn" id="clr">샘플 지우기</button><button type="button" class="btn" id="reset">↺ 초기화</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px"><span class="faint" style="font-size:var(--fs-sm)">기존 policy의 행동 a<sub>old</sub></span><div class="seg" id="aold"><button type="button" data-v="0" aria-pressed="true">← 왼쪽</button><button type="button" data-v="1">↑ 직진</button><button type="button" data-v="2">→ 오른쪽</button></div></div>
+        <div class="btn-row" style="margin-top:6px"><button type="button" class="btn" id="pr1">새 policy도 [1, 0, 0]</button><button type="button" class="btn" id="pr2">기본 [0.6, 0.3, 0.1]</button><button type="button" class="btn" id="pr3">거의 같음 [0.95, 0.03, 0.02]</button><button type="button" class="btn" id="pr4">완전히 다름 [0, 1, 0]</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="n0"><span class="name">새 policy: π(왼쪽)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="n0" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="n0" step="0.01" aria-label="n0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="n1"><span class="name">새 policy: π(직진)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="n1" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="n1" step="0.01" aria-label="n1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="n2"><span class="name">새 policy: π(오른쪽)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="n2" min="0" max="1" step="0.01" value="0.1"><input type="number" data-for="n2" step="0.01" aria-label="n2 값"></div>
+            </div></div>
+        <p class="faint" style="margin:4px 0 0;font-size:var(--fs-sm)">하나를 움직이면 나머지 두 값이 비율을 유지하며 바뀌어 합이 항상 1입니다.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> 기존 policy [1, 0, 0], 새 policy [0.6, 0.3, 0.1]이면 ε = 1 − 0.6 = 0.4입니다. 새 policy가 왼쪽을 고를 확률이 가장 높아도, 40%는 다른 행동을 합니다.</li>
+        <li><b>ε = TV.</b> 기존 policy가 한 행동에 확률 1을 두면 ½ Σ<sub>a</sub>|π<sub>new</sub> − π<sub>old</sub>| = ½[(1 − π<sub>new</sub>(a<sub>old</sub>)) + Σ<sub>a≠a<sub>old</sub></sub> π<sub>new</sub>(a)] = 1 − π<sub>new</sub>(a<sub>old</sub>)이므로 두 값이 항상 같습니다.</li>
+        <li><b>샘플링.</b> 샘플 수가 늘수록 빨간 표시(불일치)의 비율이 ε에 가까워집니다. 기존 policy는 deterministic이라 매번 같은 행동입니다.</li>
+        <li><b>다음 단계.</b> 매 step 불일치 확률 ε이 시간에 따라 쌓이면 상태 분포가 얼마나 달라지는지는 <a href="state-distribution-bound.html">⑳</a>(혼합 분포, 지수형·선형 상한)에서 봅니다.</li>
+        <li><b>보충 예시.</b> 세 행동과 확률값은 설명용 예시이며 강의 슬라이드의 값이 아닙니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const NAMES = ['왼쪽', '직진', '오른쪽'], ARW = ['←', '↑', '→'];
+      let P = [0.6, 0.3, 0.1], aOld = 0, hist = [], seed = 1, rng = M.makeRng(1);
+      const ctl = [0, 1, 2].map((i) => RLW.control('n' + i, () => { P = M.setProb(P, i, ctl[i].get()); P.forEach((v, j) => { if (j !== i) ctl[j].set(v, true); }); clearS(); update(); }));
+      const setP = (q) => { P = q.slice(); P.forEach((v, j) => ctl[j].set(v, true)); clearS(); update(); };
+      function clearS() { hist = []; seed++; rng = M.makeRng(seed * 7919 + 3); }
+      function sample(n) { for (let k = 0; k < n; k++) { const u = rng(); const a = u < P[0] ? 0 : u < P[0] + P[1] ? 1 : 2; hist.push(a); } update(); }
+      const segB = document.querySelectorAll('#aold button');
+      segB.forEach((b) => b.addEventListener('click', () => { aOld = +b.dataset.v; segB.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); clearS(); update(); }));
+      function update() {
+        const O = [0, 1, 2].map((i) => (i === aOld ? 1 : 0)), eps = 1 - P[aOld], tv = M.tvDistance(O, P);
+        const n = hist.length, mis = hist.filter((a) => a !== aOld).length;
+        document.getElementById('stats').innerHTML = [stat('a<sub>old</sub> (deterministic)', ARW[aOld] + ' ' + NAMES[aOld], 'orange'), stat('π<sub>new</sub>(a<sub>old</sub>|s)', fmt(P[aOld], 2), 'blue'), stat('ε = P(a<sub>new</sub> ≠ a<sub>old</sub>)', fmt(eps, 3), 'red'), stat('D<sub>TV</sub>(π<sub>old</sub>, π<sub>new</sub>)', fmt(tv, 3), ''), stat('샘플 불일치 비율', n ? mis + '/' + n + ' = ' + fmt(mis / n, 3) : '—', 'red')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = eps < 1e-9 ? '새 policy도 항상 ' + NAMES[aOld] + '을 고르므로 <b>ε = 0</b>입니다. 두 policy는 이 상태에서 같은 행동만 냅니다.' : eps > 1 - 1e-9 ? '새 policy는 ' + NAMES[aOld] + '을 절대 고르지 않으므로 <b>ε = 1</b>입니다. 매번 다른 행동을 합니다.' : '기존 policy는 매번 ' + NAMES[aOld] + ', 새 policy는 ' + fmt(100 * P[aOld], 0) + '%만 같은 행동을 하므로 <b>ε = ' + fmt(eps, 2) + '</b>입니다. 이 값은 두 행동 분포의 TV distance와 같습니다.';
+        v.className = eps > 0.3 ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('arrows'); clear(el); el.setAttribute('viewBox', '0 0 340 210');
+        const draw = (cx, probs, cls, title) => {
+          svg('text', { x: cx, y: 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, class: cls.replace('stroke', 'fill'), text: title }, el);
+          const cy = 140, dirs = [[-1, 0], [0, -1], [1, 0]];
+          probs.forEach((p, i) => {
+            const L = 62, x2 = cx + dirs[i][0] * L, y2 = cy + dirs[i][1] * L, mis = cls === 'stroke-blue' && i !== aOld && p > 0;
+            const c = p <= 0 ? 'stroke-border' : mis ? 'stroke-red' : cls;
+            svg('line', { x1: cx + dirs[i][0] * 16, y1: cy + dirs[i][1] * 16, x2, y2, class: c, 'stroke-width': p <= 0 ? 1 : 1.5 + 14 * p, 'stroke-linecap': 'round', 'stroke-dasharray': p <= 0 ? '3 4' : null, opacity: p <= 0 ? 0.6 : 0.85 }, el);
+            const lx = x2 + dirs[i][0] * 6, ly = y2 + dirs[i][1] * 14 + (dirs[i][1] === 0 ? 22 : 0);
+            svg('text', { x: lx, y: ly, 'text-anchor': dirs[i][0] < 0 ? 'start' : dirs[i][0] > 0 ? 'end' : 'middle', 'font-size': 11, class: 'mono', text: NAMES[i] + ' ' + fmt(p, 2) }, el);
+          });
+          svg('circle', { cx, cy, r: 15, class: 'fill-bg stroke-border', 'stroke-width': 1.5 }, el); svg('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, text: 's' }, el);
+        };
+        draw(88, O, 'stroke-orange', '기존 (deterministic)'); draw(255, P, 'stroke-blue', '새 (stochastic)');
+        svg('text', { x: 170, y: 204, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-red', text: '빨강: a_old가 아닌 행동 → 확률 합 = ε' }, el);
+        const se = document.getElementById('samples'); clear(se); se.setAttribute('viewBox', '0 0 340 210');
+        const last = hist.slice(-30), x0 = 58, w = 9.4;
+        svg('text', { x: 4, y: 30, 'font-size': 11, class: 'fill-orange', text: '기존' }, se); svg('text', { x: 4, y: 56, 'font-size': 11, class: 'fill-blue', text: '새' }, se);
+        svg('text', { x: 336, y: 12, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: '최근 ' + last.length + '개 (오른쪽이 최신)' }, se);
+        last.forEach((a, k) => { const x = x0 + k * w; svg('text', { x, y: 30, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-orange', text: ARW[aOld] }, se); svg('rect', { x: x - 4.5, y: 42, width: 9, height: 18, rx: 2, class: a === aOld ? 'fill-blue-bg' : 'fill-red-bg' }, se); svg('text', { x, y: 56, 'text-anchor': 'middle', 'font-size': 11, class: a === aOld ? 'fill-blue' : 'fill-red', text: ARW[a] }, se); });
+        const cnt = [0, 1, 2].map((i) => hist.filter((a) => a === i).length), top = 82, H = 96, bw = 26;
+        [0, 1, 2].forEach((i) => {
+          const gx = 70 + i * 95, fo = n ? (i === aOld ? 1 : 0) : 0, fn = n ? cnt[i] / n : 0;
+          svg('rect', { x: gx - bw - 2, y: top + H * (1 - fo), width: bw, height: Math.max(1, H * fo), class: 'fill-orange', opacity: 0.8 }, se);
+          svg('rect', { x: gx + 2, y: top + H * (1 - fn), width: bw, height: Math.max(1, H * fn), class: i === aOld ? 'fill-blue' : 'fill-red', opacity: 0.8 }, se);
+          svg('line', { x1: gx, x2: gx + bw + 4, y1: top + H * (1 - P[i]), y2: top + H * (1 - P[i]), class: 'stroke-gray', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, se);
+          svg('text', { x: gx, y: top + H + 14, 'text-anchor': 'middle', 'font-size': 11, text: ARW[i] + ' ' + NAMES[i] }, se);
+          if (n) svg('text', { x: gx + bw / 2 + 2, y: top + H * (1 - fn) - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: cnt[i] }, se);
+        });
+        svg('line', { x1: 30, x2: 330, y1: top + H, y2: top + H, class: 'stroke-border' }, se);
+        document.getElementById('sampleNote').innerHTML = n ? '막대: 기존(주황)·새(파랑, 불일치는 빨강)의 샘플 비율, 회색 점선: 새 policy의 실제 확률. 지금까지 ' + n + '번 중 <b>' + mis + '번</b> 다른 행동.' : '“상태 s 입력” 버튼을 누르면 두 policy에서 행동을 뽑아 기록합니다.';
+      }
+      document.getElementById('s1').addEventListener('click', () => sample(1)); document.getElementById('s10').addEventListener('click', () => sample(10)); document.getElementById('s100').addEventListener('click', () => sample(100));
+      document.getElementById('clr').addEventListener('click', () => { clearS(); update(); });
+      document.getElementById('pr1').addEventListener('click', () => setP([1, 0, 0])); document.getElementById('pr2').addEventListener('click', () => setP([0.6, 0.3, 0.1]));
+      document.getElementById('pr3').addEventListener('click', () => setP([0.95, 0.03, 0.02])); document.getElementById('pr4').addEventListener('click', () => setP([0, 1, 0]));
+      document.getElementById('reset').addEventListener('click', () => { aOld = 0; segB.forEach((x, k) => x.setAttribute('aria-pressed', String(k === 0))); seed = 0; setP([0.6, 0.3, 0.1]); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trust Region의 기본 아이디어 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="old policy 근처에서만 실제 목적함수와 맞는 surrogate objective를 1차원 예시로 그리고, 허용된 policy 변화량 δ 안에서 surrogate를 최대화한 결과와 제약 없이 최대화한 결과의 실제 개선량을 비교해, policy 변화를 제한하는 이유가 state distribution mismatch와 근사 오차를 묶기 위해서임을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html" aria-current="page">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 27</div>
+      <h1>Trust Region의 기본 아이디어</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 믿을 수 있는 만큼만 움직이기</h2>
+      <p>지금까지의 결론은 “policy가 ε만큼 가까우면 상태 분포 차이가 εt 이하이고, 그러면 surrogate objective의 오차도 작다”입니다. 교수님은 여기서 자연스럽게 다음 질문으로 넘어갑니다: 그렇다면 surrogate를 최대화하되 policy가 old policy에서 너무 멀어지지 않도록 제약을 걸면 되지 않을까? 이것이 trust region의 기본 아이디어입니다. 실제로 이 제약을 어떻게 거는지(TRPO의 KL 제약, PPO의 clipping)는 이후 주제입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Trust Region의 기본 아이디어 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Surrogate objective L은 old policy의 데이터로 계산되어 old policy 근처에서만 실제 목적함수 J와 비슷합니다. 근사 오차가 policy 변화량에 따라 커지므로, L을 무작정 최대화하지 않고 old policy 주변의 “믿을 수 있는 영역(trust region)” 안에서만 최대화합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>제약 없는 L 최대화와 trust region 안의 L 최대화를 실제 J로 비교한다.</li><li>영역이 너무 작으면 개선이 느리고, 너무 크면 근사 오차 때문에 J가 오히려 떨어지는 것을 본다.</li><li>policy 변화를 제한하는 이유가 state distribution mismatch와 근사 오차를 묶기 위해서임을 설명한다.</li></ul>
+      </div>
+
+      <div class="callout callout--warn">⚠ <b>단순화된 1차원 그림입니다.</b> 가로축은 old policy에서 얼마나 바뀌었는지를 나타내는 하나의 파라미터 θ′ − θ일 뿐입니다. 실제 제약은 각 상태의 행동 분포 사이 거리, 즉 D<sub>TV</sub>(π<sub>θ′</sub>(·|s), π<sub>θ</sub>(·|s)) ≤ ε입니다. 함수 J, L은 설명용으로 만든 식입니다.</div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">J(θ′)와 surrogate L(θ′), 허용 영역</div><svg class="viz" id="obj" role="img" aria-label="실제 목적함수, surrogate, trust region과 두 최대화 결과"></svg></div>
+        <div class="panel"><div class="panel__title">영역 크기 δ에 따른 개선량</div><svg class="viz" id="sweep" role="img" aria-label="trust region 크기에 따른 예측 개선량과 실제 개선량"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">아주 작은 영역 (0.2)</button><button type="button" class="btn" id="pr2">적당한 영역 (0.6)</button><button type="button" class="btn" id="pr3">큰 영역 (1.5)</button><button type="button" class="btn" id="pr4">제약 없음 (3)</button><label class="toggle"><input type="checkbox" id="lb"> 하한 L − C(θ′ − θ)² 표시</label><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-green">
+              <label class="control__label" for="d"><span class="name">허용된 policy 변화량 δ (|θ′ − θ| ≤ δ)</span><span class="hint">0.05 – 3</span></label>
+              <div class="control__row"><input type="range" id="d" min="0.05" max="3" step="0.05" value="0.6"><input type="number" data-for="d" step="0.05" aria-label="d 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>예시 식(보충 예시).</b> J(θ′) = 1 + 1.2x − 0.9x², L(θ′) = 1 + 1.2x − 0.2x² (x = θ′ − θ). x = 0에서 값과 기울기가 같아 old policy 근처에서는 L이 J를 잘 근사합니다. 차이는 0.7x²로 변화량에 따라 커집니다.</li>
+        <li><b>기본값(δ = 0.6).</b> 영역 안 최대점은 x = 0.6, 실제 개선 J − J(θ) = 0.396, L이 예측한 개선은 0.648입니다. 제약 없이 그래프 범위 끝 x = 3까지 가면 L은 +1.8을 예측하지만 실제로는 −4.5입니다.</li>
+        <li><b>최적의 δ.</b> 이 예시에서는 J가 x = 2/3에서 최대라서 δ ≈ 0.67일 때 실제 개선이 가장 큽니다. 실제 문제에서는 J를 모르므로 이 값을 직접 찾을 수 없고, 그래서 하한을 최대화하거나(<a href="objective-lower-bound.html">㉘</a>) KL 같은 거리로 보수적인 δ를 정합니다.</li>
+        <li><b>하한.</b> 상태 분포 차이가 εt 이하이면 J ≥ L − (오차 항)으로 쓸 수 있습니다. 그림의 L − C(θ′ − θ)²(C = 1)은 이 예시에서 J 아래에 있는 하한이고, 하한의 최대점은 x ≈ 0.5입니다. 정확한 하한 계산은 <a href="objective-lower-bound.html">㉘</a>에서 봅니다.</li>
+        <li><b>이후 주제.</b> TRPO는 KL(π<sub>θ</sub>‖π<sub>θ′</sub>) ≤ δ 제약(<a href="kl-vs-tv.html">㉙</a>, <a href="natural-gradient-geometry.html">㉛</a>–<a href="clip-kl-trpo-comparison.html">㉝</a>), PPO는 clipping(9강 ⑰–㉕)과 KL penalty(<a href="ppo-kl-dual-descent.html">㉚</a>)로 policy 변화를 제한합니다. TV 대신 KL을 쓰는 이유는 <a href="kl-vs-tv.html">㉙</a>에서 다룹니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { d: RLW.control('d', update) }, lb = document.getElementById('lb'); lb.addEventListener('change', update);
+      function update() {
+        const d = ctl.d.get(), r = M.trustRegion(d), T = M.TR;
+        document.getElementById('stats').innerHTML = [stat('Trust region 안의 해 θ′ − θ', fmt(r.xc, 2), 'blue'), stat('L 예측 개선', paren(r.Lc - r.J0, 3), ''), stat('실제 개선 J(θ′) − J(θ)', paren(r.Jc - r.J0, 3), r.Jc >= r.J0 ? 'green' : 'red'), stat('근사 오차 L − J', fmt(r.errC, 3), 'red'), stat('제약 없음: 실제 개선', paren(r.Ju - r.J0, 3), 'red')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = r.Jc < r.J0 ? '영역이 너무 커서 surrogate만 믿고 멀리 갔습니다. L은 ' + fmt(r.Lc - r.J0, 3) + ' 개선을 예측했지만 실제로는 <b>' + fmt(r.Jc - r.J0, 3) + '</b>로 나빠졌습니다.' : r.xc < 0.3 ? '안전하지만 조금밖에 움직이지 않아 개선이 ' + fmt(r.Jc - r.J0, 3) + '에 그칩니다. 근사 오차는 ' + fmt(r.errC, 3) + '로 작습니다.' : '영역 안에서 L을 최대화해 실제 J가 <b>' + fmt(r.Jc - r.J0, 3) + '</b> 개선되었습니다. 근사 오차 ' + fmt(r.errC, 3) + '가 개선량보다 작게 유지됩니다.';
+        v.className = r.Jc < r.J0 ? 'callout callout--warn' : 'callout';
+        const oe = document.getElementById('obj'), W = Math.max(280, Math.min(460, oe.clientWidth || 460));
+        const curves = [{ fn: T.J, className: 'stroke-gray' }, { fn: T.L, className: 'stroke-blue', dashed: true }];
+        if (lb.checked) curves.push({ fn: (x) => T.L(x) - T.C * x * x, className: 'stroke-red', dashed: true });
+        RLW.xyChart(oe, { width: W, height: 260, xDomain: [T.lo, T.hi], yDomain: [-4, 3.2], xLabel: 'θ′ − θ (policy 변화, 1차원 예시)',
+          bands: [{ x0: -d, x1: d, className: 'fill-green-bg', label: 'trust region' }], curves,
+          vlines: [{ x: 0, className: 'stroke-orange', label: 'old θ' }],
+          points: [{ x: r.xu, y: r.Lu, className: 'fill-red', r: 4, ring: true }, { x: r.xu, y: r.Ju, className: 'fill-red', label: '제약 없음 J' }, { x: r.xc, y: r.Lc, className: 'fill-blue', r: 4, ring: true }, { x: r.xc, y: r.Jc, className: 'fill-blue', label: 'trust region J' }, { x: 0, y: r.J0, className: 'fill-orange', r: 4 }] });
+        svg('text', { x: W - 16, y: 10, 'text-anchor': 'end', 'font-size': 10.5, class: 'label-muted halo', text: '회색 실선 J · 파랑 점선 L' + (lb.checked ? ' · 빨강 점선 하한' : '') }, oe);
+        const se = document.getElementById('sweep'), ds = []; for (let k = 1; k <= 60; k++) ds.push(k * 0.05);
+        RLW.xyChart(se, { width: Math.max(280, Math.min(460, se.clientWidth || 460)), height: 260, xDomain: [0, 3], yDomain: [-4.8, 2], xLabel: '허용 영역 크기 δ', hlines: [{ y: 0, className: 'stroke-gray' }],
+          lines: [{ points: ds.map((x) => { const q = M.trustRegion(x); return [x, q.Lc - q.J0]; }), className: 'stroke-blue', dashed: true }, { points: ds.map((x) => { const q = M.trustRegion(x); return [x, q.Jc - q.J0]; }), className: 'stroke-green', width: 2.5 }],
+          vlines: [{ x: d, className: 'stroke-gray', label: 'δ = ' + fmt(d, 2) }], points: [{ x: d, y: r.Jc - r.J0, className: r.Jc >= r.J0 ? 'fill-green' : 'fill-red', label: '실제 ' + fmt(r.Jc - r.J0, 2) }, { x: 2 / 3, y: T.J(2 / 3) - r.J0, className: 'fill-green', r: 3 }] });
+        svg('text', { x: 50, y: 10, 'font-size': 10.5, class: 'label-muted halo', text: '초록: 실제 개선 · 파랑 점선: L이 예측한 개선' }, se);
+      }
+      const setD = (x) => { ctl.d.set(x, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => setD(0.2)); document.getElementById('pr2').addEventListener('click', () => setD(0.6)); document.getElementById('pr3').addEventListener('click', () => setD(1.5)); document.getElementById('pr4').addEventListener('click', () => setD(3));
+      document.getElementById('reset').addEventListener('click', () => { ctl.d.reset(true); lb.checked = false; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

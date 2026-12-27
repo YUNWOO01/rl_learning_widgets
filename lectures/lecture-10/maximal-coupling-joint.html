@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maximal Coupling의 Joint Distribution · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="old 행동 분포 p_X = [0.7, 0.3]과 new 행동 분포 p_Y = [0.8, 0.2]를 maximal coupling으로 묶은 결합확률 [[0.7, 0], [0.1, 0.2]]를 heatmap으로 보여주고, 행·열 합이 원래 분포를 복원하며 대각선 합이 일치 확률, 비대각선 합이 불일치 확률 = TV임을 확인하고, 행동 3·4개에서도 공통 질량 min(p, q)로 결합분포를 자동 구성해 독립 결합과 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html" aria-current="page">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 25</div>
+      <h1>Maximal Coupling의 Joint Distribution</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 두 분포를 하나의 표로 묶기</h2>
+      <p><a href="policy-coupling.html">㉔</a>에서는 공유 random number 막대로 두 stochastic policy를 정렬했습니다. 그 정렬이 만들어 내는 것은 (old 행동, new 행동) 쌍의 결합분포입니다. 교수님은 Bernoulli 예시에서 같은 random number를 쓰면 maximal coupling이 된다고 설명했고, 여기서는 그 결합분포를 표로 펼쳐 보고 행동이 세 개 이상일 때의 일반적인 구성까지 확인합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Maximal Coupling의 Joint Distribution widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Coupling은 두 marginal 분포 p<sub>X</sub>(old)와 p<sub>Y</sub>(new)를 그대로 유지하는 하나의 결합분포 P(X, Y)입니다. 대각선의 합이 “같은 행동을 할 확률”이므로, 대각선에 공통 질량 min(p<sub>X</sub>(a), p<sub>Y</sub>(a))를 최대한 몰아 주면 불일치 확률이 TV distance까지 내려갑니다. 이것이 maximal coupling입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>2×2 결합분포 [[0.7, 0], [0.1, 0.2]]에서 행 합과 열 합이 원래 분포를 복원함을 확인한다.</li><li>대각선 합 = 일치 확률, 비대각선 합 = 불일치 확률 = TV임을 본다.</li><li>세 개 이상의 행동에서도 min(p, q)로 maximal coupling을 만든다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">대각선: P(a, a) = min(<span class="t-orange">p<sub>X</sub>(a)</span>, <span class="t-blue">p<sub>Y</sub>(a)</span>) &nbsp;·&nbsp; 비대각선: P(a, b) = <span class="t-orange">r<sub>X</sub>(a)</span> <span class="t-blue">r<sub>Y</sub>(b)</span> / D<sub>TV</sub> &nbsp;(r = 분포 − min)</div>
+        <div class="eq eq--wrap">P(X ≠ Y) = Σ<sub>a≠b</sub> P(a, b) = 1 − Σ<sub>a</sub> min(p<sub>X</sub>(a), p<sub>Y</sub>(a)) = <span class="t-red">D<sub>TV</sub>(p<sub>X</sub>, p<sub>Y</sub>)</span></div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title" id="hmTitle">Joint probability matrix</div><svg class="viz" id="hm" role="img" aria-label="결합확률 heatmap과 행 합, 열 합"></svg></div>
+        <div class="panel"><div class="panel__title">구성 과정</div><div id="build" style="font-size:var(--fs-sm)"></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><span class="faint" style="font-size:var(--fs-sm)">행동 수</span><div class="seg" id="kseg"><button type="button" data-v="2" aria-pressed="true">2 (L, R)</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button></div>
+          <div class="seg" id="mseg"><button type="button" data-v="max" aria-pressed="true">Maximal coupling</button><button type="button" data-v="ind">독립 결합 (비교)</button></div>
+          <button type="button" class="btn" id="same">p<sub>Y</sub> = p<sub>X</sub></button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px" id="rowX"><div class="control accent-orange">
+              <label class="control__label" for="x0"><span class="name">p<sub>X</sub>(a<sub>1</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="x0" min="0" max="1" step="0.01" value="0.7"><input type="number" data-for="x0" step="0.01" aria-label="x0 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="x1"><span class="name">p<sub>X</sub>(a<sub>2</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="x1" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="x1" step="0.01" aria-label="x1 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="x2"><span class="name">p<sub>X</sub>(a<sub>3</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="x2" min="0" max="1" step="0.01" value="0"><input type="number" data-for="x2" step="0.01" aria-label="x2 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="x3"><span class="name">p<sub>X</sub>(a<sub>4</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="x3" min="0" max="1" step="0.01" value="0"><input type="number" data-for="x3" step="0.01" aria-label="x3 값"></div>
+            </div></div>
+        <div class="row2" id="rowY"><div class="control accent-blue">
+              <label class="control__label" for="y0"><span class="name">p<sub>Y</sub>(a<sub>1</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="y0" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="y0" step="0.01" aria-label="y0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="y1"><span class="name">p<sub>Y</sub>(a<sub>2</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="y1" min="0" max="1" step="0.01" value="0.2"><input type="number" data-for="y1" step="0.01" aria-label="y1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="y2"><span class="name">p<sub>Y</sub>(a<sub>3</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="y2" min="0" max="1" step="0.01" value="0"><input type="number" data-for="y2" step="0.01" aria-label="y2 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="y3"><span class="name">p<sub>Y</sub>(a<sub>4</sub>)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="y3" min="0" max="1" step="0.01" value="0"><input type="number" data-for="y3" step="0.01" aria-label="y3 값"></div>
+            </div></div>
+        <p class="faint" style="margin:4px 0 0;font-size:var(--fs-sm)">X = old policy의 행동(행, 주황), Y = new policy의 행동(열, 파랑). 한 값을 움직이면 같은 분포의 나머지가 비율을 유지하며 바뀝니다.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> p<sub>X</sub> = [0.7, 0.3], p<sub>Y</sub> = [0.8, 0.2]이면 P(L, L) = 0.7, P(L, R) = 0, P(R, L) = 0.1, P(R, R) = 0.2입니다. 행 합 [0.7, 0.3], 열 합 [0.8, 0.2]로 marginal이 복원되고, 불일치 확률 0.1 = TV입니다.</li>
+        <li><b>왜 TV보다 작게 만들 수 없나.</b> 어떤 결합분포든 P(a, a) ≤ min(p<sub>X</sub>(a), p<sub>Y</sub>(a))이므로 일치 확률은 Σ min = 1 − TV를 넘지 못합니다. maximal coupling은 이 상한을 정확히 달성합니다.</li>
+        <li><b>독립 결합과 비교.</b> P(a, b) = p<sub>X</sub>(a)p<sub>Y</sub>(b)도 marginal은 같지만, 두 분포가 같아도 불일치 확률이 0이 아닙니다(예: [0.5, 0.5]끼리 0.5). 수식 비교는 <a href="policy-coupling.html">㉔</a>에서 봅니다.</li>
+        <li><b>유일하지 않음.</b> 행동이 3개 이상이면 대각선은 min으로 정해지지만, 비대각선 질량을 나누는 방법은 여러 가지입니다. 여기서는 잔여분의 곱 r<sub>X</sub>(a)r<sub>Y</sub>(b)/TV를 썼습니다. 잔여분이 있는 행동끼리는 겹치지 않으므로 이 값은 비대각선에만 놓입니다.</li>
+        <li><b>쓰임.</b> 매 상태에서 TV(π<sub>old</sub>, π<sub>new</sub>) ≤ ε이면 이 결합으로 “다른 행동을 할 확률 ≤ ε”을 얻어 deterministic의 증명을 그대로 쓸 수 있습니다(<a href="deterministic-to-stochastic.html">㉖</a>).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const DEF = { 2: [[0.7, 0.3], [0.8, 0.2]], 3: [[0.5, 0.3, 0.2], [0.3, 0.4, 0.3]], 4: [[0.4, 0.3, 0.2, 0.1], [0.25, 0.25, 0.25, 0.25]] };
+      let K = 2, mode = 'max', X = DEF[2][0].slice(), Y = DEF[2][1].slice();
+      const names = () => (K === 2 ? ['L', 'R'] : K === 3 ? ['L', 'S', 'R'] : ['a₁', 'a₂', 'a₃', 'a₄']);
+      const mk = (pre) => [0, 1, 2, 3].map((i) => RLW.control(pre + i, () => { const c = pre === 'x' ? cx : cy, v = c[i].get(); if (i >= K) return; const n = M.setProb(pre === 'x' ? X : Y, i, v); if (pre === 'x') X = n; else Y = n; n.forEach((w, j) => { if (j !== i) c[j].set(w, true); }); update(); }));
+      const cx = mk('x'), cy = mk('y');
+      function sync() { [cx, cy].forEach((c, k) => c.forEach((ct, i) => { const wrap = document.getElementById((k ? 'y' : 'x') + i).closest('.control'); if (wrap) { wrap.style.display = i < K ? '' : 'none'; if (i < K) wrap.querySelector('.name').innerHTML = (k ? 'p<sub>Y</sub>' : 'p<sub>X</sub>') + '(' + names()[i] + ')'; } if (i < K) ct.set((k ? Y : X)[i], true); })); }
+      document.querySelectorAll('#kseg button').forEach((b) => b.addEventListener('click', () => { K = +b.dataset.v; X = DEF[K][0].slice(); Y = DEF[K][1].slice(); document.querySelectorAll('#kseg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); sync(); update(); }));
+      document.querySelectorAll('#mseg button').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.v; document.querySelectorAll('#mseg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); update(); }));
+      function update() {
+        const N = names(), r = mode === 'max' ? M.maximalJoint(X, Y) : M.independentJoint(X, Y), mx = M.maximalJoint(X, Y), tv = r.tv;
+        document.getElementById('hmTitle').textContent = (mode === 'max' ? 'Maximal coupling' : '독립 결합 p_X(a)·p_Y(b)') + ' — 행: X (old), 열: Y (new)';
+        document.getElementById('stats').innerHTML = [stat('일치 확률 Σ 대각선', fmt(r.agree, 3), 'green'), stat('불일치 확률 Σ 비대각선', fmt(r.disagree, 3), 'red'), stat('D<sub>TV</sub>(p<sub>X</sub>, p<sub>Y</sub>)', fmt(tv, 3), ''), stat('Σ min(p<sub>X</sub>, p<sub>Y</sub>)', fmt(1 - tv, 3), '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = mode === 'max' ? '불일치 확률 ' + fmt(r.disagree, 3) + ' = TV ' + fmt(tv, 3) + '. 어떤 결합분포로도 이보다 작게 만들 수 없습니다.' : '독립 결합의 불일치 확률은 ' + fmt(r.disagree, 3) + '로 TV ' + fmt(tv, 3) + '보다 ' + fmt(r.disagree - tv, 3) + ' 큽니다. marginal은 똑같이 복원되지만 일치 확률이 낮습니다.';
+        v.className = mode === 'max' ? 'callout' : 'callout callout--warn';
+        const el = document.getElementById('hm'); clear(el);
+        const x0 = 46, y0 = 34, cs = Math.min(66, 230 / K), HH = y0 + cs * K + 46; el.setAttribute('viewBox', '0 0 340 ' + HH);
+        N.forEach((n, j) => { svg('text', { x: x0 + cs * (j + 0.5), y: y0 - 18, 'text-anchor': 'middle', 'font-size': 11, class: 'fill-blue', 'font-weight': 650, text: 'Y=' + n }, el); svg('text', { x: x0 + cs * (j + 0.5), y: y0 - 5, 'text-anchor': 'middle', 'font-size': 9.5, class: 'label-muted', text: 'p_Y ' + fmt(Y[j], 2) }, el); });
+        N.forEach((n, i) => {
+          svg('text', { x: x0 - 6, y: y0 + cs * (i + 0.5) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'fill-orange', 'font-weight': 650, text: 'X=' + n }, el);
+          N.forEach((_, j) => {
+            const val = r.J[i][j], d = i === j;
+            svg('rect', { x: x0 + cs * j, y: y0 + cs * i, width: cs - 2, height: cs - 2, rx: 4, class: 'fill-bg stroke-border', 'stroke-width': 1 }, el);
+            svg('rect', { x: x0 + cs * j, y: y0 + cs * i, width: cs - 2, height: cs - 2, rx: 4, class: d ? 'fill-green' : 'fill-red', opacity: 0.08 + 0.8 * Math.min(1, val / 0.8) }, el);
+            svg('text', { x: x0 + cs * (j + 0.5) - 1, y: y0 + cs * (i + 0.5) + 4, 'text-anchor': 'middle', 'font-size': K > 3 ? 10 : 12, class: 'mono halo', 'font-weight': 650, text: fmt(val, K > 3 ? 3 : 2) }, el);
+          });
+          svg('text', { x: x0 + cs * K + 8, y: y0 + cs * (i + 0.5) + 4, 'font-size': 10.5, class: 'fill-orange mono', text: 'Σ=' + fmt(r.rows[i], 2) + (Math.abs(r.rows[i] - X[i]) < 1e-9 ? ' ✓' : '') }, el);
+        });
+        N.forEach((_, j) => svg('text', { x: x0 + cs * (j + 0.5), y: y0 + cs * K + 14, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-blue mono', text: 'Σ=' + fmt(r.cols[j], 2) + (Math.abs(r.cols[j] - Y[j]) < 1e-9 ? '✓' : '') }, el));
+        svg('text', { x: 4, y: HH - 6, 'font-size': 10.5, class: 'fill-green', text: '초록: 대각선 (같은 행동)' }, el); svg('text', { x: 336, y: HH - 6, 'text-anchor': 'end', 'font-size': 10.5, class: 'fill-red', text: '빨강: 비대각선 (다른 행동)' }, el);
+        const mn = X.map((p, i) => Math.min(p, Y[i])), rx = X.map((p, i) => p - mn[i]), ry = Y.map((q, i) => q - mn[i]);
+        const vec = (a, c) => '[' + a.map((z) => '<span class="' + c + '">' + fmt(z, 2) + '</span>').join(', ') + ']';
+        document.getElementById('build').innerHTML = '<ol style="margin:0;padding-left:1.2em;line-height:1.7">' +
+          '<li><b>공통 질량</b> min(p<sub>X</sub>, p<sub>Y</sub>) = ' + vec(mn, 't-green') + ' → 대각선에 놓기. 합 = ' + fmt(1 - tv, 3) + '</li>' +
+          '<li><b>잔여분</b> r<sub>X</sub> = ' + vec(rx, 't-orange') + ', r<sub>Y</sub> = ' + vec(ry, 't-blue') + '. 각각의 합 = TV = ' + fmt(tv, 3) + '</li>' +
+          '<li><b>비대각선</b> P(a, b) = r<sub>X</sub>(a) r<sub>Y</sub>(b) / ' + fmt(tv, 3) + (tv < 1e-9 ? ' (TV = 0이면 비대각선은 모두 0)' : '') + '</li>' +
+          '<li><b>확인</b> 행 합 = p<sub>X</sub>, 열 합 = p<sub>Y</sub>, 불일치 = ' + fmt(mx.disagree, 3) + ' = TV</li></ol>' +
+          (mode === 'ind' ? '<p class="faint" style="margin:6px 0 0">지금 heatmap은 독립 결합입니다. 위 단계는 maximal coupling을 만드는 방법입니다.</p>' : '');
+      }
+      document.getElementById('same').addEventListener('click', () => { Y = X.slice(); sync(); update(); });
+      document.getElementById('reset').addEventListener('click', () => { K = 2; mode = 'max'; X = DEF[2][0].slice(); Y = DEF[2][1].slice(); document.querySelectorAll('#kseg button').forEach((x, k) => x.setAttribute('aria-pressed', String(k === 0))); document.querySelectorAll('#mseg button').forEach((x, k) => x.setAttribute('aria-pressed', String(k === 0))); sync(); update(); });
+      sync();
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

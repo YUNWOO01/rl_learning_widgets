@@ -1214,3 +1214,18 @@ test('L12: soft max, 낙관적 transition, action prior', () => {
   for (const p of [0, 0.05, 0.5, 1]) for (const b of [-30, -1, 0]) { const r = M.optimistic(p, 0, b, -2); assert.ok(r.opt >= r.mean - 1e-12); if (p === 0 || p === 1 || b === 0) close(r.opt, r.mean, 1e-12); } close(M.optimistic(0.5, 0, -20, -2).opt, Math.log(0.5), 1e-6);
   for (const w of [0.4, 1, 5, Infinity]) { const r = M.actionPrior([-1, -0.5, -0.8, 0, 0.2], w); close(r.V, r.Vt, 1e-12); r.piPrior.forEach((p, i) => close(p, r.piFold[i], 1e-12)); close(r.piFold.reduce((a, b) => a + b, 0), 1, 1e-12); if (w === Infinity) { r.piFold.forEach((p, i) => close(p, r.piNone[i], 1e-12)); close(r.V0 - r.V, Math.log(5), 1e-12); } }
 });
+
+test('L10 (4): setProb, maximal coupling, bound 단계, drift·coupled rollout, trust region', () => {
+  for (const P of [[0.6, 0.3, 0.1], [1, 0, 0], [0.2, 0.2, 0.3, 0.3]]) for (const v of [0, 0.25, 0.9, 1]) { const r = M.setProb(P, 1, v); close(r.reduce((a, b) => a + b, 0), 1, 1e-12); close(r[1], v); }
+  const d = M.maximalJoint([0.7, 0.3], [0.8, 0.2]); close(d.J[0][0], 0.7); close(d.J[0][1], 0); close(d.J[1][0], 0.1); close(d.J[1][1], 0.2); close(d.disagree, 0.1); close(d.tv, 0.1);
+  for (const [P, Q] of [[[0.5, 0.3, 0.2], [0.3, 0.4, 0.3]], [[1, 0, 0], [0, 0.5, 0.5]], [[0.25, 0.25, 0.25, 0.25], [0.1, 0.2, 0.3, 0.4]], [[0.4, 0.6], [0.4, 0.6]]]) {
+    for (const r of [M.maximalJoint(P, Q), M.independentJoint(P, Q)]) { r.rows.forEach((x, i) => close(x, P[i], 1e-12)); r.cols.forEach((x, j) => close(x, Q[j], 1e-12)); r.J.flat().forEach((x) => assert.ok(x >= -1e-12)); }
+    close(M.maximalJoint(P, Q).disagree, M.tvDistance(P, Q), 1e-12); assert.ok(M.independentJoint(P, Q).disagree >= M.tvDistance(P, Q) - 1e-12);
+  }
+  close(M.independentJoint([0.4, 0.6], [0.4, 0.6]).disagree, 0.48); close(M.tvDistance([0.6, 0.3, 0.1], [0.3, 0.4, 0.3]), 0.3); close(M.tvDistance([1, 0, 0], [0, 0.5, 0.5]), 1);
+  for (const [e, t, D] of [[0.05, 10, 1], [0.1, 30, 0.4], [0, 20, 0.7], [0.2, 50, 0.9], [0.03, 0, 1]]) { const b = M.boundSteps(e, t, D); close(b.D, D, 1e-12); close(b.actual, b.c * D, 1e-12); assert.ok(b.actual <= b.exp + 1e-12 && b.exp <= b.lin + 1e-12); assert.ok(b.pow >= b.bern - 1e-12); }
+  const p = M.driftPaths(0.05, 30, 4000, 3); close(p.frac[30], 1 - Math.pow(0.95, 30), 0.03); p.paths.forEach((q) => { if (q.first < 0) assert.ok(q.xs.every((x) => x === 0)); });
+  const c = M.coupledRollouts(0.1, 20, 5000, 2); close(c[20].frac, 1 - Math.pow(0.9, 20), 0.025); c.forEach((r) => assert.ok(r.exact <= r.lin + 1e-12));
+  const a = M.trustRegion(0.6), u = M.trustRegion(3); close(a.xc, 0.6); close(a.Jc, 1 + 0.72 - 0.324); close(u.xu, 3); close(u.Ju, -3.5); close(M.TR.L(0), M.TR.J(0)); close(M.trustRegion(5).xc, 3); assert.ok(a.Jc > a.J0 && u.Jc < u.J0);
+  for (const x of [-0.5, 0.3, 1, 2.5]) assert.ok(M.TR.L(x) - M.TR.C * x * x <= M.TR.J(x) + 1e-12); // L − Cx²는 J의 하한
+});

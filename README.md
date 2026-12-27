@@ -128,8 +128,15 @@ UC Berkeley **CS185/285: Deep Reinforcement Learning** 학습용 interactive wid
 | 10 | Deriving the Performance Difference Lemma | `lectures/lecture-10/pdl-derivation.html` |
 | 10 | Performance Difference Lemma: A Two-step Robot Experiment | `lectures/lecture-10/pdl-experiment.html` |
 | 10 | Justifying the "Wrong" Advantage and the Remaining Problem | `lectures/lecture-10/pdl-wrong-advantage.html` |
+| 10 | Deterministic vs Stochastic Policy: 행동 불일치 확률 ε | `lectures/lecture-10/deterministic-vs-stochastic.html` |
 | 10 | Bounding the State Distribution Change: εt vs Reality | `lectures/lecture-10/state-distribution-bound.html` |
+| 10 | Total Variation Distance 계산기 | `lectures/lecture-10/tv-distance-calculator.html` |
+| 10 | State Distribution Bound의 단계별 증명 | `lectures/lecture-10/bound-proof-steps.html` |
+| 10 | Behavioral Cloning과 Policy Gradient의 연결 | `lectures/lecture-10/bc-vs-pg-mismatch.html` |
 | 10 | Aligning Two Stochastic Policies with a Shared Seed | `lectures/lecture-10/policy-coupling.html` |
+| 10 | Maximal Coupling의 Joint Distribution | `lectures/lecture-10/maximal-coupling-joint.html` |
+| 10 | Deterministic Policy에서 Stochastic Policy로의 일반화 | `lectures/lecture-10/deterministic-to-stochastic.html` |
+| 10 | Trust Region의 기본 아이디어 | `lectures/lecture-10/trust-region-idea.html` |
 | 10 | A Lower Bound on the True Improvement | `lectures/lecture-10/objective-lower-bound.html` |
 | 10 | From TV to KL: Pinsker and Maximum Likelihood | `lectures/lecture-10/kl-vs-tv.html` |
 | 10 | PPO with a KL Penalty: How β Adjusts Itself | `lectures/lecture-10/ppo-kl-dual-descent.html` |
@@ -331,11 +338,11 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L09 ⑧**: E[W] = 1, Var[W] = (E[w²])^H − 1, 중앙값 ≈ exp(−H·KL(π_old‖π_new))는 정확한 식이며 샘플은 seed 시뮬레이션입니다. ESS = (ΣW)²/ΣW².
 - **L09 ⑨**: 6×6 grid, 상태와 무관한 policy, 목표 진입 reward 1, γ = 1, H step. 시점별 상태 분포 L1 ≤ 2(1 − (1 − ε)^t) ≤ 2εt (ε = 행동 분포 TV)를 테스트합니다. 근사 J̃는 old 상태 분포 × new 행동 확률입니다.
 - **L09 ⑩**: 1-step Gaussian bandit(R(a) = exp(−(a − a*)²/0.5)), J(θ)와 KL(π_old‖π_θ)은 닫힌 식. surrogate는 ratio·advantage의 샘플 평균(baseline = 평균 보상)이며 clipping을 쓰지 않습니다. θ = θ_old에서 surrogate gradient = vanilla PG 추정임을 테스트합니다.
-- **Lecture 10 (3) 상태 분포 bound · KL · natural gradient (2026-12-27 추가)**: 슬라이드 10–33과 강의 자막을 바탕으로 10강 ⑲–㉖을 만들었습니다. 슬라이드와 다르게 쓴 곳: 상태 분포 TV는 εt(슬라이드 17은 2εt), 일치 확률은 1 − ε(슬라이드 12의 오타, 강의에서 정정), 목적함수 하한은 max|f|(슬라이드 13은 max f), natural gradient의 step size 분모는 ∇JᵀF⁻¹∇J(슬라이드 28·30은 ∇JᵀF∇J). ㉔에서 두 분모의 결과를 비교합니다.
-- **L10 ㉑**: C를 H·r_max 상수로 두면 Ā와 오차 항이 모두 ε에 비례해 하한이 양수가 되지 않습니다. E_{a~old}[A^old] = 0이라 f도 0으로 가는 것까지 써야 “작은 ε이면 개선 보장”이 성립합니다.
-- **L10 ㉓·㉖**: 1-step Gaussian bandit입니다. ㉓은 기댓값을 정확히 계산하고 내부 step size를 β/σ²에 맞춰 줄이며, ㉖은 seed가 있는 샘플을 씁니다. TRPO에 line search는 넣지 않았습니다.
-- **L10 ㉕**: s′ = s + a, γ = 0.95, 정상 분포 대신 discounted 상태 분포로 Fisher를 계산합니다. Peters & Schaal(2008) 그림의 재현이 아니라 같은 현상을 보이는 설명용 계산입니다.
-- **Lecture 11 Variational Inference (2026-12-27 추가)**: 슬라이드 lec-11과 강의 영상의 자동 자막을 바탕으로 11강 ①–⑦을 만들었습니다. Entropy·KL의 일반 설명은 9강 ㉕, 10강 ㉒를 링크하고 11강에서는 q를 고르는 관점만 다룹니다. 모든 수치 예시는 설명용이며 강의의 수치가 아닙니다.
+- **Lecture 10 (3) 상태 분포 bound · KL · natural gradient (2026-12-27 추가)**: 슬라이드 10–33과 강의 자막을 바탕으로 10강 ⑳, ㉔, ㉘–㉝을 만들었습니다(처음에는 ⑲–㉖이었고, 아래 Lecture 10 (4)를 끼워 넣으며 번호가 바뀌었습니다). 슬라이드와 다르게 쓴 곳: 상태 분포 TV는 εt(슬라이드 17은 2εt), 일치 확률은 1 − ε(슬라이드 12의 오타, 강의에서 정정), 목적함수 하한은 max|f|(슬라이드 13은 max f), natural gradient의 step size 분모는 ∇JᵀF⁻¹∇J(슬라이드 28·30은 ∇JᵀF∇J). ㉛에서 두 분모의 결과를 비교합니다.
+- **L10 ㉘**: C를 H·r_max 상수로 두면 Ā와 오차 항이 모두 ε에 비례해 하한이 양수가 되지 않습니다. E_{a~old}[A^old] = 0이라 f도 0으로 가는 것까지 써야 “작은 ε이면 개선 보장”이 성립합니다.
+- **L10 ㉚·㉝**: 1-step Gaussian bandit입니다. ㉚은 기댓값을 정확히 계산하고 내부 step size를 β/σ²에 맞춰 줄이며, ㉝은 seed가 있는 샘플을 씁니다. TRPO에 line search는 넣지 않았습니다.
+- **L10 ㉜**: s′ = s + a, γ = 0.95, 정상 분포 대신 discounted 상태 분포로 Fisher를 계산합니다. Peters & Schaal(2008) 그림의 재현이 아니라 같은 현상을 보이는 설명용 계산입니다.
+- **Lecture 11 Variational Inference (2026-12-27 추가)**: 슬라이드 lec-11과 강의 영상의 자동 자막을 바탕으로 11강 ①–⑦을 만들었습니다. Entropy·KL의 일반 설명은 9강 ㉕, 10강 ㉙를 링크하고 11강에서는 q를 고르는 관점만 다룹니다. 모든 수치 예시는 설명용이며 강의의 수치가 아닙니다.
 - **L11 슬라이드 메모**: 슬라이드 15의 KL 첫 인자 q_i(x_i)는 q_i(z)의 오타입니다(교수가 강의에서 정정). 슬라이드 12의 “maximizing this maximizes log p(x_i)”는 엄밀하게는 lower bound를 올린다는 뜻입니다. ⑦에서 간격이 클 때 ℒ은 오르고 log p(x)는 내려가는 예를 보이고 테스트합니다.
 - **L11 ⑤·⑥**: 링크 길이 1인 2-link 팔에서 손까지의 거리는 |1 + e^{iz}| = 2cos(z/2)입니다. z ~ N(0, 1), 측정 noise 0.2이며 기댓값·gradient·KL은 수치 적분합니다. ⑥은 ℒ + (직접 적분한 KL) = log p(x)를 테스트합니다. Gaussian q의 ℒ에는 지역 최적값이 여럿 있어 최적화 버튼은 두 출발점 중 나은 쪽을 고릅니다.
 - **L11 ⑦**: 비중 0.5, σ = 0.5 고정, 평균 두 개만 학습합니다. 슬라이드 17의 gradient step 대신 θ를 닫힌 식으로 한 번에 최적화합니다(η = 1이면 EM).
@@ -348,4 +355,6 @@ node tests/e2e.mjs               # 브라우저 검증: Playwright + Chrome 필�
 - **L12 ⑦·⑧·⑫**: 같은 차선 세계를 씁니다. V₁ = log Z, policy의 곱 = 경로 확률, α·β = 시점별 주변분포를 모든 경로를 나열한 결과와 비교해 테스트합니다. 마지막 시점에는 행동이 없습니다.
 - `ONLY=lecture-12 node tests/e2e.mjs`처럼 공통 검사를 한 강의만 돌릴 수 있습니다(전체 검사는 그대로 `node tests/e2e.mjs`).
 
-- **Lecture 10 (3) State marginal과 surrogate objective (2026-12-27 추가)**: 명세의 Widget 1–7을 10강 ㉗–㉝으로 만들었습니다(사용자 요청으로 기존 ⑮·⑨·⑱·⑲·⑰·①과 겹치는 내용도 새 위젯으로). ㉘은 1-step 예시(전진 80%, 도달 70%)로 action probability와 state probability를 분리합니다. ㉙의 점은 기존 데이터 100개와 새 policy 기댓값 방문 수의 예시입니다. ㉛의 (1 − ε)^H는 이탈 후 복귀하지 않는 단순화 환경에서만 정확하다는 점을 명시했습니다. ㉜는 명세의 식(10pq − 2.5, 5(p − 0.5) + 5(q − 0.5))과 프리셋 4개, 2차원 contour를 정확히 계산합니다. ㉝은 PPO-clip이 KL이나 policy 변화량을 엄밀히 제한하지 않는다고 적었습니다.
+- **Lecture 10 (3) State marginal과 surrogate objective (2026-12-27 추가)**: 명세의 Widget 1–7을 10강 ㉞–㊵으로 만들었습니다(사용자 요청으로 기존 ⑮·⑨·⑱·⑳·⑰·①과 겹치는 내용도 새 위젯으로). ㉟은 1-step 예시(전진 80%, 도달 70%)로 action probability와 state probability를 분리합니다. ㊱의 점은 기존 데이터 100개와 새 policy 기댓값 방문 수의 예시입니다. ㊳의 (1 − ε)^H는 이탈 후 복귀하지 않는 단순화 환경에서만 정확하다는 점을 명시했습니다. ㊴는 명세의 식(10pq − 2.5, 5(p − 0.5) + 5(q − 0.5))과 프리셋 4개, 2차원 contour를 정확히 계산합니다. ㊵은 PPO-clip이 KL이나 policy 변화량을 엄밀히 제한하지 않는다고 적었습니다.
+- **Lecture 10 (4) Distribution change bound · TV · maximal coupling · trust region (2026-12-27 추가)**: 명세의 Widget 1–11 중 이미 있던 내용(Widget 2·5 → ⑳, Widget 7·9 → ㉔)은 새로 만들지 않고 링크했고, 나머지 7개를 강의 설명 순서에 맞춰 ⑲, ㉑, ㉒, ㉓, ㉕, ㉖, ㉗로 끼워 넣었습니다. 그 뒤의 기존 위젯은 번호가 밀렸습니다(⑲ → ⑳, ⑳ → ㉔, ㉑–㉝ → ㉘–㊵). 모든 수치 예시는 설명용 보충 예시입니다. ㉒는 p_mistake와 p_old의 TV가 정확히 D가 되도록 만든 3-상태 예시로 등호(1–4단계)와 부등호(5·7단계)를 구분합니다. ㉓의 경로 모델은 “한 번 벗어나면 돌아오지 못한다”는 가정이라 벗어난 비율의 기댓값이 정확히 1 − (1 − ε)^t입니다. ㉕의 비대각선은 잔여분의 곱 / TV로 만든 한 가지 maximal coupling이며(행동 3개 이상이면 유일하지 않음), 대각선 합 = 1 − TV를 테스트합니다. ㉗은 1차원 설명용 함수(J = 1 + 1.2x − 0.9x², L = 1 + 1.2x − 0.2x²)이고, 실제 제약은 상태별 행동 분포의 TV라는 점과 TRPO·PPO가 이후 주제라는 점을 명시했습니다.
+- **SVG 글자 색**: `.viz text`의 기본색이 `.fill-*` 색 클래스보다 우선해 색을 지정한 SVG 글자가 검게 보이던 문제를 `common.css`에서 고쳤습니다(`.viz text.fill-blue` 등).

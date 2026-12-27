@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Total Variation Distance 계산기 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="세 상태를 갖는 두 확률분포 p, q를 막대그래프로 보여주고 합이 1로 유지되는 슬라이더로 값을 바꾸며 상태별 차이, 절대 차이의 합, TV distance와 겹치는 질량을 실시간으로 계산해, 동일한 분포와 질량이 완전히 분리된 분포 프리셋으로 TV의 최대값이 1인 이유를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); font-family: var(--font-mono); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl tfoot td { font-weight: 650; border-bottom: 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html" aria-current="page">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 21</div>
+      <h1>Total Variation Distance 계산기</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 두 분포가 얼마나 다른가</h2>
+      <p>교수님은 새 policy의 상태 분포가 기존 상태 분포와 얼마나 다른지를 total variation distance로 잽니다. <a href="state-distribution-bound.html">⑳</a>의 혼합 분포 식에 이 거리를 적용하기 전에, 세 상태짜리 분포로 정의를 직접 계산해 봅니다. ½을 붙인 정의를 쓰므로 최대값은 1입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Total Variation Distance 계산기 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Total variation distance는 두 확률분포가 서로 다른 곳에 둔 확률 질량의 양입니다. 상태마다 확률 차이의 절댓값을 더하고 ½을 곱하며, 0(완전히 같음)부터 1(완전히 분리됨) 사이의 값을 가집니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>상태별 차이 p(x) − q(x), 절대 차이의 합, TV를 직접 계산한다.</li><li>TV = 1 − Σ<sub>x</sub> min(p(x), q(x)), 즉 “겹치지 않는 질량”임을 본다.</li><li>TV의 최대값이 1인 이유를 설명한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">D<sub>TV</sub>(<span class="t-orange">p</span>, <span class="t-blue">q</span>) = ½ Σ<sub>x</sub> |<span class="t-orange">p(x)</span> − <span class="t-blue">q(x)</span>| = 1 − Σ<sub>x</sub> min(<span class="t-orange">p(x)</span>, <span class="t-blue">q(x)</span>)</div>
+        <div class="eq eq--wrap" id="eqLive"></div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">두 분포 (주황 p, 파랑 q)</div><svg class="viz" id="bars" role="img" aria-label="세 상태에서 p와 q의 확률 막대"></svg></div>
+        <div class="panel"><div class="panel__title">겹치는 질량(회색)과 차이(빨강)</div><svg class="viz" id="overlap" role="img" aria-label="상태별 min(p, q)와 |p − q|"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">상태별 계산표</div><div style="overflow-x:auto"><table class="tbl" id="tbl"></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">기본</button><button type="button" class="btn" id="pr2">완전히 동일</button><button type="button" class="btn" id="pr3">질량이 완전히 분리</button><button type="button" class="btn" id="pr4">조금만 다름</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-orange">
+              <label class="control__label" for="p0"><span class="name">p(x₁)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p0" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="p0" step="0.01" aria-label="p0 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="p1"><span class="name">p(x₂)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p1" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="p1" step="0.01" aria-label="p1 값"></div>
+            </div><div class="control accent-orange">
+              <label class="control__label" for="p2"><span class="name">p(x₃)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p2" min="0" max="1" step="0.01" value="0.1"><input type="number" data-for="p2" step="0.01" aria-label="p2 값"></div>
+            </div></div>
+        <div class="row2"><div class="control accent-blue">
+              <label class="control__label" for="q0"><span class="name">q(x₁)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q0" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="q0" step="0.01" aria-label="q0 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q1"><span class="name">q(x₂)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q1" min="0" max="1" step="0.01" value="0.4"><input type="number" data-for="q1" step="0.01" aria-label="q1 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q2"><span class="name">q(x₃)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q2" min="0" max="1" step="0.01" value="0.3"><input type="number" data-for="q2" step="0.01" aria-label="q2 값"></div>
+            </div></div>
+        <p class="faint" style="margin:4px 0 0;font-size:var(--fs-sm)">한 값을 움직이면 같은 분포의 나머지 두 값이 비율을 유지하며 바뀌어 합이 항상 1입니다.</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> p = [0.6, 0.3, 0.1], q = [0.3, 0.4, 0.3]이면 차이는 0.3, −0.1, −0.2이고 절대 차이의 합은 0.6, TV = 0.3입니다. 겹치는 질량은 0.3 + 0.3 + 0.1 = 0.7 = 1 − 0.3입니다.</li>
+        <li><b>왜 최대값이 1인가.</b> |p(x) − q(x)| ≤ p(x) + q(x)이므로 Σ|p − q| ≤ Σp + Σq = 2이고, ½을 곱하면 1 이하입니다. 등호는 모든 x에서 둘 중 하나가 0일 때, 즉 두 분포의 질량이 겹치지 않을 때만 성립합니다(“질량이 완전히 분리” 프리셋).</li>
+        <li><b>양수 부분만 더해도 됩니다.</b> 두 분포의 합이 모두 1이므로 p가 큰 곳의 초과분 합과 q가 큰 곳의 초과분 합이 같고, 각각이 TV입니다.</li>
+        <li><b>다음 단계.</b> <a href="bound-proof-steps.html">㉒</a>에서는 TV(p<sub>mistake</sub>, p<sub>old</sub>) ≤ 1이라는 이 성질을 bound 증명에 씁니다. 행동 분포 사이의 TV는 <a href="policy-coupling.html">㉔</a>–<a href="maximal-coupling-joint.html">㉕</a>의 coupling에서 다시 나옵니다.</li>
+        <li><b>표기.</b> 강의의 다른 슬라이드(예: 2강)처럼 ½ 없이 Σ|p − q|로 쓰면 최대값이 2이고 bound도 2배(2εt)가 됩니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      let P = [0.6, 0.3, 0.1], Q = [0.3, 0.4, 0.3];
+      const mk = (pre, get, set) => [0, 1, 2].map((i) => RLW.control(pre + i, () => { const c = (pre === 'p' ? cp : cq); set(M.setProb(get(), i, c[i].get())); get().forEach((v, j) => { if (j !== i) c[j].set(v, true); }); update(); }));
+      const cp = mk('p', () => P, (v) => { P = v; }), cq = mk('q', () => Q, (v) => { Q = v; });
+      const setAll = (p, q) => { P = p.slice(); Q = q.slice(); P.forEach((v, j) => cp[j].set(v, true)); Q.forEach((v, j) => cq[j].set(v, true)); update(); };
+      function update() {
+        const d = P.map((p, i) => p - Q[i]), ad = d.map(Math.abs), sum = ad.reduce((a, b) => a + b, 0), tv = M.tvDistance(P, Q), ov = P.reduce((s, p, i) => s + Math.min(p, Q[i]), 0);
+        document.getElementById('eqLive').innerHTML = '= ½ (' + ad.map((x) => fmt(x, 2)).join(' + ') + ') = ½ × ' + fmt(sum, 2) + ' = <b class="t-red">' + fmt(tv, 3) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('Σ |p − q|', fmt(sum, 3), ''), stat('D<sub>TV</sub>(p, q)', fmt(tv, 3), 'red'), stat('겹치는 질량 Σ min(p, q)', fmt(ov, 3), ''), stat('Σp, Σq', fmt(P.reduce((a, b) => a + b, 0), 2) + ', ' + fmt(Q.reduce((a, b) => a + b, 0), 2), '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = tv < 1e-9 ? '두 분포가 같아 모든 차이가 0이고 <b>TV = 0</b>입니다.' : tv > 1 - 1e-9 ? '두 분포가 확률을 둔 상태가 하나도 겹치지 않아 <b>TV = 1 (최대)</b>입니다. Σ|p − q| = Σp + Σq = 2.' : '겹치는 질량이 ' + fmt(ov, 2) + '이므로 서로 다른 곳에 둔 질량은 <b>TV = ' + fmt(tv, 3) + '</b>입니다.';
+        v.className = tv > 0.5 ? 'callout callout--warn' : 'callout';
+        const be = document.getElementById('bars'); clear(be); be.setAttribute('viewBox', '0 0 340 210');
+        const top = 20, H = 150, base = top + H;
+        P.forEach((p, i) => {
+          const gx = 70 + i * 100, q = Q[i], bw = 30;
+          svg('rect', { x: gx - bw - 2, y: base - H * p, width: bw, height: Math.max(1, H * p), class: 'fill-orange', opacity: 0.85 }, be);
+          svg('rect', { x: gx + 2, y: base - H * q, width: bw, height: Math.max(1, H * q), class: 'fill-blue', opacity: 0.85 }, be);
+          svg('text', { x: gx - bw / 2 - 2, y: base - H * p - 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(p, 2) }, be);
+          svg('text', { x: gx + bw / 2 + 2, y: base - H * q - 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(q, 2) }, be);
+          svg('text', { x: gx, y: base + 16, 'text-anchor': 'middle', 'font-size': 11, text: 'x' + '₁₂₃'[i] }, be);
+        });
+        svg('line', { x1: 20, x2: 330, y1: base, y2: base, class: 'stroke-border' }, be);
+        const oe = document.getElementById('overlap'); clear(oe); oe.setAttribute('viewBox', '0 0 340 210');
+        P.forEach((p, i) => {
+          const gx = 70 + i * 100, q = Q[i], m = Math.min(p, q), e = Math.abs(p - q), bw = 44, cls = p > q ? 'orange' : 'blue';
+          svg('rect', { x: gx - bw / 2, y: base - H * m, width: bw, height: Math.max(0.5, H * m), class: 'fill-gray', opacity: 0.45 }, oe);
+          if (e > 1e-9) { svg('rect', { x: gx - bw / 2, y: base - H * (m + e), width: bw, height: H * e, class: 'fill-red-bg stroke-red', 'stroke-width': 1.5 }, oe); svg('text', { x: gx, y: base - H * (m + e) - 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-' + cls, text: (p > q ? 'p' : 'q') + ' 초과 ' + fmt(e, 2) }, oe); }
+          if (m > 0.06) svg('text', { x: gx, y: base - H * m / 2 + 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(m, 2) }, oe);
+          svg('text', { x: gx, y: base + 16, 'text-anchor': 'middle', 'font-size': 11, text: 'x' + '₁₂₃'[i] }, oe);
+        });
+        svg('line', { x1: 20, x2: 330, y1: base, y2: base, class: 'stroke-border' }, oe);
+        const pos = d.reduce((s, x) => s + Math.max(0, x), 0);
+        svg('text', { x: 336, y: 14, 'text-anchor': 'end', 'font-size': 10.5, class: 'label-muted', text: 'p 초과 합 = q 초과 합 = ' + fmt(pos, 2) + ' = TV' }, oe);
+        let t = '<thead><tr><th>상태</th><th class="t-orange">p(x)</th><th class="t-blue">q(x)</th><th>p − q</th><th class="t-red">|p − q|</th><th>min(p, q)</th></tr></thead><tbody>';
+        P.forEach((p, i) => { t += '<tr><td>x' + '₁₂₃'[i] + '</td><td>' + fmt(p, 2) + '</td><td>' + fmt(Q[i], 2) + '</td><td>' + paren(d[i], 2) + '</td><td>' + fmt(ad[i], 2) + '</td><td>' + fmt(Math.min(p, Q[i]), 2) + '</td></tr>'; });
+        t += '</tbody><tfoot><tr><td>합</td><td>' + fmt(P.reduce((a, b) => a + b, 0), 2) + '</td><td>' + fmt(Q.reduce((a, b) => a + b, 0), 2) + '</td><td>' + fmt(Math.abs(d.reduce((a, b) => a + b, 0)) < 1e-9 ? 0 : d.reduce((a, b) => a + b, 0), 2) + '</td><td class="t-red">' + fmt(sum, 2) + '</td><td>' + fmt(ov, 2) + '</td></tr><tr><td colspan="4">TV = ½ × Σ|p − q|</td><td class="t-red">' + fmt(tv, 3) + '</td><td>1 − ' + fmt(ov, 2) + '</td></tr></tfoot>';
+        document.getElementById('tbl').innerHTML = t;
+      }
+      document.getElementById('pr1').addEventListener('click', () => setAll([0.6, 0.3, 0.1], [0.3, 0.4, 0.3])); document.getElementById('pr2').addEventListener('click', () => setAll([0.6, 0.3, 0.1], [0.6, 0.3, 0.1]));
+      document.getElementById('pr3').addEventListener('click', () => setAll([1, 0, 0], [0, 0.5, 0.5])); document.getElementById('pr4').addEventListener('click', () => setAll([0.6, 0.3, 0.1], [0.55, 0.33, 0.12]));
+      document.getElementById('reset').addEventListener('click', () => setAll([0.6, 0.3, 0.1], [0.3, 0.4, 0.3]));
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -381,6 +381,12 @@ table.data tr.is-total td { border-top: var(--border-w) solid var(--border-stron
 .viz .label-muted { fill: var(--fg-muted); }
 .viz .mono { font-family: var(--font-mono); }
 .viz .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+/* 색 클래스를 붙인 SVG 글자는 .viz text의 기본색보다 우선한다 */
+.viz text.fill-blue { fill: var(--c-blue); }
+.viz text.fill-green { fill: var(--c-green); }
+.viz text.fill-orange { fill: var(--c-orange); }
+.viz text.fill-red { fill: var(--c-red); }
+.viz text.fill-gray { fill: var(--c-gray); }
 
 .fill-blue { fill: var(--c-blue); }
 .fill-green { fill: var(--c-green); }

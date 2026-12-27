@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Behavioral Cloning과 Policy Gradient의 연결 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="behavioral cloning의 expert·learned policy 경로와 policy gradient의 old·new policy 경로를 나란히 그려, 매 step ε의 확률로 다른 행동을 하면 한 번 벗어난 경로가 계속 멀어지는 모습과 시점별로 기준 경로를 벗어난 비율을 1 − (1 − ε)^t, εt와 비교해 compounding error와 state distribution mismatch가 같은 εt 분석으로 이어짐을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 5px 8px; text-align: left; vertical-align: top; }
+    .tbl td:first-child { color: var(--fg-muted); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html" aria-current="page">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="maximal-coupling-joint.html">㉕ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉖ Stochastic으로 일반화</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㉗ Trust region 아이디어</a></li><li><a href="objective-lower-bound.html">㉘ 목적함수 하한</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㉙ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㉚ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㉛ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㉜ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㉝ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">㉞ Index shifting</a></li><li><a href="action-vs-state-probability.html">㉟ Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">㊱ 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">㊲ Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">㊳ 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">㊴ 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">㊵ TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 23</div>
+      <h1>Behavioral Cloning과 Policy Gradient의 연결</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 2강의 분석이 다시 나온다</h2>
+      <p>교수님은 10강의 state distribution bound가 2강 behavioral cloning의 분석과 같은 논리라고 짚습니다. BC에서는 학습한 policy가 expert와 다른 행동을 할 확률 ε 때문에 낯선 상태로 가고, policy gradient에서는 새 policy가 old policy와 다른 행동을 할 확률 ε 때문에 데이터를 모은 상태 분포에서 벗어납니다. 두 경우 모두 “t step 동안 한 번도 다르게 행동하지 않을 확률 (1 − ε)<sup>t</sup>”에서 같은 bound가 나옵니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Behavioral Cloning과 Policy Gradient의 연결 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Behavioral cloning의 compounding error와 policy gradient의 state distribution mismatch는 같은 구조입니다. 기준 policy(expert 또는 old)와 매 step ε의 확률로 다른 행동을 하는 policy(learned 또는 new)가 있으면, t step 뒤 상태 분포 차이는 1 − (1 − ε)<sup>t</sup> ≤ εt로 묶입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 문제에서 무엇이 기준 policy이고 무엇이 ε인지 대응시킨다.</li><li>한 번 벗어난 경로가 낯선 상태에서 더 멀어지는 모습을 본다.</li><li>두 경우의 “기준 경로를 벗어난 비율”이 같은 εt 형태의 bound 아래에 있음을 확인한다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">Behavioral cloning (2강)</div><svg class="viz" id="bc" role="img" aria-label="expert 경로와 learned policy 경로"></svg></div>
+        <div class="panel"><div class="panel__title">Policy gradient (10강)</div><svg class="viz" id="pg" role="img" aria-label="old policy 경로와 new policy 경로"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">시점 t까지 기준 경로를 벗어난 비율 (각 500개 경로) vs bound</div><svg class="viz" id="frac" role="img" aria-label="벗어난 비율과 1 − (1 − ε)^t, εt"></svg></div>
+      <div class="panel"><div class="panel__title">대응 관계</div><div style="overflow-x:auto"><table class="tbl">
+        <thead><tr><th></th><th>Behavioral cloning</th><th>Policy gradient</th></tr></thead>
+        <tbody>
+          <tr><td>기준 policy</td><td class="t-orange">Expert π*</td><td class="t-orange">Old policy π<sub>θ</sub></td></tr>
+          <tr><td>비교 policy</td><td class="t-blue">Learned policy π<sub>θ</sub></td><td class="t-blue">New policy π<sub>θ′</sub></td></tr>
+          <tr><td>ε의 의미</td><td>expert와 다른 행동을 할 확률 (학습 오차)</td><td>old와 다른 행동을 할 확률 (update 크기)</td></tr>
+          <tr><td>오차가 쌓이는 방식</td><td class="t-red">Compounding error: 낯선 상태에서 실수가 더 커짐</td><td class="t-red">State distribution mismatch: 데이터의 상태 분포와 새 policy의 상태 분포가 달라짐</td></tr>
+          <tr><td>공통 결과</td><td colspan="2">½ Σ<sub>s</sub>|p<sub>비교</sub>(s<sub>t</sub>) − p<sub>기준</sub>(s<sub>t</sub>)| ≤ 1 − (1 − ε)<sup>t</sup> ≤ εt</td></tr>
+        </tbody></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="resample">🎲 경로 다시 뽑기</button><button type="button" class="btn" id="pr1">작은 ε (0.01)</button><button type="button" class="btn" id="pr2">기본 (0.05)</button><button type="button" class="btn" id="pr3">큰 ε (0.15)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">ε: 매 step 다른 행동을 할 확률</span><span class="hint">0 – 0.2</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="0.2" step="0.005" value="0.05"><input type="number" data-for="eps" step="0.005" aria-label="eps 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="T"><span class="name">Horizon T</span><span class="hint">10 – 50</span></label>
+              <div class="control__row"><input type="range" id="T" min="10" max="50" step="1" value="30"><input type="number" data-for="T" step="1" aria-label="T 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(ε = 0.05, T = 30).</b> 30 step 동안 한 번이라도 벗어날 확률은 1 − 0.95<sup>30</sup> ≈ 0.785이고, εT = 1.5는 1을 넘어 정보가 없습니다. 두 그림의 경험 비율은 seed만 다르고 같은 값 근처에 있습니다.</li>
+        <li><b>그림의 경로 모델(보충 예시).</b> 기준 policy는 차선 중앙을 유지합니다. 비교 policy는 매 step ε로 옆으로 벗어나고, 한 번 벗어나면 돌아오지 못하고 매 step 50% 확률로 더 멀어집니다. 낯선 상태에서 실수가 커지는 compounding error를 단순하게 흉내 낸 것으로, 이 모델에서는 벗어난 비율의 기댓값이 정확히 1 − (1 − ε)<sup>t</sup>입니다.</li>
+        <li><b>2강 표기.</b> 2강에서는 ½ 없이 Σ|p<sub>θ</sub>(s<sub>t</sub>) − p<sub>train</sub>(s<sub>t</sub>)| ≤ 2εt로 쓰고, 이를 시간에 대해 더해 총 비용이 O(εT²)로 커진다고 설명했습니다. ½을 붙인 TV로 쓰면 같은 식이 εt입니다.</li>
+        <li><b>차이점.</b> BC의 ε은 학습이 끝난 뒤 정해지는 오차이고, PG의 ε은 우리가 update 크기로 <b>조절할 수 있는</b> 값입니다. 그래서 PG에서는 policy 변화를 제한하는 방향(<a href="trust-region-idea.html">㉗</a> trust region)으로 이어집니다.</li>
+        <li>상태 분포 bound 자체의 유도는 <a href="state-distribution-bound.html">⑳</a>, <a href="bound-proof-steps.html">㉒</a>에서 봅니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { eps: RLW.control('eps', () => { update(); }), T: RLW.control('T', update) };
+      let seed = 1;
+      function lane(id, sd, refLabel, newLabel, mis) {
+        const e = ctl.eps.get(), T = Math.round(ctl.T.get()), r = M.driftPaths(e, T, 20, sd);
+        const el = document.getElementById(id); clear(el); el.setAttribute('viewBox', '0 0 340 220');
+        const x0 = 30, x1 = 330, yc = 112, sx = (x1 - x0) / T, sy = 9.5;
+        for (let k = -8; k <= 8; k += 2) svg('line', { x1: x0, x2: x1, y1: yc - k * sy, y2: yc - k * sy, class: 'stroke-border', opacity: k === 0 ? 0 : 0.35 }, el);
+        r.paths.forEach((p, k) => {
+          const pts = (a, b) => p.xs.slice(a, b + 1).map((x, i) => (x0 + (a + i) * sx).toFixed(1) + ',' + (yc - Math.max(-8.5, Math.min(8.5, x)) * sy + (k - 10) * 0.35).toFixed(1)).join(' ');
+          if (p.first < 0) svg('polyline', { points: pts(0, T), fill: 'none', class: 'stroke-blue', 'stroke-width': 1.2, opacity: 0.5 }, el);
+          else { svg('polyline', { points: pts(0, p.first - 1), fill: 'none', class: 'stroke-blue', 'stroke-width': 1.2, opacity: 0.5 }, el); svg('polyline', { points: pts(p.first - 1, T), fill: 'none', class: 'stroke-red', 'stroke-width': 1.3, opacity: 0.75 }, el); svg('circle', { cx: x0 + p.first * sx, cy: yc - p.xs[p.first] * sy, r: 2.6, class: 'fill-red' }, el); }
+        });
+        svg('line', { x1: x0, x2: x1, y1: yc, y2: yc, class: 'stroke-orange', 'stroke-width': 3 }, el);
+        const off = r.paths.filter((p) => p.first >= 0).length;
+        svg('text', { x: x0, y: 14, 'font-size': 11, class: 'fill-orange', 'font-weight': 650, text: '━ ' + refLabel }, el);
+        svg('text', { x: x1, y: 14, 'text-anchor': 'end', 'font-size': 11, class: 'fill-blue', text: newLabel + ' 20개' }, el);
+        svg('text', { x: x0, y: 214, 'font-size': 10.5, class: 'fill-red', text: '● ' + mis + ': ' + off + '/20 경로' }, el);
+        svg('text', { x: x1, y: 214, 'text-anchor': 'end', 'font-size': 10.5, class: 'label-muted', text: 't = 0 → ' + T }, el);
+      }
+      function update() {
+        const e = ctl.eps.get(), T = Math.round(ctl.T.get());
+        lane('bc', seed * 31 + 11, 'Expert', 'Learned policy', '처음 expert와 다른 행동');
+        lane('pg', seed * 31 + 23, 'Old policy', 'New policy', '처음 old와 다른 행동');
+        const a = M.driftPaths(e, T, 500, seed * 97 + 5), b = M.driftPaths(e, T, 500, seed * 97 + 61), ex = 1 - Math.pow(1 - e, T);
+        document.getElementById('stats').innerHTML = [stat('ε', fmt(e, 3), 'red'), stat('1 − (1 − ε)<sup>T</sup>', fmt(ex, 3), 'green'), stat('εT', fmt(e * T, 3), e * T > 1 ? 'red' : ''), stat('BC: 벗어난 비율 (500개)', fmt(a.frac[T], 3), 'blue'), stat('PG: 벗어난 비율 (500개)', fmt(b.frac[T], 3), 'blue')].join('');
+        const fe = document.getElementById('frac'), W = Math.max(320, Math.min(720, fe.clientWidth || 720));
+        RLW.xyChart(fe, { width: W, height: 230, xDomain: [0, T], yDomain: [0, 1.1], xLabel: '시점 t', yLabel: '벗어난 비율 / bound',
+          hlines: [{ y: 1, className: 'stroke-gray', label: 'TV 최대값 1' }],
+          lines: [{ points: a.frac.map((v, t) => [t, v]), className: 'stroke-blue', width: 2 }, { points: b.frac.map((v, t) => [t, v]), className: 'stroke-blue', dashed: true, width: 2 }, { points: a.exact.map((v, t) => [t, v]), className: 'stroke-green', width: 2.5 }, { points: a.exact.map((_, t) => [t, e * t]), className: 'stroke-red', dashed: true }],
+          points: [{ x: T, y: ex, className: 'fill-green', label: '1 − (1 − ε)^t' }] });
+        svg('text', { x: 50, y: 11, 'font-size': 10.5, class: 'label-muted', text: '파랑 실선 BC · 파랑 점선 PG · 초록 지수형 · 빨강 εt' }, fe);
+      }
+      document.getElementById('resample').addEventListener('click', () => { seed++; update(); });
+      const setE = (v) => { ctl.eps.set(v, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => setE(0.01)); document.getElementById('pr2').addEventListener('click', () => setE(0.05)); document.getElementById('pr3').addEventListener('click', () => setE(0.15));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); seed = 1; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
