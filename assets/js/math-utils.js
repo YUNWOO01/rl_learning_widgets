@@ -2096,6 +2096,17 @@
     return { xc, xu, Jc: TR.J(xc), Lc: TR.L(xc), Ju: TR.J(xu), Lu: TR.L(xu), J0: TR.J(0), lbArg, xBest, errC: TR.L(xc) - TR.J(xc), errU: TR.L(xu) - TR.J(xu) };
   }
 
+  // ── Lecture 10 (5): 두 행동(L/R) policy의 독립 샘플링 vs maximal coupling ──
+  /** p, q = 각 policy가 L을 고를 확률. 독립: p(1−q)+(1−p)q, 공유 u (maximal): |p−q| */
+  function bernoulliCouplings(p, q) { return { ind: p * (1 - q) + (1 - p) * q, max: Math.abs(p - q), tv: Math.abs(p - q) }; }
+  /** n쌍을 뽑아 다른 행동 비율 비교. 독립은 u, v 따로, coupling은 같은 u */
+  function bernoulliPairs(p, q, n, seed) {
+    const rng = makeRng(seed), ind = [], sh = [];
+    for (let k = 0; k < n; k++) { const u = rng(), v = rng(); ind.push([u < p, v < q]); sh.push([u < p, u < q]); }
+    const mis = (a) => a.filter(([x, y]) => x !== y).length / n;
+    return { ind, sh, indRate: mis(ind), shRate: mis(sh) };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -2139,6 +2150,6 @@
     ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
     lgPosterior, lgElbo, amortFit, gradCompare, vaeGraph, VAE5, vae5Eval, vae5Train, CV, cvMean, cvSd, cvElbo, cvLogp, cvEncode, cvHit, cvSingle, cvSamples,
     DIFF, diffAbar, diffDenoise, diffRun, LANE, LANE_A, laneR, laneBackward, lanePolicy, laneForward, laneMarginal, laneTrajs, distSd, softValue, optimistic, actionPrior,
-    setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
+    bernoulliCouplings, bernoulliPairs, setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
   };
 });

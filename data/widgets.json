@@ -24,7 +24,7 @@
       "number": 10,
       "id": "lecture-10",
       "title": "Lecture 10",
-      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, deterministic vs stochastic policy의 행동 불일치 확률, 상태 분포 bound(εt), TV distance 계산기, bound의 단계별 증명(Bernoulli 부등식), behavioral cloning과의 연결, policy coupling, maximal coupling의 결합분포, stochastic policy로의 일반화, trust region의 기본 아이디어, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교, index shifting 3모드, action vs state 확률, 방문 영역 mismatch, surrogate objective의 구성 요소, 작은 policy 변화의 누적, 실제 개선량 vs surrogate(근사 실패), TRPO·PPO 등장 배경"
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, deterministic vs stochastic policy의 행동 불일치 확률, 상태 분포 bound(εt), TV distance 계산기, bound의 단계별 증명(Bernoulli 부등식), behavioral cloning과의 연결, policy coupling, 독립 샘플링과 maximal coupling 비교, maximal coupling의 결합분포, stochastic policy로의 일반화, trust region의 기본 아이디어, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교, index shifting 3모드, action vs state 확률, 방문 영역 mismatch, surrogate objective의 구성 요소, 작은 policy 변화의 누적, 실제 개선량 vs surrogate(근사 실패), TRPO·PPO 등장 배경"
     },
     {
       "number": 11,
@@ -2290,9 +2290,27 @@
       "timestamp": "36:05–45:03"
     },
     {
-      "id": "l10-maximal-coupling-joint",
+      "id": "l10-independent-vs-maximal-coupling",
       "lecture": 10,
       "order": 25,
+      "title": "Independent Sampling vs Maximal Coupling",
+      "description": "행동이 L, R 두 개인 두 stochastic policy의 L 확률 p, q를 바꾸며 독립 샘플링의 불일치 확률 p(1 − q) + (1 − p)q와 maximal coupling의 |p − q| = TV를 공식, 곡선, 실제 100쌍 샘플로 비교하고, 두 분포가 완전히 같아도 독립 샘플링은 다른 행동을 낼 수 있지만 같은 random number를 쓰면 항상 같은 행동이 됨을 보여주며, coupling이 분석용 구성이지 PPO의 seed 공유 규칙이 아님을 명시하는 위젯.",
+      "path": "lectures/lecture-10/independent-vs-maximal-coupling.html",
+      "concepts": [
+        "distribution shift",
+        "policy gradient"
+      ],
+      "tags": [
+        "coupling",
+        "total variation",
+        "stochastic policy"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-maximal-coupling-joint",
+      "lecture": 10,
+      "order": 26,
       "title": "Maximal Coupling의 Joint Distribution",
       "description": "old 행동 분포 p_X = [0.7, 0.3]과 new 행동 분포 p_Y = [0.8, 0.2]를 maximal coupling으로 묶은 결합확률 [[0.7, 0], [0.1, 0.2]]를 heatmap으로 보여주고, 행·열 합이 원래 분포를 복원하며 대각선 합이 일치 확률, 비대각선 합이 불일치 확률 = TV임을 확인하고, 행동 3·4개에서도 공통 질량 min(p, q)로 결합분포를 자동 구성해 독립 결합과 비교하는 위젯.",
       "path": "lectures/lecture-10/maximal-coupling-joint.html",
@@ -2308,7 +2326,7 @@
     {
       "id": "l10-deterministic-to-stochastic",
       "lecture": 10,
-      "order": 26,
+      "order": 27,
       "title": "Deterministic Policy에서 Stochastic Policy로의 일반화",
       "description": "deterministic policy의 가정 P(a_new ≠ a_old) ≤ ε과 stochastic policy의 가정 D_TV(π_old, π_new) ≤ ε을 두 갈래의 흐름도로 놓고, maximal coupling lemma로 두 경로가 모두 행동 불일치 확률 ≤ ε을 거쳐 상태 분포 차이 ≤ 1 − (1 − ε)^t ≤ εt라는 같은 결과에 도달함을 보여주며, 같은 seed로 결합한 rollout의 갈라진 비율로 확인하는 위젯.",
       "path": "lectures/lecture-10/deterministic-to-stochastic.html",
@@ -2326,7 +2344,7 @@
     {
       "id": "l10-trust-region-idea",
       "lecture": 10,
-      "order": 27,
+      "order": 28,
       "title": "Trust Region의 기본 아이디어",
       "description": "old policy 근처에서만 실제 목적함수와 맞는 surrogate objective를 1차원 예시로 그리고, 허용된 policy 변화량 δ 안에서 surrogate를 최대화한 결과와 제약 없이 최대화한 결과의 실제 개선량을 비교해, policy 변화를 제한하는 이유가 state distribution mismatch와 근사 오차를 묶기 위해서임을 보여주는 위젯.",
       "path": "lectures/lecture-10/trust-region-idea.html",
@@ -2344,7 +2362,7 @@
     {
       "id": "l10-objective-lower-bound",
       "lecture": 10,
-      "order": 28,
+      "order": 29,
       "title": "A Lower Bound on the True Improvement",
       "description": "5개 상태의 복도 환경에서 old와 new policy를 섞는 비율을 조절하며 실제 개선량 J(θ′) − J(θ), old 상태 분포를 쓴 근사 Ā(θ′), 오차 항을 뺀 하한을 정확히 계산해, 하한이 최대가 되는 안전한 step과 상수 C를 최악값 H·r_max로 잡았을 때의 비관성을 보여주는 위젯.",
       "path": "lectures/lecture-10/objective-lower-bound.html",
@@ -2363,7 +2381,7 @@
     {
       "id": "l10-kl-vs-tv",
       "lecture": 10,
-      "order": 29,
+      "order": 30,
       "title": "From TV to KL: Pinsker and Maximum Likelihood",
       "description": "old = N(0, 1)과 new = N(μ, σ²)의 TV와 √(KL/2)를 비교해 Pinsker inequality를 확인하고, old 샘플만으로 KL(old‖new)을 추정하며 KL 최소화가 old 샘플의 maximum likelihood와 같음을 보여주는 위젯.",
       "path": "lectures/lecture-10/kl-vs-tv.html",
@@ -2382,7 +2400,7 @@
     {
       "id": "l10-ppo-kl-dual-descent",
       "lecture": 10,
-      "order": 30,
+      "order": 31,
       "title": "PPO with a KL Penalty: How β Adjusts Itself",
       "description": "1-step Gaussian bandit에서 PPO-KL을 실제로 반복 실행하며 KL이 목표 ε보다 크면 β를 올리고 작으면 내리는 dual gradient descent를 보여주고, 초기 β·β step size·K에 따른 KL, β, 기대 보상의 변화를 고정 β와 비교하는 위젯.",
       "path": "lectures/lecture-10/ppo-kl-dual-descent.html",
@@ -2401,7 +2419,7 @@
     {
       "id": "l10-natural-gradient-geometry",
       "lecture": 10,
-      "order": 31,
+      "order": 32,
       "title": "Gradient vs Natural Gradient: Ball vs Ellipse",
       "description": "파라미터 2개의 공간에서 vanilla gradient의 원형 제약과 KL 제약을 2차 근사한 Fisher 타원을 겹쳐 그리고, 파라미터 민감도와 gradient 방향을 조절해 두 step의 실제 KL과 선형 목적함수 개선량을 비교하며 step size 공식의 F와 F⁻¹ 차이까지 확인하는 위젯.",
       "path": "lectures/lecture-10/natural-gradient-geometry.html",
@@ -2420,7 +2438,7 @@
     {
       "id": "l10-vanilla-vs-natural-field",
       "lecture": 10,
-      "order": 32,
+      "order": 33,
       "title": "Is This a Problem in Practice? A Two-Parameter Robot",
       "description": "r = −s² − a², a ~ N(ks, σ²)인 1차원 로봇 문제에서 (k, σ) 평면의 vanilla·natural policy gradient 방향을 정확한 식으로 그리고, 같은 출발점에서 두 방법의 학습 경로를 비교해 σ가 먼저 줄면서 k 학습이 멈추는 현상을 보여주는 위젯.",
       "path": "lectures/lecture-10/vanilla-vs-natural-field.html",
@@ -2439,7 +2457,7 @@
     {
       "id": "l10-clip-kl-trpo-comparison",
       "lecture": 10,
-      "order": 33,
+      "order": 34,
       "title": "PPO-clip vs PPO-KL vs TRPO on the Same Batch",
       "description": "같은 old policy 샘플 하나로 제약 없는 importance sampling, PPO-clip, PPO-KL을 K번 gradient step 학습하고 TRPO는 natural gradient 한 번으로 업데이트해, step에 따른 KL과 실제 기대 보상, 최종 policy를 비교하는 위젯.",
       "path": "lectures/lecture-10/clip-kl-trpo-comparison.html",
@@ -2459,7 +2477,7 @@
     {
       "id": "l10-index-shifting-modes",
       "lecture": 10,
-      "order": 34,
+      "order": 35,
       "title": "Index Shifting: From Two Sums to Consecutive Value Differences",
       "description": "Σ_{t≥1} γ^t V_t − Σ_{t≥0} γ^t V_t를 원래 합산 범위, 인덱스 이동, 두 합 결합의 세 모드로 전환하며 각 시점의 value 항이 한 칸 이동하고 같은 칸끼리 결합되어 Σ γ^t(γV_{t+1} − V_t)가 되는 과정을 애니메이션·색과 계산 결과로 보여주는 위젯.",
       "path": "lectures/lecture-10/index-shifting-modes.html",
@@ -2475,7 +2493,7 @@
     {
       "id": "l10-action-vs-state-probability",
       "lecture": 10,
-      "order": 35,
+      "order": 36,
       "title": "Action Probability vs State Probability",
       "description": "전진 또는 정지하는 모바일 로봇에서 policy의 전진 선택 확률과 전진했을 때 목표에 도달하는 환경 전이 확률을 분리해 시각화하고 목표 상태 방문 확률을 계산해, action probability는 policy에서 바로 계산되지만 state probability는 환경 dynamics에도 의존해 일반적으로 알기 어렵다는 점을 보여주는 위젯.",
       "path": "lectures/lecture-10/action-vs-state-probability.html",
@@ -2491,7 +2509,7 @@
     {
       "id": "l10-state-mismatch-regions",
       "lecture": 10,
-      "order": 36,
+      "order": 37,
       "title": "State Distribution Mismatch: Where the Data Is vs Where the New Policy Goes",
       "description": "장애물 앞에서 왼쪽·오른쪽 영역으로 가는 모바일 로봇에서 기존 policy(왼쪽 90%)와 새 policy의 방문 영역, 상태 방문 확률, 점·heatmap 방문량, 확률에 비례하는 경로 화살표, total variation distance를 보여주고, 기존 데이터가 풍부한 영역과 새 policy가 실제로 방문하는 영역이 달라지는 문제를 설명하는 위젯.",
       "path": "lectures/lecture-10/state-mismatch-regions.html",
@@ -2507,7 +2525,7 @@
     {
       "id": "l10-surrogate-components",
       "lecture": 10,
-      "order": 37,
+      "order": 38,
       "title": "Building the Surrogate Objective from the PDL",
       "description": "performance difference lemma에서 state-action marginal 분해, 행동 확률의 importance sampling, 새 상태 분포를 기존 분포로 바꾸는 근사를 거쳐 surrogate objective와 그 미분인 importance sampled policy gradient를 도출하는 6단계를 정확·근사로 구분하고, 기존 상태 분포·행동 확률·advantage는 고정(자물쇠)이며 새 policy의 행동 확률만 학습됨을 보여주는 위젯.",
       "path": "lectures/lecture-10/surrogate-components.html",
@@ -2524,7 +2542,7 @@
     {
       "id": "l10-small-change-accumulation",
       "lecture": 10,
-      "order": 38,
+      "order": 39,
       "title": "Small Policy Changes Accumulate over Time",
       "description": "기존 policy는 항상 같은 경로를 따르고 새 policy는 매 step ε의 확률로 이탈해 돌아오지 않는 단순화 환경에서 ε와 trajectory 길이 H를 조절해 기존 경로 유지 확률 (1 − ε)^H와 이탈 확률 1 − (1 − ε)^H를 계산하고, 시간에 따른 유지 확률과 예시 경로로 작은 policy 변화의 누적을 보여주는 위젯.",
       "path": "lectures/lecture-10/small-change-accumulation.html",
@@ -2539,7 +2557,7 @@
     {
       "id": "l10-surrogate-vs-true-presets",
       "lecture": 10,
-      "order": 39,
+      "order": 40,
       "title": "True Improvement vs Surrogate Objective: When the Approximation Fails",
       "description": "접근·파지 두 단계 로봇에서 새 policy의 접근 확률 p와 파지 확률 q를 조절해 실제 개선량 10pq − 2.5와 surrogate 5(p − 0.5) + 5(q − 0.5), 절대 오차를 비교하고, 두 번째 상태 방문 확률이 실제는 p·근사는 0.5인 차이, 네 가지 프리셋(근사 실패 포함), 2차원 contour plot을 보여주는 위젯.",
       "path": "lectures/lecture-10/surrogate-vs-true-presets.html",
@@ -2555,7 +2573,7 @@
     {
       "id": "l10-trpo-ppo-motivation",
       "lecture": 10,
-      "order": 40,
+      "order": 41,
       "title": "Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates",
       "description": "policy gradient, importance sampling, performance difference lemma, wrong advantage 정당화, state distribution 근사, surrogate objective, 큰 policy update로 인한 근사 오류, policy 변화 제한, TRPO와 PPO를 문제와 해결의 흐름도로 연결하고, TRPO의 trust region·KL 제약과 PPO의 KL penalty·clipping이 해결하려는 문제와 보장의 차이를 설명하는 위젯.",
       "path": "lectures/lecture-10/trpo-ppo-motivation.html",

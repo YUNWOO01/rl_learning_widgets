@@ -1229,3 +1229,10 @@ test('L10 (4): setProb, maximal coupling, bound 단계, drift·coupled rollout, 
   const a = M.trustRegion(0.6), u = M.trustRegion(3); close(a.xc, 0.6); close(a.Jc, 1 + 0.72 - 0.324); close(u.xu, 3); close(u.Ju, -3.5); close(M.TR.L(0), M.TR.J(0)); close(M.trustRegion(5).xc, 3); assert.ok(a.Jc > a.J0 && u.Jc < u.J0);
   for (const x of [-0.5, 0.3, 1, 2.5]) assert.ok(M.TR.L(x) - M.TR.C * x * x <= M.TR.J(x) + 1e-12); // L − Cx²는 J의 하한
 });
+
+test('L10 (5): Bernoulli 독립 샘플링 vs maximal coupling', () => {
+  close(M.bernoulliCouplings(0.5, 0.5).ind, 0.5); close(M.bernoulliCouplings(0.5, 0.5).max, 0); close(M.bernoulliCouplings(0.7, 0.8).ind, 0.38); close(M.bernoulliCouplings(0.7, 0.8).max, 0.1);
+  for (const p of [0, 0.2, 0.5, 0.9, 1]) for (const q of [0, 0.3, 0.5, 1]) { const r = M.bernoulliCouplings(p, q); assert.ok(r.ind >= r.max - 1e-12); close(r.max, M.tvDistance([p, 1 - p], [q, 1 - q]), 1e-12); close(r.max, M.maximalJoint([p, 1 - p], [q, 1 - q]).disagree, 1e-12); }
+  const s = M.bernoulliPairs(0.7, 0.8, 20000, 4); close(s.indRate, 0.38, 0.015); close(s.shRate, 0.1, 0.01);
+  assert.equal(M.bernoulliPairs(0.5, 0.5, 500, 1).shRate, 0);
+});
