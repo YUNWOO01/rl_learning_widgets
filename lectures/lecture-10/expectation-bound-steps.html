@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>기댓값 Lower Bound의 단계별 유도 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="E_q[f] = Σ q(s)f(s)에서 시작해 q = p − (p − q) 대입, 선형성, 절댓값 상한, C = max|f|, CΣ|p − q|, Σ|p − q| = 2TV ≤ 2εt를 거쳐 E_q[f] ≥ E_p[f] − 2εtC까지 8단계를 넘기며, 등식과 부등식의 경계를 표시하고 음수를 포함한 함수값과 εt를 바꿔 각 단계의 하한을 실제 기댓값과 비교하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .pf { padding: 3px 6px; border-radius: 6px; margin: 2px 0; opacity: .38; }
+    .pf.on { opacity: 1; }
+    .pf.cur { opacity: 1; background: var(--c-blue-bg); }
+    .pn { display: inline-block; min-width: 1.6em; font-weight: 650; color: var(--fg-muted); }
+    .bdg { display: inline-block; font-size: 11px; font-family: var(--font-mono); border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: middle; }
+    .bdg.eqb { background: var(--c-gray-bg, var(--c-blue-bg)); color: var(--fg-muted); border: 1px solid var(--border); }
+    .bdg.ineq { background: var(--c-red-bg); color: var(--c-red); border: 1px solid var(--c-red); }
+    .bdg.def { background: var(--c-green-bg); color: var(--c-green); border: 1px solid var(--c-green); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html" aria-current="page">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 30</div>
+      <h1>기댓값 Lower Bound의 단계별 유도</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 기댓값을 분포 차이로 쪼개기</h2>
+      <p>교수님의 유도 순서입니다. 새 분포의 기댓값을 기존 분포의 기댓값에서 시작해 쓰고, 둘의 차이를 분포 차이와 함수값의 곱으로 정리한 뒤, 그 곱을 최악의 경우로 묶습니다. 목적함수에서 f는 advantage의 기댓값이라 음수일 수 있으므로 f 대신 |f|와 C = max|f|를 씁니다.</p>
+    </section>
+
+    <section class="widget" aria-label="기댓값 Lower Bound의 단계별 유도 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 새 분포 q에서의 기댓값을 기존 분포 p에서의 기댓값과 “분포 차이 × 함수값” 항으로 나눈 뒤, 그 항을 절댓값과 C로 묶으면 E<sub>q</sub>[f] ≥ E<sub>p</sub>[f] − 2εtC가 나옵니다. 1–3단계는 등식이고, 부등호는 4단계에서 처음 생깁니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>8단계 유도를 한 단계씩 따라가며 적용된 수학적 성질을 확인한다.</li><li>등식과 부등식이 시작되는 지점을 구분한다.</li><li>f에 음수가 있어도(advantage) 절댓값 상한이 성립함을 숫자로 본다.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel__title" id="stepTitle"></div>
+        <div class="eq-block" id="proof"></div>
+        <div class="callout" id="stepNote" style="margin-top:8px" aria-live="polite"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="panel"><div class="panel__title">값 비교 (파랑: 실제 E<sub>q</sub>[f], 초록: 단계별 하한)</div><svg class="viz" id="bars" role="img" aria-label="실제 기댓값과 세 단계의 하한"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="prev">◀ 이전 단계</button><button type="button" class="btn btn--primary" id="next">다음 단계 ▶</button><button type="button" class="btn" id="pr1">f = [2, 5, 10]</button><button type="button" class="btn" id="pr2">음수 포함 [2, −6, 10]</button><button type="button" class="btn" id="pr3">부호가 엇갈림 [−4, 5, 8]</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="seg" id="steps" style="margin-top:6px"></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="fa"><span class="name">f(A)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="fa" min="-10" max="10" step="0.5" value="2"><input type="number" data-for="fa" step="0.5" aria-label="fa 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="fb"><span class="name">f(B)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="fb" min="-10" max="10" step="0.5" value="5"><input type="number" data-for="fb" step="0.5" aria-label="fb 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="fc"><span class="name">f(C)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="fc" min="-10" max="10" step="0.5" value="10"><input type="number" data-for="fc" step="0.5" aria-label="fc 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="et"><span class="name">εt (상태 분포 TV의 상한)</span><span class="hint">0 – 0.3</span></label>
+              <div class="control__row"><input type="range" id="et" min="0" max="0.3" step="0.005" value="0.05"><input type="number" data-for="et" step="0.005" aria-label="et 값"></div>
+            </div></div>
+        <p class="faint" style="margin:4px 0 0;font-size:var(--fs-sm)">분포는 p(기존) = [0.5, 0.4, 0.1], q(새) = [0.45, 0.4, 0.15]로 고정입니다(TV = 0.05).</p>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>등식 구간(1–3).</b> 1은 기댓값 정의, 2는 q를 p와 차이로 다시 쓴 항등식, 3은 합의 선형성입니다. 3단계의 E<sub>p</sub>[f] − Σ(p − q)f는 E<sub>q</sub>[f]와 정확히 같습니다.</li>
+        <li><b>첫 부등호(4).</b> 모든 실수 x에 대해 −x ≥ −|x|이고 |(p − q)f| = |p − q||f|입니다(<a href="abs-value-lower-bound.html">㉛</a>). f가 음수인 상태가 있어도 성립합니다.</li>
+        <li><b>C로 바꾸기(5–6).</b> |f(s)| ≤ C이므로 Σ|p − q||f| ≤ CΣ|p − q|입니다. 상태별로 다른 |f|를 가장 큰 값 하나로 바꾸는 것이라 더 느슨해집니다(<a href="max-magnitude-c.html">㉜</a>).</li>
+        <li><b>TV 적용(7).</b> Σ|p − q| = 2 · D<sub>TV</sub>(p, q)이고 D<sub>TV</sub> ≤ εt(<a href="state-distribution-bound.html">⑳</a>, <a href="bound-proof-steps.html">㉒</a>)이므로 Σ|p − q| ≤ 2εt입니다. 슬라이더의 εt를 0.05보다 작게 두면 이 가정이 깨져 경고가 나옵니다.</li>
+        <li><b>기본값.</b> f = [2, 5, 10], εt = 0.05이면 E<sub>q</sub> = 4.4, 4단계 하한 3.4, 6단계 하한 3.0, 8단계 하한 3.0입니다(Σ|p − q| = 0.1 = 2εt).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { fa: RLW.control('fa', update), fb: RLW.control('fb', update), fc: RLW.control('fc', update), et: RLW.control('et', update) };
+      const P = [0.5, 0.4, 0.1], Q = [0.45, 0.4, 0.15];
+      const Pq = '<span class="t-blue">q(s)</span>', Pp = '<span class="t-orange">p(s)</span>', Eq = '<span class="t-blue">E<sub>q</sub>[f]</span>', Ep = '<span class="t-orange">E<sub>p</sub>[f]</span>';
+      const B = { e: '<span class="bdg eqb">등식</span>', i: '<span class="bdg ineq">부등식</span>', d: '<span class="bdg def">정의</span>' };
+      const ST = [
+        ['기댓값 정의', Eq + ' = Σ<sub>s</sub> ' + Pq + ' f(s)', 'e', '새 분포에서의 기댓값입니다. q는 모르는 분포지만 식으로는 쓸 수 있습니다.'],
+        ['q를 p와 차이로 쓰기', Pq + ' = ' + Pp + ' − [' + Pp + ' − ' + Pq + ']', 'e', '같은 값을 더하고 빼는 항등식입니다. 기존 분포 p가 식에 들어옵니다.'],
+        ['선형성으로 분리', Eq + ' = ' + Ep + ' − Σ<sub>s</sub> [' + Pp + ' − ' + Pq + '] f(s)', 'e', '합을 두 개로 나눴습니다. 여기까지는 <b>정확한 등식</b>입니다. 둘째 항이 분포 변화로 생긴 오차입니다.'],
+        ['절댓값 상한', Eq + ' ≥ ' + Ep + ' − Σ<sub>s</sub> |' + Pp + ' − ' + Pq + '| |f(s)|', 'i', '<b>여기서 첫 부등호.</b> −x ≥ −|x|를 각 항에 적용했습니다. f(s)가 음수여도 성립하고, 부호가 엇갈리는 항끼리의 상쇄를 버리므로 느슨해집니다.'],
+        ['C 정의', 'C = max<sub>s</sub> |f(s)|', 'd', '함수 절댓값의 최대값입니다. 상태마다 다른 |f(s)|를 하나의 상수로 바꾸기 위해 씁니다.'],
+        ['C로 묶기', Eq + ' ≥ ' + Ep + ' − C Σ<sub>s</sub> |' + Pp + ' − ' + Pq + '|', 'i', '|f(s)| ≤ C를 썼습니다. 두 번째 부등호입니다.'],
+        ['TV 상한 적용', 'Σ<sub>s</sub> |' + Pp + ' − ' + Pq + '| = 2 D<sub>TV</sub>(p, q) ≤ 2εt', 'i', 'TV의 정의(½이 붙음)와 상태 분포 bound D<sub>TV</sub> ≤ εt를 썼습니다. 세 번째 부등호입니다.'],
+        ['최종 하한', Eq + ' ≥ ' + Ep + ' − <span class="t-red">2εtC</span>', 'i', '분포를 몰라도 εt와 C만으로 계산되는 <b>하한</b>입니다. 실제 값의 예측이 아닙니다.'],
+      ];
+      let step = 0;
+      const segEl = document.getElementById('steps');
+      ST.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = (i + 1) + '. ' + s[0]; b.addEventListener('click', () => { step = i; update(); }); segEl.appendChild(b); });
+      function update() {
+        const F = [ctl.fa.get(), ctl.fb.get(), ctl.fc.get()], et = ctl.et.get(), r = M.expBound(P, Q, F), lb8 = r.Ep - 2 * et * r.C, ok7 = r.tv <= et + 1e-12;
+        segEl.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', String(i === step)));
+        document.getElementById('stepTitle').textContent = '단계 ' + (step + 1) + ' / 8 — ' + ST[step][0];
+        const vals = ['= ' + fmt(r.Eq, 3), 'A: ' + fmt(Q[0], 2) + ' = ' + fmt(P[0], 2) + ' − (' + fmt(P[0] - Q[0], 2) + ')', '= ' + fmt(r.Ep, 3) + ' − (' + fmt(r.Ep - r.Eq, 3) + ') = ' + fmt(r.Eq, 3), '= ' + fmt(r.Ep, 3) + ' − ' + fmt(r.term, 3) + ' = ' + fmt(r.lbTerm, 3), '= ' + fmt(r.C, 2), '= ' + fmt(r.Ep, 3) + ' − ' + fmt(r.C, 2) + ' × ' + fmt(r.l1, 2) + ' = ' + fmt(r.lbC, 3), fmt(r.l1, 3) + ' ≤ ' + fmt(2 * et, 3) + (ok7 ? '' : ' ✗'), '= ' + fmt(r.Ep, 3) + ' − ' + fmt(2 * et * r.C, 3) + ' = ' + fmt(lb8, 3)];
+        document.getElementById('proof').innerHTML = ST.map((s, i) => '<div class="pf eq eq--wrap' + (i <= step ? ' on' : '') + (i === step ? ' cur' : '') + '"><span class="pn">' + (i + 1) + '</span>' + s[1] + B[s[2]] + (i <= step ? ' <span class="faint mono">(' + vals[i] + ')</span>' : '') + '</div>').join('');
+        const sn = document.getElementById('stepNote'); sn.innerHTML = ST[step][3] + (step === 6 && !ok7 ? ' <b>지금 εt = ' + fmt(et, 3) + '이 실제 TV 0.05보다 작아 이 단계가 성립하지 않습니다.</b>' : '');
+        sn.className = (step === 6 && !ok7) || ST[step][2] === 'i' ? 'callout callout--warn' : 'callout';
+        document.getElementById('stats').innerHTML = [stat('E<sub>p</sub>[f] (기존)', fmt(r.Ep, 3), 'orange'), stat('E<sub>q</sub>[f] (실제 새 값)', fmt(r.Eq, 3), 'blue'), stat('Σ|p − q||f|', fmt(r.term, 3), 'red'), stat('C = max|f|', fmt(r.C, 2), ''), stat('최종 하한', fmt(lb8, 3), ok7 ? 'green' : 'red')].join('');
+        const be = document.getElementById('bars'), lo = Math.min(r.Eq, r.lbTerm, r.lbC, lb8, 0), hi = Math.max(r.Eq, r.Ep, 0);
+        RLW.barChart(be, [{ label: 'E_q[f] 실제', value: r.Eq, className: 'fill-blue', valueLabel: fmt(r.Eq, 2) }, { label: '4단계 하한', value: r.lbTerm, className: 'fill-green', valueLabel: fmt(r.lbTerm, 2) }, { label: '6단계 하한', value: r.lbC, className: 'fill-green', valueLabel: fmt(r.lbC, 2) }, { label: '8단계 하한', value: lb8, className: ok7 ? 'fill-green' : 'fill-red', valueLabel: fmt(lb8, 2) }], { domain: [Math.min(0, lo * 1.1), Math.max(1, hi * 1.15)], width: Math.max(300, Math.min(640, be.clientWidth || 640)), height: 200 });
+      }
+      document.getElementById('prev').addEventListener('click', () => { step = Math.max(0, step - 1); update(); });
+      document.getElementById('next').addEventListener('click', () => { step = Math.min(7, step + 1); update(); });
+      const setF = (a) => { ctl.fa.set(a[0], true); ctl.fb.set(a[1], true); ctl.fc.set(a[2], true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => setF([2, 5, 10])); document.getElementById('pr2').addEventListener('click', () => setF([2, -6, 10])); document.getElementById('pr3').addEventListener('click', () => setF([-4, 5, 8]));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); step = 0; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Worst-case Bound와 실제 로봇 움직임의 비교 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="행동이 한 번 달라지면 완전히 다른 상태 영역으로 갈 수 있다고 가정하는 worst-case 분석과, 속도를 0.50 m/s에서 0.51 m/s로 바꾼 로봇의 위치 분포를 나란히 보여주며 행동 분포의 TV ε, 위치 분포의 TV, worst-case bound min(1, εt)를 계산해 bound가 실용적으로 지나치게 보수적일 수 있음을 보이고, 노이즈가 없으면 1 cm 차이도 TV = 1이 되는 예로 물리적 위치 차이와 TV를 구분하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html" aria-current="page">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 43</div>
+      <h1>Worst-case Bound와 실제 로봇 움직임의 비교</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 최악의 경우와 보통의 경우</h2>
+      <p>교수님은 이 bound가 실용적으로는 매우 보수적이라고 설명합니다. 증명은 p<sub>mistake</sub>에 아무 가정도 하지 않으므로, 한 번 다른 행동을 하면 old와 전혀 겹치지 않는 상태로 간다고 봐야 하기 때문입니다. 이 위젯은 그 가정과, 속도를 조금 바꾼 로봇의 움직임을 비교하는 보충 예시입니다(<a href="state-distribution-bound.html">⑳</a>의 “되돌아옴” 환경과 같은 메시지).</p>
+    </section>
+
+    <section class="widget" aria-label="Worst-case Bound와 실제 로봇 움직임의 비교 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 강의의 bound는 “행동이 한 번이라도 다르면 완전히 다른 상태 영역으로 갈 수 있다”는 최악의 경우를 가정합니다. 실제 로봇은 속도를 0.50 m/s에서 0.51 m/s로 바꾸면 위치가 조금만 달라지는 경우가 많아, 상태 분포가 bound보다 훨씬 천천히 멀어집니다. 단, 위치 차이(m)와 TV distance는 다른 양입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>worst-case 가정과 연속적인 로봇 움직임을 나란히 비교한다.</li><li>행동 분포의 TV ε, 위치 분포의 TV, worst-case bound εt를 계산한다.</li><li>물리적 거리와 TV를 구분한다(노이즈가 없으면 1 cm 차이도 TV = 1).</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">Worst-case 분석의 가정</div><svg class="viz" id="wc" role="img" aria-label="행동이 달라지면 다른 상태 영역으로 가는 worst-case 경로"></svg></div>
+        <div class="panel"><div class="panel__title">가능한 실제 움직임: t초 후 위치 분포 (주황 old, 파랑 new)</div><svg class="viz" id="real" role="img" aria-label="두 policy의 위치 분포"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">시간에 따른 위치 분포 TV (파랑) vs worst-case bound min(1, εt) (빨강)</div><svg class="viz" id="tv" role="img" aria-label="시간에 따른 실제 TV와 bound"></svg></div>
+      <div class="callout callout--warn">⚠ <b>물리적 위치 차이 ≠ TV distance.</b> TV는 두 분포가 확률 질량을 얼마나 겹치게 두는지를 재며 단위가 없습니다. 노이즈가 없는 deterministic 로봇이라면 위치가 1 cm만 달라도 두 분포는 전혀 겹치지 않아 TV = 1입니다. 아래 계산에서 TV가 작은 것은 위치 차이가 작아서가 아니라, 행동 노이즈 때문에 두 위치 분포가 많이 겹치기 때문입니다.</div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">0.50 → 0.51 m/s (기본)</button><button type="button" class="btn" id="pr2">0.50 → 0.60 m/s</button><button type="button" class="btn" id="pr3">노이즈 없음 (deterministic)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="v"><span class="name">새 policy의 평균 속도 (m/s, old = 0.50)</span><span class="hint">0.5 – 0.6</span></label>
+              <div class="control__row"><input type="range" id="v" min="0.5" max="0.6" step="0.005" value="0.51"><input type="number" data-for="v" step="0.005" aria-label="v 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="s"><span class="name">행동 노이즈 σ (m/s)</span><span class="hint">0 – 0.2</span></label>
+              <div class="control__row"><input type="range" id="s" min="0" max="0.2" step="0.005" value="0.05"><input type="number" data-for="s" step="0.005" aria-label="s 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="t"><span class="name">시간 t (초)</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="t" min="1" max="100" step="1" value="10"><input type="number" data-for="t" step="1" aria-label="t 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>모델(보충 예시).</b> 매초 속도 a ~ N(v, σ²)로 움직이면 t초 후 위치는 N(vt, tσ²)입니다. 행동 분포의 TV는 ε = 2Φ(|Δv|/2σ) − 1, 위치 분포의 TV는 2Φ(|Δv|√t / 2σ) − 1입니다(Φ: 표준정규 CDF).</li>
+        <li><b>기본값(0.50 → 0.51, σ = 0.05, t = 10).</b> ε ≈ 0.080, 평균 위치 차이 0.1 m, 위치 분포 TV ≈ 0.25, worst-case bound εt ≈ 0.80입니다.</li>
+        <li><b>왜 bound보다 작나.</b> 실제 TV는 √t에 비례해 천천히 커지지만, bound는 t에 비례합니다. 행동이 달라져도 비슷한 위치에 머물기 때문입니다.</li>
+        <li><b>노이즈 없음.</b> σ = 0이면 ε = 1(행동이 항상 다름)이고 위치 분포 TV도 1입니다. 위치 차이는 여전히 0.1 m뿐이지만 TV로는 “완전히 다른 분포”입니다. TV가 물리적 거리를 재지 않는다는 예입니다.</li>
+        <li><b>정리.</b> worst-case bound는 항상 참이지만, 실제 로봇 문제에서는 지나치게 보수적일 수 있습니다. 그래서 실제 알고리즘은 bound를 그대로 쓰지 않고 policy 변화를 제한하는 아이디어만 가져갑니다(<a href="trpo-ppo-roadmap.html">㊺</a>).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { v: RLW.control('v', update), s: RLW.control('s', update), t: RLW.control('t', update) };
+      const pdf = (x, m, sd) => Math.exp(-0.5 * ((x - m) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+      function update() {
+        const v = ctl.v.get(), s = ctl.s.get(), t = Math.round(ctl.t.get()), r = M.speedTV(0.5, v, s, t);
+        document.getElementById('stats').innerHTML = [stat('행동 TV ε', fmt(r.eps, 3), 'red'), stat('평균 위치 차이', fmt(r.posDiff * 100, 1) + ' cm', ''), stat('위치 분포 TV (실제)', fmt(r.posTV, 3), 'blue'), stat('worst-case bound min(1, εt)', fmt(r.bound, 3), 'red')].join('');
+        const v2 = document.getElementById('verdict');
+        v2.innerHTML = s === 0 ? '노이즈가 없으면 위치가 ' + fmt(r.posDiff * 100, 1) + ' cm만 달라도 두 분포가 겹치지 않아 <b>TV = ' + fmt(r.posTV, 0) + '</b>입니다. 물리적으로 가까워도 TV는 최대입니다.' : 'worst-case bound는 ' + fmt(r.bound, 3) + '이지만, 이 로봇의 실제 위치 분포 TV는 <b>' + fmt(r.posTV, 3) + '</b>입니다. bound가 ' + (r.posTV > 1e-9 ? fmt(r.bound / r.posTV, 1) + '배' : '훨씬') + ' 보수적입니다.';
+        v2.className = s === 0 ? 'callout callout--warn' : 'callout';
+        const we = document.getElementById('wc'); clear(we); we.setAttribute('viewBox', '0 0 340 210');
+        svg('rect', { x: 210, y: 20, width: 120, height: 70, rx: 8, class: 'fill-orange-bg stroke-orange', 'stroke-width': 1 }, we); svg('text', { x: 270, y: 38, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-orange', text: 'old가 가는 영역' }, we);
+        svg('rect', { x: 196, y: 112, width: 138, height: 76, rx: 8, class: 'fill-red-bg stroke-red', 'stroke-width': 1 }, we); svg('text', { x: 265, y: 130, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-red', text: '완전히 다른 영역' }, we); svg('text', { x: 265, y: 144, 'text-anchor': 'middle', 'font-size': 9.5, class: 'label-muted', text: 'p_mistake: 가정 없음' }, we);
+        svg('polyline', { points: '20,60 120,60 210,60 320,60', fill: 'none', class: 'stroke-orange', 'stroke-width': 3 }, we);
+        svg('polyline', { points: '20,64 120,64 150,64', fill: 'none', class: 'stroke-blue', 'stroke-width': 2.5 }, we);
+        svg('polyline', { points: '150,64 205,165 325,170', fill: 'none', class: 'stroke-red', 'stroke-width': 2.5, 'stroke-dasharray': '6 3' }, we);
+        svg('circle', { cx: 150, cy: 64, r: 5, class: 'fill-red' }, we); svg('text', { x: 110, y: 46, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-red', text: '행동이 한 번 다름 (확률 ε)' }, we);
+        svg('text', { x: 20, y: 200, 'font-size': 10.5, class: 'label-muted', text: '→ 그 순간부터 TV 기여 = 1로 계산' }, we);
+        const re = document.getElementById('real'); clear(re); re.setAttribute('viewBox', '0 0 340 210');
+        const m0 = 0.5 * t, m1 = v * t, sd = s * Math.sqrt(t), lo = m0 - Math.max(4 * sd, 0.25), hi = m1 + Math.max(4 * sd, 0.25), X = RLW.linearScale(lo, hi, 20, 320);
+        if (s > 0) { const xs = []; for (let i = 0; i <= 160; i++) xs.push(lo + (hi - lo) * i / 160); const pk = pdf(m0, m0, sd), Y = RLW.linearScale(0, pk * 1.15, 170, 20);
+          [[m0, 'stroke-orange', 'fill-orange'], [m1, 'stroke-blue', 'fill-blue']].forEach(([m, sc, fc]) => { svg('polygon', { points: X(lo) + ',170 ' + xs.map((x) => X(x).toFixed(1) + ',' + Y(pdf(x, m, sd)).toFixed(1)).join(' ') + ' ' + X(hi) + ',170', class: fc, opacity: 0.18 }, re); svg('polyline', { points: xs.map((x) => X(x).toFixed(1) + ',' + Y(pdf(x, m, sd)).toFixed(1)).join(' '), fill: 'none', class: sc, 'stroke-width': 2 }, re); });
+        } else { [[m0, 'stroke-orange'], [m1, 'stroke-blue']].forEach(([m, c]) => svg('line', { x1: X(m), x2: X(m), y1: 30, y2: 170, class: c, 'stroke-width': 4 }, re)); }
+        svg('line', { x1: 20, x2: 320, y1: 170, y2: 170, class: 'stroke-border' }, re);
+        svg('text', { x: X(m0), y: 186, 'text-anchor': 'middle', 'font-size': 10, class: 'fill-orange', text: fmt(m0, 2) + ' m' }, re); svg('text', { x: X(m1), y: 200, 'text-anchor': 'middle', 'font-size': 10, class: 'fill-blue', text: fmt(m1, 2) + ' m' }, re);
+        const te = document.getElementById('tv'), ts = []; for (let k = 1; k <= 100; k++) ts.push(k);
+        RLW.xyChart(te, { width: Math.max(300, Math.min(720, te.clientWidth || 720)), height: 210, xDomain: [1, 100], yDomain: [0, 1.05], xLabel: 't (초)', hlines: [{ y: 1, className: 'stroke-gray', label: 'TV 최대 1' }],
+          lines: [{ points: ts.map((k) => [k, M.speedTV(0.5, v, s, k).posTV]), className: 'stroke-blue', width: 2.5 }, { points: ts.map((k) => [k, M.speedTV(0.5, v, s, k).bound]), className: 'stroke-red', dashed: true, width: 2 }],
+          vlines: [{ x: t, className: 'stroke-gray', label: 't = ' + t }], points: [{ x: t, y: r.posTV, className: 'fill-blue' }, { x: t, y: r.bound, className: 'fill-red' }] });
+      }
+      const set = (o) => { Object.entries(o).forEach(([k, x]) => ctl[k].set(x, true)); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set({ v: 0.51, s: 0.05 })); document.getElementById('pr2').addEventListener('click', () => set({ v: 0.6, s: 0.05 })); document.getElementById('pr3').addEventListener('click', () => set({ v: 0.51, s: 0 }));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

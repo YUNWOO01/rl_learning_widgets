@@ -1236,3 +1236,18 @@ test('L10 (5): Bernoulli 독립 샘플링 vs maximal coupling', () => {
   const s = M.bernoulliPairs(0.7, 0.8, 20000, 4); close(s.indRate, 0.38, 0.015); close(s.shRate, 0.1, 0.01);
   assert.equal(M.bernoulliPairs(0.5, 0.5, 500, 1).shRate, 0);
 });
+
+test('L10 (6): objective bound', () => {
+  const e = M.expBound([0.5, 0.4, 0.1], [0.45, 0.4, 0.15], [2, 5, 10]); close(e.tv, 0.05); close(e.Ep, 4); close(e.Eq, 4.4); close(e.diff, 0.4); close(e.C, 10); close(e.bound, 1);
+  close(M.expBound([0.5, 0.4, 0.1], [0.45, 0.4, 0.15], [2, 5, 200]).diff, 0.05 * 198);
+  for (let k = 0; k < 200; k++) { const r = M.makeRng(k), n = 4, raw = () => Array.from({ length: n }, () => r()), nz = (a) => { const s = a.reduce((x, y) => x + y, 0); return a.map((x) => x / s); }; const P = nz(raw()), Q = nz(raw()), F = raw().map((x) => 20 * x - 10), b = M.expBound(P, Q, F); assert.ok(b.Eq >= b.lbTerm - 1e-12 && b.lbTerm >= b.lbC - 1e-12); }
+  close(M.normCdf(0), 0.5, 1e-7); close(M.normCdf(1.96), 0.975, 1e-4); close(M.normCdf(-1), 0.158655, 1e-6);
+  const s = M.speedTV(0.5, 0.51, 0.05, 10); close(s.eps, 2 * M.normCdf(0.1) - 1, 1e-9); close(s.posDiff, 0.1); assert.ok(s.posTV < s.bound); close(M.speedTV(0.5, 0.51, 0.05, 100).bound, 1);
+  close(M.cBound(1, 50, 0, false).signed, 100); close(M.cBound(1, 0, 0.99, true).nonneg, 100, 1e-9);
+  const h = M.horizonBound(0.01, 20, 5); close(h.sum, h.closed, 1e-9); close(h.closed, 0.01 * 5 * 20 * 19);
+  const d = M.discSums(0.9, 3000); close(d.rows[3000].sumW, 10, 1e-6); close(d.rows[3000].sumTW, 90, 1e-6); close(M.discBound(0.01, 1, 0.9), 0.02 * 90, 1e-9);
+  const tr = M.tradeoff(4); close(tr.xl, 0.5); close(tr.Lmax, 0.5); close(tr.xs, 1); close(M.tradeoff(7).xl, 0); close(M.tradeoff(1).xl, 1);
+  const rb = M.robotBound(0.55, 0.6); close(rb.dJ, 0.8); close(rb.A, 0.75); close(rb.err, 0.05); close(rb.B, 1); close(rb.L, -0.25);
+  for (const p of [0, 0.2, 0.5, 0.7, 1]) for (const q of [0, 0.4, 0.5, 0.9, 1]) { const r = M.robotBound(p, q); assert.ok(r.err <= r.B + 1e-12 && r.dJ >= r.L - 1e-12 && r.L <= 1e-12); close(r.err, Math.abs(10 * (p - 0.5) * (q - 0.5)), 1e-12); }
+  const a = M.advIS(0.8, 0.5, [5, -5]); close(a.direct, 3); close(a.is, 3); close(a.ratio[0], 1.6);
+});

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discount Factor와 Effective Horizon · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="discount factor γ를 0–0.999로 조절하며 할인 가중치 γ^t를 그래프로 그리고 effective horizon 1/(1 − γ)와 최대 할인 누적 보상 r_max/(1 − γ)를 계산하며, γ = 0.9, 0.95, 0.99, 0.999 프리셋과 effective horizon 이후에도 남는 가중치 비율로 effective horizon이 가중치의 합이지 보상이 사라지는 시점이 아님을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html" aria-current="page">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 36</div>
+      <h1>Discount Factor와 Effective Horizon</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — γ가 정하는 시간 척도</h2>
+      <p>infinite horizon에서는 H 대신 1/(1 − γ)가 오차 상한에 들어갑니다(<a href="c-reward-horizon.html">㉟</a>, <a href="discounted-error-bound.html">㊴</a>). 이 위젯은 그 값이 할인 가중치의 합이라는 점을 그래프로 확인합니다. 7강의 <a href="../lecture-07/discount-convergence.html">discount 수렴 위젯</a>에서는 같은 값이 V = r/(1 − γ)의 고정점으로 나왔습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Discount Factor와 Effective Horizon widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 할인 가중치 γ<sup>t</sup>를 모두 더하면 1/(1 − γ)입니다. 이 값을 effective horizon이라 부르는데, “할인 없이 1/(1 − γ) step만 보는 것과 같은 총 가중치”라는 뜻이지 그 이후의 보상이 사라진다는 뜻은 아닙니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>γ에 따라 γ<sup>t</sup>가 줄어드는 속도를 그래프로 본다.</li><li>effective horizon과 최대 할인 누적 보상 r<sub>max</sub>/(1 − γ)를 계산한다.</li><li>effective horizon 이후에도 남는 가중치를 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel"><div class="panel__title">할인 가중치 γ<sup>t</sup> (회색 점선: effective horizon)</div><svg class="viz" id="w" role="img" aria-label="시간에 따른 할인 가중치"></svg></div>
+      <div class="callout callout--warn">⚠ <b>Effective horizon은 할인 가중치의 전체 합입니다.</b> t = 1/(1 − γ) 이후에도 γ<sup>t</sup>는 0이 아니며, γ가 1에 가까우면 전체 가중치의 약 37%(≈ e<sup>−1</sup>)가 그 이후에 남아 있습니다.</div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="g1">γ = 0.9</button><button type="button" class="btn" id="g2">γ = 0.95</button><button type="button" class="btn" id="g3">γ = 0.99</button><button type="button" class="btn" id="g4">γ = 0.999</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="g"><span class="name">Discount factor γ</span><span class="hint">0 – 0.999</span></label>
+              <div class="control__row"><input type="range" id="g" min="0" max="0.999" step="0.001" value="0.9"><input type="number" data-for="g" step="0.001" aria-label="g 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">r<sub>max</sub></span><span class="hint">0.1 – 10</span></label>
+              <div class="control__row"><input type="range" id="r" min="0.1" max="10" step="0.1" value="1"><input type="number" data-for="r" step="0.1" aria-label="r 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>프리셋.</b> γ = 0.9, 0.95, 0.99, 0.999이면 effective horizon은 10, 20, 100, 1000입니다.</li>
+        <li><b>합.</b> Σ<sub>t≥0</sub> γ<sup>t</sup> = 1 + γ + γ² + … = 1/(1 − γ)(등비급수, |γ| &lt; 1)입니다. 그래서 매 step 보상이 r<sub>max</sub>이면 할인 누적 보상은 r<sub>max</sub>/(1 − γ)입니다.</li>
+        <li><b>남는 가중치.</b> n = ⌈1/(1 − γ)⌉ step 이후의 가중치 합은 γ<sup>n</sup>/(1 − γ)로, 전체의 γ<sup>n</sup>입니다. γ = 0.99이면 0.99<sup>100</sup> ≈ 0.366입니다.</li>
+        <li><b>γ = 0.</b> 지금 보상만 보므로 effective horizon은 1입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { g: RLW.control('g', update), r: RLW.control('r', update) };
+      function update() {
+        const g = ctl.g.get(), rm = ctl.r.get(), He = 1 / (1 - g), n = Math.ceil(He - 1e-9), tail = Math.pow(g, n), T = Math.min(5000, Math.max(30, Math.ceil(4 * He)));
+        document.getElementById('eqLive').innerHTML = 'Σ<sub>t≥0</sub> γ<sup>t</sup> = 1/(1 − γ) = 1/' + fmt(1 - g, 3) + ' = <b>' + fmt(He, 1) + '</b> &nbsp;·&nbsp; r<sub>max</sub>/(1 − γ) = <b>' + fmt(rm * He, 2) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('Effective horizon 1/(1 − γ)', fmt(He, 1), ''), stat('최대 할인 누적 보상', fmt(rm * He, 2), 'red'), stat('γ<sup>t</sup> at t = ' + n, fmt(tail, 3), ''), stat(n + ' step 이후 남은 가중치 비율', fmt(100 * tail, 1) + '%', 'orange')].join('');
+        document.getElementById('verdict').innerHTML = 't = ' + n + '에서도 가중치는 γ<sup>t</sup> = ' + fmt(tail, 3) + '이고, 그 이후의 가중치를 모두 더하면 전체의 <b>' + fmt(100 * tail, 1) + '%</b>입니다. 보상이 “잘려 나가는” 지점이 아닙니다.';
+        const we = document.getElementById('w'), pts = []; const st = Math.max(1, Math.floor(T / 400));
+        for (let t = 0; t <= T; t += st) pts.push([t, Math.pow(g, t)]);
+        RLW.xyChart(we, { width: Math.max(300, Math.min(720, we.clientWidth || 720)), height: 230, xDomain: [0, T], yDomain: [0, 1.05], xLabel: 't', yLabel: 'γ^t',
+          bands: [{ x0: n, x1: T, className: 'fill-orange-bg', label: '이후 가중치 ' + fmt(100 * tail, 0) + '%' }],
+          lines: [{ points: pts, className: 'stroke-blue', width: 2.5 }], vlines: [{ x: He, className: 'stroke-gray', label: '1/(1 − γ) = ' + fmt(He, 1) }], points: [{ x: n, y: tail, className: 'fill-orange' }] });
+      }
+      const setG = (x) => { ctl.g.set(x, true); update(); };
+      document.getElementById('g1').addEventListener('click', () => setG(0.9)); document.getElementById('g2').addEventListener('click', () => setG(0.95)); document.getElementById('g3').addEventListener('click', () => setG(0.99)); document.getElementById('g4').addEventListener('click', () => setG(0.999));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

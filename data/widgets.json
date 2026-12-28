@@ -24,7 +24,7 @@
       "number": 10,
       "id": "lecture-10",
       "title": "Lecture 10",
-      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, deterministic vs stochastic policy의 행동 불일치 확률, 상태 분포 bound(εt), TV distance 계산기, bound의 단계별 증명(Bernoulli 부등식), behavioral cloning과의 연결, policy coupling, 독립 샘플링과 maximal coupling 비교, maximal coupling의 결합분포, stochastic policy로의 일반화, trust region의 기본 아이디어, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교, index shifting 3모드, action vs state 확률, 방문 영역 mismatch, surrogate objective의 구성 요소, 작은 policy 변화의 누적, 실제 개선량 vs surrogate(근사 실패), TRPO·PPO 등장 배경"
+      "summary": "Off-policy policy gradient의 이론적 정당화: 9강에서 10강으로의 흐름, 데이터 수집 비용, trajectory importance weight의 분해와 누적(r^H), 과거·미래 weight의 시간적 분리, state-action marginal, 세 importance weight와 두 가지 근사의 구조, wrong advantage(로봇 팔 컵 집기), wrong state distribution(장애물 앞 모바일 로봇), 실제 목적함수 vs surrogate, policy gradient와 policy iteration, greedy vs 점진적 개선, 목적함수 관점 변경, 같은 초기 상태 분포, telescoping sum, performance difference lemma의 유도·실험, wrong advantage의 정당화와 남은 상태 분포 문제, deterministic vs stochastic policy의 행동 불일치 확률, 상태 분포 bound(εt), TV distance 계산기, bound의 단계별 증명(Bernoulli 부등식), behavioral cloning과의 연결, policy coupling, 독립 샘플링과 maximal coupling 비교, maximal coupling의 결합분포, stochastic policy로의 일반화, bounding the objective value(기댓값 하한 유도, 절댓값과 C, f(s) = 기대 advantage, C의 reward·horizon 상한, effective horizon, 개선 보장 하한, horizon과 할인에 따른 error bound, surrogate와 error의 trade-off, 두 단계 로봇의 실제 vs 이론 오차, worst-case vs 실제 움직임), trust region의 기본 아이디어, TRPO·PPO까지의 총정리, 목적함수 하한, TV와 KL(Pinsker), PPO-KL의 β 조정, natural gradient의 기하와 2-parameter 예제, PPO-clip·PPO-KL·TRPO 비교, index shifting 3모드, action vs state 확률, 방문 영역 mismatch, surrogate objective의 구성 요소, 작은 policy 변화의 누적, 실제 개선량 vs surrogate(근사 실패), TRPO·PPO 등장 배경"
     },
     {
       "number": 11,
@@ -2342,27 +2342,238 @@
       "added": "2026-12-27"
     },
     {
-      "id": "l10-trust-region-idea",
+      "id": "l10-objective-bound-flow",
       "lecture": 10,
       "order": 28,
-      "title": "Trust Region의 기본 아이디어",
-      "description": "old policy 근처에서만 실제 목적함수와 맞는 surrogate objective를 1차원 예시로 그리고, 허용된 policy 변화량 δ 안에서 surrogate를 최대화한 결과와 제약 없이 최대화한 결과의 실제 개선량을 비교해, policy 변화를 제한하는 이유가 state distribution mismatch와 근사 오차를 묶기 위해서임을 보여주는 위젯.",
-      "path": "lectures/lecture-10/trust-region-idea.html",
+      "title": "Policy Distribution에서 Objective Value까지",
+      "description": "policy distribution distance, state distribution distance, expectation difference, objective value bound, surrogate objective, policy improvement, trust region의 일곱 개념을 흐름도로 잇고, D_TV(π_old, π_new) ≤ ε, D_TV(p_old(s_t), p_new(s_t)) ≤ εt, E_new[f] ≥ E_old[f] − 2εtC 세 수식을 ε·t·C 슬라이더와 연동해 각 단계가 해결하는 문제를 보여주는 위젯.",
+      "path": "lectures/lecture-10/objective-bound-flow.html",
+      "concepts": [
+        "distribution shift",
+        "surrogate objective"
+      ],
+      "tags": [
+        "total variation",
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-same-tv-different-error",
+      "lecture": 10,
+      "order": 29,
+      "title": "동일한 State Distribution 차이와 서로 다른 Objective 오차",
+      "description": "세 상태 A, B, C의 기존 분포 [0.5, 0.4, 0.1]과 새 분포 [0.45, 0.4, 0.15]로 TV를 0.05로 고정한 채 f(C)를 0–200으로 조절하며 두 기댓값과 실제 차이 0.05(f(C) − 2)를 계산해, 상태 분포가 같은 정도로 달라져도 함수값의 크기에 따라 objective 오차가 달라짐을 보여주는 위젯.",
+      "path": "lectures/lecture-10/same-tv-different-error.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "total variation",
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-expectation-bound-steps",
+      "lecture": 10,
+      "order": 30,
+      "title": "기댓값 Lower Bound의 단계별 유도",
+      "description": "E_q[f] = Σ q(s)f(s)에서 시작해 q = p − (p − q) 대입, 선형성, 절댓값 상한, C = max|f|, CΣ|p − q|, Σ|p − q| = 2TV ≤ 2εt를 거쳐 E_q[f] ≥ E_p[f] − 2εtC까지 8단계를 넘기며, 등식과 부등식의 경계를 표시하고 음수를 포함한 함수값과 εt를 바꿔 각 단계의 하한을 실제 기댓값과 비교하는 위젯.",
+      "path": "lectures/lecture-10/expectation-bound-steps.html",
+      "concepts": [
+        "distribution shift",
+        "surrogate objective"
+      ],
+      "tags": [
+        "total variation",
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-abs-value-lower-bound",
+      "lecture": 10,
+      "order": 31,
+      "title": "절대값과 Lower Bound",
+      "description": "확률 차이 d = p(s) − q(s)와 함수값 f(s)를 슬라이더로 바꾸며 원래 항 −df와 하한 −|d||f|를 수직선 위에 표시하고, 네 가지 부호 조합에서 −df ≥ −|d||f|가 항상 성립하며 부호가 다를 때 차이가 2|d||f|만큼 벌어짐을 보여주는 위젯.",
+      "path": "lectures/lecture-10/abs-value-lower-bound.html",
+      "concepts": [
+        "surrogate objective"
+      ],
+      "tags": [
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-max-magnitude-c",
+      "lecture": 10,
+      "order": 32,
+      "title": "함수값의 최대 크기 C",
+      "description": "다섯 상태의 함수값을 막대그래프와 슬라이더로 바꾸며 C = max|f(s)|를 자동으로 계산하고, 상태별 오차 기여 |p − q||f(s)|와 공통 상한 |p − q|C를 비교해 실제 기댓값 차이 ≤ Σ|p − q||f| ≤ CΣ|p − q|의 두 단계에서 무엇을 잃는지 보여주는 위젯.",
+      "path": "lectures/lecture-10/max-magnitude-c.html",
+      "concepts": [
+        "surrogate objective"
+      ],
+      "tags": [
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-expectation-vs-lower-bound",
+      "lecture": 10,
+      "order": 33,
+      "title": "실제 기댓값과 Lower Bound 비교",
+      "description": "기존 분포 p = [0.5, 0.4, 0.1], 함수값 f = [2, 5, 10](C = 10)에서 새 분포 q = [0.5 + d, 0.4 − d, 0.1]의 d와 실제 TV 이상인 상한 b를 조절하며 기존·새 기댓값, 실제 오차, error bound 2bC, lower bound E_p[f] − 2bC를 계산해 실제 값이 항상 하한 이상이고 하한이 예측이 아닌 보수적 보장임을 보여주는 위젯.",
+      "path": "lectures/lecture-10/expectation-vs-lower-bound.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "total variation",
+        "lower bound"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-f-as-advantage",
+      "lecture": 10,
+      "order": 34,
+      "title": "강화학습에서 f(s)의 의미",
+      "description": "컵 앞에서 잡기 또는 포기를 고르는 로봇(old policy 50 : 50, old advantage +5, −5)에서 새 policy의 잡기 확률을 조절하며 f(s) = E_{a~π_new}[A_old(s, a)]와 E_{a~π_old}[(π_new/π_old)A_old(s, a)]를 행동별 importance ratio와 기여도로 계산해 두 방식이 같음을 보이고, old 샘플만으로 두 번째 방식을 추정해 샘플 재사용의 이유를 보여주는 위젯.",
+      "path": "lectures/lecture-10/f-as-advantage.html",
+      "concepts": [
+        "surrogate objective",
+        "advantage",
+        "importance sampling"
+      ],
+      "tags": [
+        "importance ratio"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-c-reward-horizon",
+      "lecture": 10,
+      "order": 35,
+      "title": "C의 Reward 및 Horizon 기반 상한",
+      "description": "최대 reward r_max, horizon H, discount γ를 조절하고 finite·infinite horizon을 전환하며 최대 누적 보상의 크기 H r_max 또는 r_max/(1 − γ)와 advantage의 안전한 상한 2H r_max, 2r_max/(1 − γ)를 Q, V, A의 범위로 보여주고, reward가 0 이상이면 상한이 절반이 됨과 강의의 Big-O 표기 O(H r_max), O(r_max/(1 − γ))를 연결하는 위젯.",
+      "path": "lectures/lecture-10/c-reward-horizon.html",
+      "concepts": [
+        "advantage",
+        "discount"
+      ],
+      "tags": [
+        "lower bound",
+        "horizon"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-effective-horizon",
+      "lecture": 10,
+      "order": 36,
+      "title": "Discount Factor와 Effective Horizon",
+      "description": "discount factor γ를 0–0.999로 조절하며 할인 가중치 γ^t를 그래프로 그리고 effective horizon 1/(1 − γ)와 최대 할인 누적 보상 r_max/(1 − γ)를 계산하며, γ = 0.9, 0.95, 0.99, 0.999 프리셋과 effective horizon 이후에도 남는 가중치 비율로 effective horizon이 가중치의 합이지 보상이 사라지는 시점이 아님을 보여주는 위젯.",
+      "path": "lectures/lecture-10/effective-horizon.html",
+      "concepts": [
+        "discount"
+      ],
+      "tags": [
+        "horizon"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-guaranteed-improvement",
+      "lecture": 10,
+      "order": 37,
+      "title": "정책 개선을 보장하는 Lower Bound",
+      "description": "surrogate 개선량 Ā와 error bound B를 따로 조절하며 actual improvement ≥ Ā − B의 하한과 실제 개선량이 있을 수 있는 구간 [Ā − B, Ā + B]를 수직선과 (Ā, B) 평면에 표시해, 하한 > 0이면 개선 보장, = 0이면 비감소 보장, < 0이면 보장할 수 없음을 구별하고 음수 하한이 실제 성능 하락을 뜻하지 않음을 보여주는 위젯.",
+      "path": "lectures/lecture-10/guaranteed-improvement.html",
       "concepts": [
         "surrogate objective",
         "policy gradient"
       ],
       "tags": [
-        "trust region",
-        "TRPO",
-        "PPO"
+        "lower bound",
+        "policy improvement"
       ],
-      "added": "2026-12-27"
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-horizon-error-growth",
+      "lecture": 10,
+      "order": 38,
+      "title": "Horizon에 따른 Error Bound 증가",
+      "description": "B = Σ_{t=0}^{H−1} 2εtC = εCH(H − 1), C = O(H r_max), B = O(ε r_max H³)의 유도를 단계별로 보이고, horizon·policy distance ε·r_max를 조절하며 reward가 0 이상인 예시에서 C = H r_max로 B를 계산해 시점별 오차 항과 horizon에 따른 증가를 그래프로 보여주고, bound가 가능한 최대 성능 차이 H r_max보다 훨씬 커지는 예시를 제시하는 위젯.",
+      "path": "lectures/lecture-10/horizon-error-growth.html",
+      "concepts": [
+        "surrogate objective",
+        "distribution shift"
+      ],
+      "tags": [
+        "lower bound",
+        "horizon"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-discounted-error-bound",
+      "lecture": 10,
+      "order": 39,
+      "title": "Infinite Horizon과 Discounted Error Bound",
+      "description": "할인 없는 오차 계수 t와 할인된 계수 tγ^t를 그래프로 비교하고, discount factor와 표시할 time step 수를 조절하며 두 누적합을 실시간으로 비교하고, Σγ^t = 1/(1 − γ), Σtγ^(t−1) = 1/(1 − γ)², Σtγ^t = γ/(1 − γ)²의 등비급수 유도와 최종 bound B = 2εCγ/(1 − γ)²를 단계별로 보여주는 위젯.",
+      "path": "lectures/lecture-10/discounted-error-bound.html",
+      "concepts": [
+        "discount",
+        "surrogate objective"
+      ],
+      "tags": [
+        "lower bound",
+        "horizon"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-surrogate-error-tradeoff",
+      "lecture": 10,
+      "order": 40,
+      "title": "Surrogate Objective와 Error Bound의 Trade-off",
+      "description": "정책 변화량 x와 error bound 기울기 k를 조절하며 설명용 함수 Surrogate(x) = 6x − 2x², ErrorBound(x) = kx, LowerBound(x) = Surrogate − ErrorBound를 같은 그래프에 그리고, surrogate의 최대점과 lower bound의 최대점 x* = (6 − k)/4가 다를 수 있음을 보이며 lower bound 최대점으로 이동하는 버튼을 제공하는 위젯.",
+      "path": "lectures/lecture-10/surrogate-error-tradeoff.html",
+      "concepts": [
+        "surrogate objective"
+      ],
+      "tags": [
+        "lower bound",
+        "trust region"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-two-step-bound-check",
+      "lecture": 10,
+      "order": 41,
+      "title": "두 단계 로봇 환경에서 실제 근사 오차와 이론적 오차 비교",
+      "description": "컵 접근·파지 두 단계 로봇(old 0.5, 0.5, 성공 reward 10, γ = 1)에서 새 policy의 접근 확률 p와 파지 확률 q를 조절하며 실제 개선량 10pq − 2.5, surrogate 5(p − 0.5) + 5(q − 0.5), 실제 근사 오차, 이론적 오차 상한 B = 10ε(C = 5), 하한 Ā − B를 계산하고 작은 변경·큰 변경·근사 실패 프리셋과 (p, q) 지도로 실제로 개선되었지만 bound가 증명하지 못하는 경우를 보여주는 위젯.",
+      "path": "lectures/lecture-10/two-step-bound-check.html",
+      "concepts": [
+        "surrogate objective",
+        "distribution shift"
+      ],
+      "tags": [
+        "lower bound",
+        "robotics"
+      ],
+      "added": "2026-12-28"
     },
     {
       "id": "l10-objective-lower-bound",
       "lecture": 10,
-      "order": 29,
+      "order": 42,
       "title": "A Lower Bound on the True Improvement",
       "description": "5개 상태의 복도 환경에서 old와 new policy를 섞는 비율을 조절하며 실제 개선량 J(θ′) − J(θ), old 상태 분포를 쓴 근사 Ā(θ′), 오차 항을 뺀 하한을 정확히 계산해, 하한이 최대가 되는 안전한 step과 상수 C를 최악값 H·r_max로 잡았을 때의 비관성을 보여주는 위젯.",
       "path": "lectures/lecture-10/objective-lower-bound.html",
@@ -2379,9 +2590,61 @@
       "timestamp": "45:03–1:02:05"
     },
     {
+      "id": "l10-worst-case-vs-real-motion",
+      "lecture": 10,
+      "order": 43,
+      "title": "Worst-case Bound와 실제 로봇 움직임의 비교",
+      "description": "행동이 한 번 달라지면 완전히 다른 상태 영역으로 갈 수 있다고 가정하는 worst-case 분석과, 속도를 0.50 m/s에서 0.51 m/s로 바꾼 로봇의 위치 분포를 나란히 보여주며 행동 분포의 TV ε, 위치 분포의 TV, worst-case bound min(1, εt)를 계산해 bound가 실용적으로 지나치게 보수적일 수 있음을 보이고, 노이즈가 없으면 1 cm 차이도 TV = 1이 되는 예로 물리적 위치 차이와 TV를 구분하는 위젯.",
+      "path": "lectures/lecture-10/worst-case-vs-real-motion.html",
+      "concepts": [
+        "distribution shift"
+      ],
+      "tags": [
+        "total variation",
+        "robotics"
+      ],
+      "added": "2026-12-28"
+    },
+    {
+      "id": "l10-trust-region-idea",
+      "lecture": 10,
+      "order": 44,
+      "title": "Trust Region의 기본 아이디어",
+      "description": "old policy 근처에서만 실제 목적함수와 맞는 surrogate objective를 1차원 예시로 그리고, 허용된 policy 변화량 δ 안에서 surrogate를 최대화한 결과와 제약 없이 최대화한 결과의 실제 개선량을 비교해, policy 변화를 제한하는 이유가 state distribution mismatch와 근사 오차를 묶기 위해서임을 보여주는 위젯.",
+      "path": "lectures/lecture-10/trust-region-idea.html",
+      "concepts": [
+        "surrogate objective",
+        "policy gradient"
+      ],
+      "tags": [
+        "trust region",
+        "TRPO",
+        "PPO"
+      ],
+      "added": "2026-12-27"
+    },
+    {
+      "id": "l10-trpo-ppo-roadmap",
+      "lecture": 10,
+      "order": 45,
+      "title": "TRPO와 PPO의 등장 배경 총정리",
+      "description": "vanilla policy gradient, importance sampling, wrong advantage, performance difference lemma, wrong state distribution, surrogate objective, bounding the distribution change, bounding the objective value, policy update 크기의 trade-off, trust region, TRPO·PPO의 11단계 흐름도에서 각 단계의 문제와 다음 개념이 등장한 이유를 보여주고, 이론적 bound를 step size로 쓰면 지나치게 보수적임과 TRPO의 KL 제약·PPO의 clipping이 bound 자체를 최적화하지 않음을 설명하는 위젯.",
+      "path": "lectures/lecture-10/trpo-ppo-roadmap.html",
+      "concepts": [
+        "policy gradient",
+        "surrogate objective"
+      ],
+      "tags": [
+        "TRPO",
+        "PPO",
+        "trust region"
+      ],
+      "added": "2026-12-28"
+    },
+    {
       "id": "l10-kl-vs-tv",
       "lecture": 10,
-      "order": 30,
+      "order": 46,
       "title": "From TV to KL: Pinsker and Maximum Likelihood",
       "description": "old = N(0, 1)과 new = N(μ, σ²)의 TV와 √(KL/2)를 비교해 Pinsker inequality를 확인하고, old 샘플만으로 KL(old‖new)을 추정하며 KL 최소화가 old 샘플의 maximum likelihood와 같음을 보여주는 위젯.",
       "path": "lectures/lecture-10/kl-vs-tv.html",
@@ -2400,7 +2663,7 @@
     {
       "id": "l10-ppo-kl-dual-descent",
       "lecture": 10,
-      "order": 31,
+      "order": 47,
       "title": "PPO with a KL Penalty: How β Adjusts Itself",
       "description": "1-step Gaussian bandit에서 PPO-KL을 실제로 반복 실행하며 KL이 목표 ε보다 크면 β를 올리고 작으면 내리는 dual gradient descent를 보여주고, 초기 β·β step size·K에 따른 KL, β, 기대 보상의 변화를 고정 β와 비교하는 위젯.",
       "path": "lectures/lecture-10/ppo-kl-dual-descent.html",
@@ -2419,7 +2682,7 @@
     {
       "id": "l10-natural-gradient-geometry",
       "lecture": 10,
-      "order": 32,
+      "order": 48,
       "title": "Gradient vs Natural Gradient: Ball vs Ellipse",
       "description": "파라미터 2개의 공간에서 vanilla gradient의 원형 제약과 KL 제약을 2차 근사한 Fisher 타원을 겹쳐 그리고, 파라미터 민감도와 gradient 방향을 조절해 두 step의 실제 KL과 선형 목적함수 개선량을 비교하며 step size 공식의 F와 F⁻¹ 차이까지 확인하는 위젯.",
       "path": "lectures/lecture-10/natural-gradient-geometry.html",
@@ -2438,7 +2701,7 @@
     {
       "id": "l10-vanilla-vs-natural-field",
       "lecture": 10,
-      "order": 33,
+      "order": 49,
       "title": "Is This a Problem in Practice? A Two-Parameter Robot",
       "description": "r = −s² − a², a ~ N(ks, σ²)인 1차원 로봇 문제에서 (k, σ) 평면의 vanilla·natural policy gradient 방향을 정확한 식으로 그리고, 같은 출발점에서 두 방법의 학습 경로를 비교해 σ가 먼저 줄면서 k 학습이 멈추는 현상을 보여주는 위젯.",
       "path": "lectures/lecture-10/vanilla-vs-natural-field.html",
@@ -2457,7 +2720,7 @@
     {
       "id": "l10-clip-kl-trpo-comparison",
       "lecture": 10,
-      "order": 34,
+      "order": 50,
       "title": "PPO-clip vs PPO-KL vs TRPO on the Same Batch",
       "description": "같은 old policy 샘플 하나로 제약 없는 importance sampling, PPO-clip, PPO-KL을 K번 gradient step 학습하고 TRPO는 natural gradient 한 번으로 업데이트해, step에 따른 KL과 실제 기대 보상, 최종 policy를 비교하는 위젯.",
       "path": "lectures/lecture-10/clip-kl-trpo-comparison.html",
@@ -2477,7 +2740,7 @@
     {
       "id": "l10-index-shifting-modes",
       "lecture": 10,
-      "order": 35,
+      "order": 51,
       "title": "Index Shifting: From Two Sums to Consecutive Value Differences",
       "description": "Σ_{t≥1} γ^t V_t − Σ_{t≥0} γ^t V_t를 원래 합산 범위, 인덱스 이동, 두 합 결합의 세 모드로 전환하며 각 시점의 value 항이 한 칸 이동하고 같은 칸끼리 결합되어 Σ γ^t(γV_{t+1} − V_t)가 되는 과정을 애니메이션·색과 계산 결과로 보여주는 위젯.",
       "path": "lectures/lecture-10/index-shifting-modes.html",
@@ -2493,7 +2756,7 @@
     {
       "id": "l10-action-vs-state-probability",
       "lecture": 10,
-      "order": 36,
+      "order": 52,
       "title": "Action Probability vs State Probability",
       "description": "전진 또는 정지하는 모바일 로봇에서 policy의 전진 선택 확률과 전진했을 때 목표에 도달하는 환경 전이 확률을 분리해 시각화하고 목표 상태 방문 확률을 계산해, action probability는 policy에서 바로 계산되지만 state probability는 환경 dynamics에도 의존해 일반적으로 알기 어렵다는 점을 보여주는 위젯.",
       "path": "lectures/lecture-10/action-vs-state-probability.html",
@@ -2509,7 +2772,7 @@
     {
       "id": "l10-state-mismatch-regions",
       "lecture": 10,
-      "order": 37,
+      "order": 53,
       "title": "State Distribution Mismatch: Where the Data Is vs Where the New Policy Goes",
       "description": "장애물 앞에서 왼쪽·오른쪽 영역으로 가는 모바일 로봇에서 기존 policy(왼쪽 90%)와 새 policy의 방문 영역, 상태 방문 확률, 점·heatmap 방문량, 확률에 비례하는 경로 화살표, total variation distance를 보여주고, 기존 데이터가 풍부한 영역과 새 policy가 실제로 방문하는 영역이 달라지는 문제를 설명하는 위젯.",
       "path": "lectures/lecture-10/state-mismatch-regions.html",
@@ -2525,7 +2788,7 @@
     {
       "id": "l10-surrogate-components",
       "lecture": 10,
-      "order": 38,
+      "order": 54,
       "title": "Building the Surrogate Objective from the PDL",
       "description": "performance difference lemma에서 state-action marginal 분해, 행동 확률의 importance sampling, 새 상태 분포를 기존 분포로 바꾸는 근사를 거쳐 surrogate objective와 그 미분인 importance sampled policy gradient를 도출하는 6단계를 정확·근사로 구분하고, 기존 상태 분포·행동 확률·advantage는 고정(자물쇠)이며 새 policy의 행동 확률만 학습됨을 보여주는 위젯.",
       "path": "lectures/lecture-10/surrogate-components.html",
@@ -2542,7 +2805,7 @@
     {
       "id": "l10-small-change-accumulation",
       "lecture": 10,
-      "order": 39,
+      "order": 55,
       "title": "Small Policy Changes Accumulate over Time",
       "description": "기존 policy는 항상 같은 경로를 따르고 새 policy는 매 step ε의 확률로 이탈해 돌아오지 않는 단순화 환경에서 ε와 trajectory 길이 H를 조절해 기존 경로 유지 확률 (1 − ε)^H와 이탈 확률 1 − (1 − ε)^H를 계산하고, 시간에 따른 유지 확률과 예시 경로로 작은 policy 변화의 누적을 보여주는 위젯.",
       "path": "lectures/lecture-10/small-change-accumulation.html",
@@ -2557,7 +2820,7 @@
     {
       "id": "l10-surrogate-vs-true-presets",
       "lecture": 10,
-      "order": 40,
+      "order": 56,
       "title": "True Improvement vs Surrogate Objective: When the Approximation Fails",
       "description": "접근·파지 두 단계 로봇에서 새 policy의 접근 확률 p와 파지 확률 q를 조절해 실제 개선량 10pq − 2.5와 surrogate 5(p − 0.5) + 5(q − 0.5), 절대 오차를 비교하고, 두 번째 상태 방문 확률이 실제는 p·근사는 0.5인 차이, 네 가지 프리셋(근사 실패 포함), 2차원 contour plot을 보여주는 위젯.",
       "path": "lectures/lecture-10/surrogate-vs-true-presets.html",
@@ -2573,7 +2836,7 @@
     {
       "id": "l10-trpo-ppo-motivation",
       "lecture": 10,
-      "order": 41,
+      "order": 57,
       "title": "Why TRPO and PPO: From Policy Gradient to Constrained Policy Updates",
       "description": "policy gradient, importance sampling, performance difference lemma, wrong advantage 정당화, state distribution 근사, surrogate objective, 큰 policy update로 인한 근사 오류, policy 변화 제한, TRPO와 PPO를 문제와 해결의 흐름도로 연결하고, TRPO의 trust region·KL 제약과 PPO의 KL penalty·clipping이 해결하려는 문제와 보장의 차이를 설명하는 위젯.",
       "path": "lectures/lecture-10/trpo-ppo-motivation.html",

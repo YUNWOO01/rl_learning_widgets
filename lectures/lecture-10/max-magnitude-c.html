@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>함수값의 최대 크기 C · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="다섯 상태의 함수값을 막대그래프와 슬라이더로 바꾸며 C = max|f(s)|를 자동으로 계산하고, 상태별 오차 기여 |p − q||f(s)|와 공통 상한 |p − q|C를 비교해 실제 기댓값 차이 ≤ Σ|p − q||f| ≤ CΣ|p − q|의 두 단계에서 무엇을 잃는지 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl .mono, .tbl td { font-family: var(--font-mono); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html" aria-current="page">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 32</div>
+      <h1>함수값의 최대 크기 C</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 상태별 값을 하나의 상수로</h2>
+      <p><a href="expectation-bound-steps.html">㉚</a>의 5–6단계입니다. 교수님은 f의 상태별 값을 일일이 다루지 않고 최대 크기 C 하나로 오차를 묶습니다. 목적함수에서 f는 advantage의 기댓값이고, C는 다시 reward와 horizon으로 묶을 수 있기 때문입니다(<a href="c-reward-horizon.html">㉟</a>).</p>
+    </section>
+
+    <section class="widget" aria-label="함수값의 최대 크기 C widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 오차 항 Σ|p − q||f(s)|는 상태마다 다른 |f(s)|가 섞여 있어 계산하려면 모든 f를 알아야 합니다. 모든 |f(s)|를 가장 큰 값 C = max<sub>s</sub>|f(s)|로 바꾸면 C · Σ|p − q| 하나로 계산되는 상한이 됩니다. 대신 C보다 작은 상태가 많을수록 상한은 느슨해집니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>상태별 함수값을 바꾸며 C가 자동으로 정해지는 것을 본다.</li><li>실제 오차 ≤ Σ|p − q||f| ≤ C Σ|p − q|의 두 단계를 숫자로 비교한다.</li><li>C로 바꾸면 무엇을 잃고 무엇을 얻는지 이해한다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">함수값 f(s) (막대)와 공통 상한 ±C (빨강 점선)</div><svg class="viz" id="fbar" role="img" aria-label="상태별 함수값과 C"></svg></div>
+        <div class="panel"><div class="panel__title">상태별 오차 기여: |p − q||f| (회색) vs |p − q|C (빨강 테두리)</div><svg class="viz" id="cbar" role="img" aria-label="상태별 오차 기여 비교"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">계산표 (p 기존, q 새 분포는 고정)</div><div style="overflow-x:auto"><table class="tbl" id="tbl"></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">기본</button><button type="button" class="btn" id="pr2">한 상태만 큼 [1, 1, 1, 10, 1]</button><button type="button" class="btn" id="pr3">모두 같은 크기 [5, −5, 5, −5, 5]</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="f0"><span class="name">f(s<sub>1</sub>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="f0" min="-10" max="10" step="0.5" value="3"><input type="number" data-for="f0" step="0.5" aria-label="f0 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="f1"><span class="name">f(s<sub>2</sub>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="f1" min="-10" max="10" step="0.5" value="-7"><input type="number" data-for="f1" step="0.5" aria-label="f1 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="f2"><span class="name">f(s<sub>3</sub>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="f2" min="-10" max="10" step="0.5" value="2"><input type="number" data-for="f2" step="0.5" aria-label="f2 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="f3"><span class="name">f(s<sub>4</sub>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="f3" min="-10" max="10" step="0.5" value="5"><input type="number" data-for="f3" step="0.5" aria-label="f3 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="f4"><span class="name">f(s<sub>5</sub>)</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="f4" min="-10" max="10" step="0.5" value="-1"><input type="number" data-for="f4" step="0.5" aria-label="f4 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> f = [3, −7, 2, 5, −1]이면 C = 7(s<sub>2</sub>). Σ|p − q| = 0.3이므로 상한 C · 0.3 = 2.1, 상태별로 계산한 Σ|p − q||f| = 1.05, 실제 |E<sub>q</sub>[f] − E<sub>p</sub>[f]| = 0.85입니다.</li>
+        <li><b>두 단계의 손실.</b> 실제 → Σ|p − q||f|에서는 부호 상쇄를, Σ|p − q||f| → CΣ|p − q|에서는 상태별 크기 차이를 버립니다.</li>
+        <li><b>한 상태만 큰 경우.</b> f = [1, 1, 1, 10, 1]이면 C = 10이 다른 네 상태까지 10으로 취급해 상한이 크게 느슨해집니다.</li>
+        <li><b>모두 같은 크기.</b> |f|가 모두 5이면 두 번째 단계에서는 잃는 것이 없습니다(Σ|p − q||f| = CΣ|p − q|).</li>
+        <li><b>보충 예시.</b> 다섯 상태와 분포 값은 설명용입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const P = [0.3, 0.25, 0.2, 0.15, 0.1], Q = [0.2, 0.3, 0.25, 0.1, 0.15];
+      const ctl = [0, 1, 2, 3, 4].map((i) => RLW.control('f' + i, update));
+      function update() {
+        const F = ctl.map((c) => c.get()), r = M.expBound(P, Q, F), arg = F.map(Math.abs).indexOf(r.C);
+        document.getElementById('stats').innerHTML = [stat('C = max|f(s)|', fmt(r.C, 1) + ' (s' + '₁₂₃₄₅'[arg] + ')', 'red'), stat('실제 |E<sub>q</sub> − E<sub>p</sub>|', fmt(Math.abs(r.diff), 3), 'blue'), stat('Σ|p − q||f(s)|', fmt(r.term, 3), ''), stat('C · Σ|p − q|', fmt(r.bound, 3), 'red'), stat('C로 바꾼 손실', fmt(r.bound - r.term, 3), '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = r.C === 0 ? '모든 함수값이 0이라 오차도 상한도 0입니다.' : '실제 ' + fmt(Math.abs(r.diff), 2) + ' ≤ 상태별 계산 ' + fmt(r.term, 2) + ' ≤ <b>C로 묶은 상한 ' + fmt(r.bound, 2) + '</b>. C 하나만 알면 마지막 값을 계산할 수 있지만, ' + fmt(r.term > 0 ? r.bound / r.term : 1, 1) + '배 느슨해졌습니다.';
+        v.className = r.term > 0 && r.bound / r.term > 2 ? 'callout callout--warn' : 'callout';
+        const fe = document.getElementById('fbar'); clear(fe); fe.setAttribute('viewBox', '0 0 340 220');
+        const y = RLW.linearScale(-10.5, 10.5, 200, 12), xs = (i) => 50 + i * 60;
+        svg('line', { x1: 24, x2: 330, y1: y(0), y2: y(0), class: 'stroke-border' }, fe);
+        [-10, -5, 0, 5, 10].forEach((k) => svg('text', { x: 20, y: y(k) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: k }, fe));
+        F.forEach((f, i) => { svg('rect', { x: xs(i) - 16, y: Math.min(y(0), y(f)), width: 32, height: Math.max(1, Math.abs(y(f) - y(0))), class: i === arg ? 'fill-red' : 'fill-gray', opacity: i === arg ? 0.75 : 0.55 }, fe); svg('text', { x: xs(i), y: f >= 0 ? y(f) - 4 : y(f) + 13, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(f, 1) }, fe); svg('text', { x: xs(i), y: 216, 'text-anchor': 'middle', 'font-size': 10.5, text: 's' + '₁₂₃₄₅'[i] }, fe); });
+        [r.C, -r.C].forEach((c) => svg('line', { x1: 24, x2: 330, y1: y(c), y2: y(c), class: 'stroke-red', 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }, fe));
+        svg('text', { x: 330, y: y(r.C) - 4, 'text-anchor': 'end', 'font-size': 10.5, class: 'fill-red', text: '+C = ' + fmt(r.C, 1) }, fe);
+        const ce = document.getElementById('cbar'); clear(ce); ce.setAttribute('viewBox', '0 0 340 220');
+        const mx = Math.max(...P.map((p, i) => Math.abs(p - Q[i]) * r.C), 0.01), yy = RLW.linearScale(0, mx * 1.15, 200, 12);
+        P.forEach((p, i) => { const d = Math.abs(p - Q[i]), a = d * Math.abs(F[i]), b = d * r.C; svg('rect', { x: xs(i) - 16, y: yy(b), width: 32, height: Math.max(0.5, yy(0) - yy(b)), class: 'fill-red-bg stroke-red', 'stroke-width': 1.2 }, ce); svg('rect', { x: xs(i) - 11, y: yy(a), width: 22, height: Math.max(0.5, yy(0) - yy(a)), class: 'fill-gray', opacity: 0.7 }, ce); svg('text', { x: xs(i), y: yy(b) - 4, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: fmt(a, 2) + '/' + fmt(b, 2) }, ce); svg('text', { x: xs(i), y: 216, 'text-anchor': 'middle', 'font-size': 10.5, text: 's' + '₁₂₃₄₅'[i] }, ce); });
+        svg('line', { x1: 24, x2: 330, y1: yy(0), y2: yy(0), class: 'stroke-border' }, ce);
+        let t = '<thead><tr><th>상태</th><th class="t-orange">p</th><th class="t-blue">q</th><th>|p − q|</th><th>f(s)</th><th>|p − q||f|</th><th class="t-red">|p − q|C</th></tr></thead><tbody>';
+        P.forEach((p, i) => { const d = Math.abs(p - Q[i]); t += '<tr><td>s' + '₁₂₃₄₅'[i] + '</td><td>' + fmt(p, 2) + '</td><td>' + fmt(Q[i], 2) + '</td><td>' + fmt(d, 2) + '</td><td>' + fmt(F[i], 1) + '</td><td>' + fmt(d * Math.abs(F[i]), 3) + '</td><td>' + fmt(d * r.C, 3) + '</td></tr>'; });
+        document.getElementById('tbl').innerHTML = t + '</tbody><tfoot><tr><td colspan="3">합</td><td>' + fmt(r.l1, 2) + '</td><td></td><td>' + fmt(r.term, 3) + '</td><td class="t-red">' + fmt(r.bound, 3) + '</td></tr></tfoot>';
+      }
+      const setF = (a) => { a.forEach((v, i) => ctl[i].set(v, true)); update(); };
+      document.getElementById('pr1').addEventListener('click', () => setF([3, -7, 2, 5, -1])); document.getElementById('pr2').addEventListener('click', () => setF([1, 1, 1, 10, 1])); document.getElementById('pr3').addEventListener('click', () => setF([5, -5, 5, -5, 5]));
+      document.getElementById('reset').addEventListener('click', () => { ctl.forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

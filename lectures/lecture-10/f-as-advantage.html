@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>강화학습에서 f(s)의 의미 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="컵 앞에서 잡기 또는 포기를 고르는 로봇(old policy 50 : 50, old advantage +5, −5)에서 새 policy의 잡기 확률을 조절하며 f(s) = E_{a~π_new}[A_old(s, a)]와 E_{a~π_old}[(π_new/π_old)A_old(s, a)]를 행동별 importance ratio와 기여도로 계산해 두 방식이 같음을 보이고, old 샘플만으로 두 번째 방식을 추정해 샘플 재사용의 이유를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+    .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl .mono, .tbl td { font-family: var(--font-mono); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html" aria-current="page">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 34</div>
+      <h1>강화학습에서 f(s)의 의미</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — f(s)는 무엇인가</h2>
+      <p><a href="objective-bound-flow.html">㉘</a>–<a href="expectation-vs-lower-bound.html">㉝</a>에서는 일반적인 함수 f로 기댓값의 하한을 만들었습니다. 교수님은 이것을 목적함수에 적용할 때 f(s<sub>t</sub>) = E<sub>a<sub>t</sub>~π<sub>θ′</sub></sub>[γ<sup>t</sup>A<sup>π<sub>θ</sub></sup>(s<sub>t</sub>, a<sub>t</sub>)]로 둡니다. 이 위젯은 한 상태(컵 앞)만 떼어 그 값을 두 방식으로 계산합니다(γ<sup>t</sup>는 생략). 기존 policy는 잡기·포기 50 : 50, old advantage는 잡기 +5, 포기 −5로 둔 보충 예시입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="강화학습에서 f(s)의 의미 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 목적함수의 하한에서 f(s)는 “상태 s에서 새 policy로 행동할 때 old advantage의 기댓값” E<sub>a~π<sub>new</sub></sub>[A<sub>old</sub>(s, a)]입니다. 이 값은 importance ratio를 곱해 old policy의 행동으로도 똑같이 계산할 수 있고, 그래서 old 샘플을 재사용할 수 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>컵 잡기·포기 예시에서 두 계산 방식의 결과가 같음을 확인한다.</li><li>행동별 importance ratio와 advantage 기여도를 계산한다.</li><li>old 샘플만으로 두 번째 방식을 추정하는 과정을 본다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">방식 1: f(s) = E<sub>a~<span class="t-blue">π<sub>new</sub></span></sub>[A<sub>old</sub>(s, a)] = Σ<sub>a</sub> <span class="t-blue">π<sub>new</sub>(a|s)</span> A<sub>old</sub>(s, a)</div>
+        <div class="eq eq--wrap">방식 2: f(s) = E<sub>a~<span class="t-orange">π<sub>old</sub></span></sub>[(<span class="t-blue">π<sub>new</sub>(a|s)</span> / <span class="t-orange">π<sub>old</sub>(a|s)</span>) A<sub>old</sub>(s, a)]</div>
+      </div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel"><div class="panel__title">행동별 계산</div><div style="overflow-x:auto"><table class="tbl" id="tbl"></table></div></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">컵 앞의 로봇 (화살표 두께 ∝ 확률)</div><svg class="viz" id="robot" role="img" aria-label="컵 잡기와 포기의 old·new 확률"></svg></div>
+        <div class="panel"><div class="panel__title">old 샘플로 방식 2를 추정 (샘플 수에 따른 평균)</div><svg class="viz" id="mc" role="img" aria-label="old 샘플 평균이 정확한 값에 수렴"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">old와 같음 (50%)</button><button type="button" class="btn" id="pr2">잡기 80%</button><button type="button" class="btn" id="pr3">항상 잡기 (100%)</button><button type="button" class="btn" id="pr4">잡기 20%</button><button type="button" class="btn" id="resample">🎲 old 샘플 다시 뽑기</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="g"><span class="name">새 policy의 컵 잡기 확률</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="g" min="0" max="1" step="0.01" value="0.8"><input type="number" data-for="g" step="0.01" aria-label="g 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(잡기 80%).</b> 방식 1: 0.8 × 5 + 0.2 × (−5) = 3. 방식 2: ratio는 잡기 0.8/0.5 = 1.6, 포기 0.2/0.5 = 0.4이고 0.5 × 1.6 × 5 + 0.5 × 0.4 × (−5) = 3. 두 값은 정확히 같습니다.</li>
+        <li><b>일반식.</b> 여기서는 f(s) = 10g − 5입니다. g = 0.5(old와 같음)이면 0이 됩니다. old policy에 대한 old advantage의 기댓값은 항상 0이기 때문입니다.</li>
+        <li><b>왜 방식 2를 쓰나.</b> 방식 1은 새 policy로 행동을 뽑아야 하지만, 방식 2는 이미 모은 old 행동 샘플에 ratio만 곱하면 됩니다. θ′를 바꿀 때마다 새로 샘플링하지 않아도 됩니다(9강 importance sampling, 54번 surrogate 구성 요소).</li>
+        <li><b>샘플 추정.</b> 오른쪽 그래프는 old policy로 뽑은 행동에 ratio × A를 곱해 평균한 값입니다. 샘플이 늘수록 정확한 값으로 모입니다. ratio가 크면(예: 항상 잡기, ratio 2와 0) 분산이 커집니다.</li>
+        <li><b>주의.</b> π<sub>old</sub>(a|s) = 0인 행동은 old 샘플에 나오지 않아 방식 2로 추정할 수 없습니다. 여기서는 old가 두 행동을 모두 50%로 고르므로 문제가 없습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { g: RLW.control('g', update) }, A = [5, -5], NM = ['컵 잡기', '포기'];
+      let seed = 1;
+      function update() {
+        const g = ctl.g.get(), r = M.advIS(g, 0.5, A), pn = [g, 1 - g];
+        document.getElementById('stats').innerHTML = [stat('ratio (잡기)', fmt(r.ratio[0], 2), ''), stat('ratio (포기)', fmt(r.ratio[1], 2), ''), stat('방식 1: E<sub>π_new</sub>[A]', fmt(r.direct, 3), 'blue'), stat('방식 2: E<sub>π_old</sub>[ratio · A]', fmt(r.is, 3), 'orange'), stat('차이', fmt(Math.abs(r.direct - r.is), 3), 'green')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = '두 방식 모두 <b>f(s) = ' + fmt(r.direct, 3) + '</b>입니다. ' + (Math.abs(r.direct) < 1e-9 ? '새 policy가 old와 같아 기대 advantage가 0입니다.' : r.direct > 0 ? '새 policy가 advantage가 높은 “잡기”를 더 자주 골라 이 상태에서 개선 방향입니다.' : '새 policy가 advantage가 낮은 “포기”를 더 자주 골라 이 상태에서 나빠지는 방향입니다.');
+        v.className = r.direct < 0 ? 'callout callout--warn' : 'callout';
+        let t = '<thead><tr><th>행동</th><th class="t-orange">π<sub>old</sub></th><th class="t-blue">π<sub>new</sub></th><th>ratio π<sub>new</sub>/π<sub>old</sub></th><th>A<sub>old</sub></th><th class="t-blue">방식 1: π<sub>new</sub>·A</th><th class="t-orange">방식 2: π<sub>old</sub>·ratio·A</th></tr></thead><tbody>';
+        [0, 1].forEach((i) => { t += '<tr><td>' + NM[i] + '</td><td>0.50</td><td>' + fmt(pn[i], 2) + '</td><td>' + fmt(r.ratio[i], 2) + '</td><td>' + paren(A[i], 0) + '</td><td>' + paren(pn[i] * A[i], 3) + '</td><td>' + paren(r.contrib[i], 3) + '</td></tr>'; });
+        document.getElementById('tbl').innerHTML = t + '</tbody><tfoot><tr><td colspan="5">합 = f(s)</td><td class="t-blue">' + fmt(r.direct, 3) + '</td><td class="t-orange">' + fmt(r.is, 3) + '</td></tr></tfoot>';
+        const el = document.getElementById('robot'); clear(el); el.setAttribute('viewBox', '0 0 340 200');
+        svg('rect', { x: 20, y: 85, width: 44, height: 44, rx: 8, class: 'fill-bg stroke-border', 'stroke-width': 1.5 }, el); svg('text', { x: 42, y: 112, 'text-anchor': 'middle', 'font-size': 20, text: '🤖' }, el);
+        svg('text', { x: 300, y: 50, 'text-anchor': 'middle', 'font-size': 22, text: '☕' }, el); svg('text', { x: 300, y: 72, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: 'A = +5' }, el);
+        svg('text', { x: 300, y: 165, 'text-anchor': 'middle', 'font-size': 18, text: '✋' }, el); svg('text', { x: 300, y: 185, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: 'A = −5' }, el);
+        [[0, 45], [1, 160]].forEach(([i, ty]) => {
+          svg('line', { x1: 70, y1: 104, x2: 270, y2: ty - 6, class: 'stroke-orange', 'stroke-width': 1 + 14 * 0.5, opacity: 0.35, 'stroke-linecap': 'round' }, el);
+          svg('line', { x1: 70, y1: 110, x2: 270, y2: ty, class: 'stroke-blue', 'stroke-width': 1 + 14 * pn[i], opacity: 0.75, 'stroke-linecap': 'round' }, el);
+          svg('text', { x: 170, y: (104 + ty) / 2 + (i ? 22 : -12), 'text-anchor': 'middle', 'font-size': 11, class: 'mono halo', text: NM[i] + ' old 0.50 → new ' + fmt(pn[i], 2) }, el);
+        });
+        const rng = M.makeRng(seed * 101 + 7), pts = []; let s = 0;
+        for (let n = 1; n <= 500; n++) { const a = rng() < 0.5 ? 0 : 1; s += r.ratio[a] * A[a]; if (n <= 20 || n % 5 === 0) pts.push([n, s / n]); }
+        const me = document.getElementById('mc');
+        RLW.xyChart(me, { width: Math.max(280, Math.min(440, me.clientWidth || 440)), height: 200, xDomain: [1, 500], yDomain: [-10.5, 10.5], xLabel: 'old 샘플 수', hlines: [{ y: r.direct, className: 'stroke-blue', label: '정확한 값 ' + fmt(r.direct, 2) }], lines: [{ points: pts, className: 'stroke-orange', width: 2 }] });
+      }
+      const setG = (x) => { ctl.g.set(x, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => setG(0.5)); document.getElementById('pr2').addEventListener('click', () => setG(0.8)); document.getElementById('pr3').addEventListener('click', () => setG(1)); document.getElementById('pr4').addEventListener('click', () => setG(0.2));
+      document.getElementById('resample').addEventListener('click', () => { seed++; update(); });
+      document.getElementById('reset').addEventListener('click', () => { ctl.g.reset(true); seed = 1; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

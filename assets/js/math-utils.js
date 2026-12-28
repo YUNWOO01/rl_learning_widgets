@@ -2107,6 +2107,50 @@
     return { ind, sh, indRate: mis(ind), shRate: mis(sh) };
   }
 
+  // ── Lecture 10 (6): Bounding the objective value ──
+  /** 기댓값 차이와 절댓값 상한: E_q[f] ≥ E_p[f] − Σ|p − q||f| ≥ E_p[f] − C Σ|p − q| */
+  function expBound(P, Q, F) {
+    const Ep = P.reduce((s, p, i) => s + p * F[i], 0), Eq = Q.reduce((s, q, i) => s + q * F[i], 0), l1 = P.reduce((s, p, i) => s + Math.abs(p - Q[i]), 0);
+    const C = Math.max(...F.map(Math.abs)), term = P.reduce((s, p, i) => s + Math.abs(p - Q[i]) * Math.abs(F[i]), 0);
+    return { Ep, Eq, diff: Eq - Ep, tv: l1 / 2, l1, C, term, bound: C * l1, lbTerm: Ep - term, lbC: Ep - C * l1 };
+  }
+  /** 표준정규 CDF (Abramowitz–Stegun 7.1.26, 오차 < 1.5e-7) */
+  function normCdf(z) {
+    const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+    const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return z >= 0 ? 0.5 * (1 + e) : 0.5 * (1 - e);
+  }
+  /** 같은 분산 σ²의 두 정규분포 사이 TV = 2Φ(|Δμ| / 2σ) − 1 */
+  function gaussTVsame(dmu, sd) { return sd <= 0 ? (Math.abs(dmu) > 0 ? 1 : 0) : 2 * normCdf(Math.abs(dmu) / (2 * sd)) - 1; }
+  /** 속도 a ~ N(v, s²)로 1초씩 움직이는 로봇: x_t ~ N(vt, ts²). 행동 TV ε, 위치 TV, worst-case εt */
+  function speedTV(v0, v1, s, t) {
+    const eps = gaussTVsame(v1 - v0, s);
+    return { eps, posDiff: (v1 - v0) * t, posTV: t === 0 ? 0 : gaussTVsame((v1 - v0) * t, s * Math.sqrt(t)), bound: Math.min(1, eps * t), detTV: t > 0 && v1 !== v0 ? 1 : 0 };
+  }
+  /** C의 상한: |r| ≤ r_max이면 |A| ≤ 2·(최대 누적 보상), r ≥ 0이면 |A| ≤ 최대 누적 보상 */
+  function cBound(rmax, H, g, infinite) { const R = infinite ? rmax / (1 - g) : H * rmax; return { R, signed: 2 * R, nonneg: R }; }
+  /** 유한 horizon: B = Σ_{t=0}^{H−1} 2εtC = εCH(H − 1) */
+  function horizonBound(eps, H, C) { let s = 0; for (let t = 0; t < H; t++) s += 2 * eps * t * C; return { sum: s, closed: eps * C * H * (H - 1) }; }
+  /** 할인: Σ γ^t = 1/(1−γ), Σ tγ^t = γ/(1−γ)², B = 2εCγ/(1−γ)² */
+  function discSums(g, T) {
+    let a = 0, b = 0, c = 0; const rows = [];
+    for (let t = 0; t <= T; t++) { a += Math.pow(g, t); b += t; c += t * Math.pow(g, t); rows.push({ t, w: Math.pow(g, t), tw: t * Math.pow(g, t), sumW: a, sumT: b, sumTW: c }); }
+    return { rows, geo: 1 / (1 - g), tgeo: g / ((1 - g) * (1 - g)), dgeo: 1 / ((1 - g) * (1 - g)) };
+  }
+  function discBound(eps, C, g) { return (2 * eps * C * g) / ((1 - g) * (1 - g)); }
+  /** Surrogate(x) = 6x − 2x², Error(x) = kx, x ∈ [0, 1] */
+  function tradeoff(k) { const S = (x) => 6 * x - 2 * x * x, E = (x) => k * x, L = (x) => S(x) - E(x), xs = 1, xl = clamp((6 - k) / 4, 0, 1); return { S, E, L, xs, xl, Lmax: L(xl), Smax: S(xs) }; }
+  /** 접근·파지 로봇 (old 0.5, 0.5, 성공 보상 10, γ = 1, C = 5) */
+  function robotBound(p, q) {
+    const dJ = 10 * p * q - 2.5, A = 5 * (p - 0.5) + 5 * (q - 0.5), eps = Math.max(Math.abs(p - 0.5), Math.abs(q - 0.5)), B = 10 * eps;
+    return { dJ, A, err: Math.abs(dJ - A), eps, B, L: A - B };
+  }
+  /** 두 행동(잡기, 포기)에서 E_{π_new}[A]와 importance sampling 형태 */
+  function advIS(g, piOld, A) {
+    const pn = [g, 1 - g], po = [piOld, 1 - piOld], ratio = pn.map((x, i) => (po[i] > 0 ? x / po[i] : Infinity));
+    return { direct: pn[0] * A[0] + pn[1] * A[1], is: po[0] * ratio[0] * A[0] + po[1] * ratio[1] * A[1], ratio, contrib: [po[0] * ratio[0] * A[0], po[1] * ratio[1] * A[1]] };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -2150,6 +2194,6 @@
     ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
     lgPosterior, lgElbo, amortFit, gradCompare, vaeGraph, VAE5, vae5Eval, vae5Train, CV, cvMean, cvSd, cvElbo, cvLogp, cvEncode, cvHit, cvSingle, cvSamples,
     DIFF, diffAbar, diffDenoise, diffRun, LANE, LANE_A, laneR, laneBackward, lanePolicy, laneForward, laneMarginal, laneTrajs, distSd, softValue, optimistic, actionPrior,
-    bernoulliCouplings, bernoulliPairs, setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
+    expBound, normCdf, gaussTVsame, speedTV, cBound, horizonBound, discSums, discBound, tradeoff, robotBound, advIS, bernoulliCouplings, bernoulliPairs, setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
   };
 });

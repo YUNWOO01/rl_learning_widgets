@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>C의 Reward 및 Horizon 기반 상한 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="최대 reward r_max, horizon H, discount γ를 조절하고 finite·infinite horizon을 전환하며 최대 누적 보상의 크기 H r_max 또는 r_max/(1 − γ)와 advantage의 안전한 상한 2H r_max, 2r_max/(1 − γ)를 Q, V, A의 범위로 보여주고, reward가 0 이상이면 상한이 절반이 됨과 강의의 Big-O 표기 O(H r_max), O(r_max/(1 − γ))를 연결하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html" aria-current="page">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 35</div>
+      <h1>C의 Reward 및 Horizon 기반 상한</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — C를 reward로 묶기</h2>
+      <p>하한의 오차 항 2εtC에서 C는 f의 최대 크기입니다. 교수님은 C를 계산하지 않고 reward와 horizon으로 묶어 C = O(H r<sub>max</sub>) 또는 O(r<sub>max</sub>/(1 − γ))라고만 씁니다. 이 위젯은 그 상수까지 구체적으로 따져 봅니다.</p>
+    </section>
+
+    <section class="widget" aria-label="C의 Reward 및 Horizon 기반 상한 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> f(s)는 advantage의 기댓값이므로 C = max|f| ≤ max|A|입니다. advantage는 두 누적 보상(Q와 V)의 차이라서, 누적 보상의 최대 크기 R로 |A| ≤ 2R을 얻습니다. R은 finite horizon에서 H·r<sub>max</sub>, infinite horizon에서 r<sub>max</sub>/(1 − γ)이고, 강의는 이를 O(H r<sub>max</sub>), O(r<sub>max</sub>/(1 − γ))로 씁니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>Q, V, A가 가질 수 있는 값의 범위를 수직선으로 본다.</li><li>reward의 부호 가정에 따라 C의 안전한 상한이 2R과 R로 달라짐을 확인한다.</li><li>상수 배를 무시한 Big-O 표기와 연결한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">가능한 값의 범위</div><svg class="viz" id="range" role="img" aria-label="Q, V, A의 범위"></svg></div>
+        <div class="panel"><div class="panel__title" id="chTitle"></div><svg class="viz" id="ch" role="img" aria-label="horizon에 따른 C 상한"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><div class="seg" id="hz"><button type="button" data-v="fin" aria-pressed="true">Finite horizon</button><button type="button" data-v="inf">Infinite horizon (γ)</button></div><div class="seg" id="sg"><button type="button" data-v="signed" aria-pressed="true">r ∈ [−r<sub>max</sub>, r<sub>max</sub>]</button><button type="button" data-v="pos">r ∈ [0, r<sub>max</sub>]</button></div><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="r"><span class="name">r<sub>max</sub></span><span class="hint">0.1 – 10</span></label>
+              <div class="control__row"><input type="range" id="r" min="0.1" max="10" step="0.1" value="1"><input type="number" data-for="r" step="0.1" aria-label="r 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Horizon H</span><span class="hint">1 – 200</span></label>
+              <div class="control__row"><input type="range" id="H" min="1" max="200" step="1" value="50"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="g"><span class="name">Discount γ</span><span class="hint">0 – 0.999</span></label>
+              <div class="control__row"><input type="range" id="g" min="0" max="0.999" step="0.001" value="0.99"><input type="number" data-for="g" step="0.001" aria-label="g 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>|r| ≤ r<sub>max</sub>인 경우.</b> 남은 step의 누적 보상은 −R과 R 사이이므로 Q, V ∈ [−R, R]이고 A = Q − V ∈ [−2R, 2R]입니다. 안전한 상한은 C ≤ 2R입니다.</li>
+        <li><b>r ≥ 0인 경우.</b> Q, V ∈ [0, R]이라 두 값의 차이는 R을 넘지 못합니다. 그래서 C ≤ R로 절반이 됩니다.</li>
+        <li><b>Finite horizon.</b> 기본값 r<sub>max</sub> = 1, H = 50이면 R = 50, C ≤ 100(부호 있는 reward) 또는 50(r ≥ 0)입니다. 시점 t에서 남은 step은 H − t ≤ H이므로 H를 쓰면 항상 안전합니다.</li>
+        <li><b>Infinite horizon.</b> Σγ<sup>t</sup>r<sub>max</sub> = r<sub>max</sub>/(1 − γ)입니다. γ = 0.99이면 R = 100으로, 유효 horizon 1/(1 − γ) = 100인 finite horizon과 같은 크기입니다(<a href="effective-horizon.html">㊱</a>).</li>
+        <li><b>Big-O.</b> 2R과 R은 상수 2배 차이뿐이라 둘 다 O(H r<sub>max</sub>), O(r<sub>max</sub>/(1 − γ))입니다. <a href="horizon-error-growth.html">㊳</a>에서는 r ≥ 0 예시로 C = H r<sub>max</sub>를 씁니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { r: RLW.control('r', update), H: RLW.control('H', update), g: RLW.control('g', update) };
+      const seg = (id) => { const bs = [...document.querySelectorAll('#' + id + ' button')]; let v = bs[0].dataset.v; bs.forEach((b) => b.addEventListener('click', () => { v = b.dataset.v; bs.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); update(); })); return { get: () => v, reset: () => { v = bs[0].dataset.v; bs.forEach((x, k) => x.setAttribute('aria-pressed', String(k === 0))); } }; };
+      const hz = seg('hz'), sg = seg('sg');
+      function update() {
+        const inf = hz.get() === 'inf', pos = sg.get() === 'pos', rm = ctl.r.get(), H = Math.round(ctl.H.get()), g = ctl.g.get(), c = M.cBound(rm, H, g, inf), C = pos ? c.nonneg : c.signed;
+        document.getElementById('H').closest('.control').style.opacity = inf ? 0.4 : 1; document.getElementById('g').closest('.control').style.opacity = inf ? 1 : 0.4;
+        const Rs = inf ? 'r<sub>max</sub>/(1 − γ) = ' + fmt(rm, 2) + '/' + fmt(1 - g, 3) : 'H r<sub>max</sub> = ' + H + ' × ' + fmt(rm, 2);
+        document.getElementById('eqLive').innerHTML = 'R = ' + Rs + ' = <b>' + fmt(c.R, 2) + '</b> &nbsp;⇒&nbsp; C = max|f| ≤ max|A| ≤ <b class="t-red">' + (pos ? 'R' : '2R') + ' = ' + fmt(C, 2) + '</b> &nbsp;=&nbsp; ' + (inf ? 'O(r<sub>max</sub>/(1 − γ))' : 'O(H r<sub>max</sub>)');
+        document.getElementById('stats').innerHTML = [stat('최대 누적 보상 R', fmt(c.R, 2), ''), stat('부호 있는 reward: 2R', fmt(c.signed, 2), pos ? '' : 'red'), stat('r ≥ 0: R', fmt(c.nonneg, 2), pos ? 'red' : ''), stat(inf ? '유효 horizon 1/(1 − γ)' : 'Horizon H', fmt(inf ? 1 / (1 - g) : H, 1), '')].join('');
+        const el = document.getElementById('range'); clear(el); el.setAttribute('viewBox', '0 0 340 200');
+        const x = RLW.linearScale(-2.1, 2.1, 30, 320), rows = pos ? [['Q, V', 0, 1, 'fill-orange-bg stroke-orange'], ['A = Q − V', -1, 1, 'fill-red-bg stroke-red']] : [['Q, V', -1, 1, 'fill-orange-bg stroke-orange'], ['A = Q − V', -2, 2, 'fill-red-bg stroke-red']];
+        svg('line', { x1: x(0), x2: x(0), y1: 20, y2: 170, class: 'stroke-gray', 'stroke-dasharray': '3 3' }, el);
+        rows.forEach(([lab, lo, hi, cl], i) => { const y = 45 + i * 65; svg('rect', { x: x(lo), y, width: x(hi) - x(lo), height: 26, rx: 5, class: cl, 'stroke-width': 1.5 }, el); svg('text', { x: x(lo) + 6, y: y - 6, 'font-size': 11.5, 'font-weight': 650, text: lab }, el); svg('text', { x: x(lo), y: y + 42, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: fmt(lo * c.R, 1) }, el); svg('text', { x: x(hi), y: y + 42, 'text-anchor': 'middle', 'font-size': 10, class: 'mono', text: fmt(hi * c.R, 1) }, el); });
+        svg('text', { x: x(0), y: 192, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '0' }, el);
+        document.getElementById('chTitle').textContent = inf ? 'C 상한과 유효 horizon 1/(1 − γ)' : 'Horizon H에 따른 C 상한';
+        const ce = document.getElementById('ch'), hs = []; for (let k = 1; k <= 200; k++) hs.push(k);
+        const xNow = inf ? Math.min(200, 1 / (1 - g)) : H;
+        RLW.xyChart(ce, { width: Math.max(280, Math.min(440, ce.clientWidth || 440)), height: 200, xDomain: [1, 200], yDomain: [0, 400 * rm * 1.05], xLabel: inf ? '1/(1 − γ)' : 'H',
+          lines: [{ points: hs.map((h) => [h, 2 * h * rm]), className: 'stroke-red', width: pos ? 1.2 : 2.5, dashed: pos }, { points: hs.map((h) => [h, h * rm]), className: 'stroke-red', width: pos ? 2.5 : 1.2, dashed: !pos }],
+          vlines: [{ x: xNow, className: 'stroke-gray', label: inf ? (1 / (1 - g) > 200 ? '> 200' : fmt(1 / (1 - g), 0)) : 'H = ' + H }], points: [{ x: xNow, y: (pos ? 1 : 2) * xNow * rm, className: 'fill-red' }] });
+        svg('text', { x: 50, y: 10, 'font-size': 10.5, class: 'label-muted', text: '굵은 선: 지금 가정 · 2R(부호 있음), R(r ≥ 0)' }, ce);
+      }
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); hz.reset(); sg.reset(); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

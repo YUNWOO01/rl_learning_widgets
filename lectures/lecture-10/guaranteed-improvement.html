@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>정책 개선을 보장하는 Lower Bound · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="surrogate 개선량 Ā와 error bound B를 따로 조절하며 actual improvement ≥ Ā − B의 하한과 실제 개선량이 있을 수 있는 구간 [Ā − B, Ā + B]를 수직선과 (Ā, B) 평면에 표시해, 하한 > 0이면 개선 보장, = 0이면 비감소 보장, < 0이면 보장할 수 없음을 구별하고 음수 하한이 실제 성능 하락을 뜻하지 않음을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html" aria-current="page">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 37</div>
+      <h1>정책 개선을 보장하는 Lower Bound</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 언제 개선이 보장되나</h2>
+      <p><a href="f-as-advantage.html">㉞</a>의 f를 시간에 대해 더하면 J(θ′) − J(θ) ≥ Ā(θ′) − B가 됩니다(B = Σ 2εtC, <a href="horizon-error-growth.html">㊳</a>). 교수님은 이 식을 “하한을 최대화하면 개선이 보장된다”는 뜻으로 읽습니다. 여기서는 Ā와 B를 따로 움직여 그 의미를 확인합니다. 같은 유도에서 |J(θ′) − J(θ) − Ā| ≤ B이므로 위쪽 끝 Ā + B도 함께 표시합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="정책 개선을 보장하는 Lower Bound widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 실제 개선량은 surrogate 개선량과 최대 B만큼 다릅니다: |ΔJ − Ā| ≤ B. 그래서 실제 개선량은 구간 [Ā − B, Ā + B] 어딘가에 있고, 하한 Ā − B가 0보다 크면 개선이 보장됩니다. 하한이 음수라는 것은 보장할 수 없다는 뜻이지, 실제로 나빠진다는 뜻이 아닙니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>Surrogate 개선량과 error bound를 따로 조절한다.</li><li>하한 > 0, = 0, < 0의 세 상황을 구별한다.</li><li>하한이 음수일 때도 실제 개선은 양수일 수 있음을 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">Actual improvement J(θ′) − J(θ) ≥ <span class="t-blue">Surrogate improvement Ā(θ′)</span> − <span class="t-red">Error bound B</span></div><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">실제 개선량이 있을 수 있는 구간</div><svg class="viz" id="nl" role="img" aria-label="실제 개선량의 가능한 구간과 하한, 0"></svg></div>
+        <div class="panel"><div class="panel__title">(Ā, B) 평면: 하한 > 0 영역</div><svg class="viz" id="plane" role="img" aria-label="surrogate와 error bound 평면의 세 영역"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">하한 > 0 (Ā 2, B 1)</button><button type="button" class="btn" id="pr2">하한 = 0 (Ā 1, B 1)</button><button type="button" class="btn" id="pr3">하한 &lt; 0 (Ā 1, B 2)</button><button type="button" class="btn" id="pr4">Ā &lt; 0 (Ā −1, B 0.5)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="S"><span class="name">Surrogate improvement Ā</span><span class="hint">-3 – 5</span></label>
+              <div class="control__row"><input type="range" id="S" min="-3" max="5" step="0.05" value="2"><input type="number" data-for="S" step="0.05" aria-label="S 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="B"><span class="name">Error bound B</span><span class="hint">0 – 5</span></label>
+              <div class="control__row"><input type="range" id="B" min="0" max="5" step="0.05" value="1"><input type="number" data-for="B" step="0.05" aria-label="B 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>세 상황.</b> 하한 > 0: J(θ′) > J(θ)가 보장됩니다. 하한 = 0: J(θ′) ≥ J(θ), 즉 성능이 줄지 않습니다. 하한 &lt; 0: 개선 여부를 보장할 수 없습니다.</li>
+        <li><b>하한 &lt; 0이어도.</b> Ā = 1, B = 2이면 실제 개선량은 [−1, 3] 어딘가입니다. 실제로는 개선되었을 수도 있습니다(<a href="two-step-bound-check.html">㊶</a>의 로봇 예시가 그런 경우입니다).</li>
+        <li><b>Ā &lt; 0.</b> Ā + B &lt; 0이면 위쪽 끝까지 음수라 성능 하락이 확실합니다. Ā = −1, B = 0.5가 그 경우입니다.</li>
+        <li><b>평면.</b> 하한 > 0인 영역은 B &lt; Ā인 대각선 아래쪽입니다. B는 ε에 비례하므로 policy 변화를 줄이면 점이 아래로 내려가지만, 보통 Ā도 함께 작아집니다(<a href="surrogate-error-tradeoff.html">㊵</a>).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { S: RLW.control('S', update), B: RLW.control('B', update) };
+      function update() {
+        const S = ctl.S.get(), B = ctl.B.get(), L = S - B, U = S + B, z = Math.abs(L) < 1e-9, pos = L > 1e-9;
+        document.getElementById('eqLive').innerHTML = '하한 = ' + fmt(S, 2) + ' − ' + fmt(B, 2) + ' = <b class="' + (pos || z ? 't-green' : 't-red') + '">' + fmt(L, 2) + '</b> &nbsp;·&nbsp; 실제 개선량 ∈ [' + fmt(L, 2) + ', ' + fmt(U, 2) + ']';
+        document.getElementById('stats').innerHTML = [stat('Surrogate Ā', fmt(S, 2), 'blue'), stat('Error bound B', fmt(B, 2), 'red'), stat('Lower bound Ā − B', fmt(L, 2), pos || z ? 'green' : 'red'), stat('판정', pos ? '개선 보장' : z ? '비감소 보장' : U < 0 ? '하락 확실' : '보장 못함', pos || z ? 'green' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = pos ? '하한 ' + fmt(L, 2) + ' > 0: <b>실제 성능 개선이 보장</b>됩니다. 실제 개선량은 적어도 ' + fmt(L, 2) + '입니다.' : z ? '하한 = 0: <b>성능이 줄지 않음(비감소)</b>만 보장됩니다.' : U < 0 ? 'Ā + B = ' + fmt(U, 2) + ' &lt; 0이라 실제 개선량의 위쪽 끝까지 음수입니다. 이 경우는 성능이 <b>반드시</b> 떨어집니다.' : '하한 ' + fmt(L, 2) + ' &lt; 0: <b>개선 여부를 보장할 수 없습니다.</b> 실제 개선량은 ' + fmt(L, 2) + '부터 ' + fmt(U, 2) + ' 사이 어딘가이며, 음수 하한이 실제 성능 하락을 뜻하지는 않습니다.';
+        v.className = pos || z ? 'callout' : 'callout callout--warn';
+        const el = document.getElementById('nl'); clear(el); el.setAttribute('viewBox', '0 0 340 170');
+        const x = RLW.linearScale(-8, 10, 20, 320), y0 = 85;
+        svg('line', { x1: 20, x2: 320, y1: y0, y2: y0, class: 'stroke-gray', 'stroke-width': 1.5 }, el);
+        for (let k = -8; k <= 10; k += 2) { svg('line', { x1: x(k), x2: x(k), y1: y0 - 3, y2: y0 + 3, class: 'stroke-gray' }, el); svg('text', { x: x(k), y: y0 + 32, 'text-anchor': 'middle', 'font-size': 9.5, class: 'label-muted', text: k }, el); }
+        svg('line', { x1: x(0), x2: x(0), y1: 30, y2: y0 + 18, class: 'stroke-gray', 'stroke-width': 2 }, el); svg('text', { x: x(0), y: 24, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '개선 0' }, el);
+        svg('rect', { x: x(L), y: y0 - 9, width: Math.max(1, x(U) - x(L)), height: 18, rx: 4, class: 'fill-blue-bg stroke-blue', 'stroke-width': 1.2, opacity: 0.8 }, el);
+        svg('circle', { cx: x(S), cy: y0, r: 5, class: 'fill-blue' }, el); svg('text', { x: x(S), y: y0 - 16, 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-blue', text: 'Ā' }, el);
+        svg('circle', { cx: x(L), cy: y0, r: 6.5, class: pos || z ? 'fill-green' : 'fill-red' }, el); svg('text', { x: x(L), y: y0 + 50, 'text-anchor': 'middle', 'font-size': 10.5, class: pos || z ? 'fill-green' : 'fill-red', 'font-weight': 650, text: '하한 ' + fmt(L, 2) }, el);
+        svg('text', { x: x(U), y: y0 + 50, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: 'Ā + B' }, el);
+        svg('text', { x: 170, y: 162, 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: '파란 구간 안 어딘가가 실제 개선량 (정확한 위치는 모름)' }, el);
+        const pe = document.getElementById('plane'); clear(pe); pe.setAttribute('viewBox', '0 0 340 220');
+        const px = RLW.linearScale(-3, 5, 40, 325), py = RLW.linearScale(0, 5, 195, 12);
+        svg('polygon', { points: [[0, 0], [5, 5], [5, 0]].map(([a, b]) => px(a) + ',' + py(b)).join(' '), class: 'fill-green-bg' }, pe);
+        svg('line', { x1: px(0), y1: py(0), x2: px(5), y2: py(5), class: 'stroke-green', 'stroke-width': 2 }, pe);
+        svg('line', { x1: px(-3), y1: py(0), x2: px(5), y2: py(0), class: 'stroke-gray' }, pe); svg('line', { x1: px(0), y1: py(0), x2: px(0), y2: py(5), class: 'stroke-gray', 'stroke-dasharray': '3 3' }, pe);
+        [-3, -1, 1, 3, 5].forEach((k) => svg('text', { x: px(k), y: 210, 'text-anchor': 'middle', 'font-size': 9.5, class: 'label-muted', text: k }, pe)); [0, 1, 2, 3, 4, 5].forEach((k) => svg('text', { x: 34, y: py(k) + 3, 'text-anchor': 'end', 'font-size': 9.5, class: 'label-muted', text: k }, pe));
+        svg('text', { x: px(3.6), y: py(0.6), 'text-anchor': 'middle', 'font-size': 10.5, class: 'fill-green', text: '하한 > 0' }, pe); svg('text', { x: px(1.6), y: py(4.2), 'text-anchor': 'middle', 'font-size': 10.5, class: 'label-muted', text: '하한 < 0' }, pe); svg('text', { x: px(3.9), y: py(4.3), 'text-anchor': 'middle', 'font-size': 10, class: 'fill-green', text: 'B = Ā' }, pe);
+        svg('circle', { cx: px(S), cy: py(B), r: 6, class: pos || z ? 'fill-green' : 'fill-red', stroke: 'var(--bg)', 'stroke-width': 2 }, pe);
+        svg('text', { x: 325, y: 206, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: '→ Ā' }, pe); svg('text', { x: 44, y: 12, 'font-size': 10, class: 'label-muted', text: '↑ B' }, pe);
+      }
+      const set = (S, B) => { ctl.S.set(S, true); ctl.B.set(B, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(2, 1)); document.getElementById('pr2').addEventListener('click', () => set(1, 1)); document.getElementById('pr3').addEventListener('click', () => set(1, 2)); document.getElementById('pr4').addEventListener('click', () => set(-1, 0.5));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

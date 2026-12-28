@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>실제 기댓값과 Lower Bound 비교 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="기존 분포 p = [0.5, 0.4, 0.1], 함수값 f = [2, 5, 10](C = 10)에서 새 분포 q = [0.5 + d, 0.4 − d, 0.1]의 d와 실제 TV 이상인 상한 b를 조절하며 기존·새 기댓값, 실제 오차, error bound 2bC, lower bound E_p[f] − 2bC를 계산해 실제 값이 항상 하한 이상이고 하한이 예측이 아닌 보수적 보장임을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html" aria-current="page">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 33</div>
+      <h1>실제 기댓값과 Lower Bound 비교</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 예측이 아니라 보장</h2>
+      <p><a href="expectation-bound-steps.html">㉚</a>의 최종식을 구체적인 숫자에 적용합니다. 실제로는 εt 같은 상한 b만 알고 실제 TV는 모르므로, b를 실제 TV 이상의 어떤 값으로 두고 하한을 계산합니다. f = [2, 5, 10]에서 C = 10입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="실제 기댓값과 Lower Bound 비교 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 하한 E<sub>p</sub>[f] − 2bC는 새 분포의 기댓값을 <b>예측</b>하는 값이 아니라, 새 분포가 TV ≤ b 안의 어떤 분포이든 기댓값이 이보다 작아지지 않는다는 <b>보수적 보장</b>입니다. 실제 값은 항상 그 위에 있고, 대개 한참 위에 있습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>d를 바꾸며 실제 새 기댓값과 하한을 비교한다.</li><li>TV 상한 b를 실제 TV보다 크게 잡으면 하한이 더 내려가는 것을 본다.</li><li>실제 오차와 이론적 error bound 2bC의 크기 차이를 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap"><span class="t-blue">q</span> = [0.5 + d, 0.4 − d, 0.1], &nbsp; f = [2, 5, 10], &nbsp; C = 10, &nbsp; D<sub>TV</sub>(p, q) = d ≤ b</div><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">현재 값 (주황 기존, 파랑 실제 새 값, 초록 하한)</div><svg class="viz" id="nl" role="img" aria-label="기존 기댓값, 새 기댓값, 하한의 위치"></svg></div>
+        <div class="panel"><div class="panel__title">d에 따른 실제 값과 하한 (b = d일 때)</div><svg class="viz" id="line" role="img" aria-label="d에 따른 새 기댓값과 하한"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">작은 변화 (d = b = 0.05)</button><button type="button" class="btn" id="pr2">큰 변화 (d = b = 0.3)</button><button type="button" class="btn" id="pr3">느슨한 b (d = 0.1, b = 0.3)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="d"><span class="name">d (실제 TV)</span><span class="hint">0 – 0.4</span></label>
+              <div class="control__row"><input type="range" id="d" min="0" max="0.4" step="0.01" value="0.1"><input type="number" data-for="d" step="0.01" aria-label="d 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="b"><span class="name">b: 가정한 TV 상한 (≥ d)</span><span class="hint">0 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="b" min="0" max="0.5" step="0.01" value="0.1"><input type="number" data-for="b" step="0.01" aria-label="b 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>계산.</b> E<sub>p</sub>[f] = 0.5·2 + 0.4·5 + 0.1·10 = 4, E<sub>q</sub>[f] = 4 − 3d, 하한 = 4 − 2bC = 4 − 20b입니다.</li>
+        <li><b>기본값(d = b = 0.1).</b> 실제 새 값 3.7(오차 0.3), error bound 2bC = 2, 하한 2.0입니다. 실제 오차보다 bound가 약 6.7배 큽니다.</li>
+        <li><b>왜 이렇게 느슨한가.</b> 실제로는 질량이 f = 5인 B에서 f = 2인 A로 옮겨 가 차이가 3d입니다. bound는 질량이 f = −10과 +10 사이를 오가는 최악의 경우(2bC = 20b)까지 막아야 합니다.</li>
+        <li><b>b를 키우면.</b> 실제 분포는 그대로여도 하한만 내려갑니다. 보장은 더 약해지지만 여전히 참입니다.</li>
+        <li><b>음수 하한.</b> b > 0.2이면 하한이 음수가 됩니다. 실제 값(모두 양수)은 그대로이므로, 하한이 음수라는 것은 “보장할 수 있는 것이 적다”는 뜻일 뿐입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { d: RLW.control('d', onD), b: RLW.control('b', onB) }, P = [0.5, 0.4, 0.1], F = [2, 5, 10];
+      function onD() { if (ctl.b.get() < ctl.d.get()) ctl.b.set(ctl.d.get(), true); update(); }
+      function onB() { if (ctl.b.get() < ctl.d.get()) ctl.b.set(ctl.d.get(), true); update(); }
+      function update() {
+        const d = ctl.d.get(), b = ctl.b.get(), Q = [0.5 + d, 0.4 - d, 0.1], r = M.expBound(P, Q, F), eb = 2 * b * 10, lb = r.Ep - eb;
+        document.getElementById('eqLive').innerHTML = '<span class="t-blue">E<sub>q</sub>[f] = ' + fmt(r.Eq, 3) + '</span> &nbsp;≥&nbsp; <span class="t-green">E<sub>p</sub>[f] − 2bC = ' + fmt(r.Ep, 1) + ' − ' + fmt(eb, 2) + ' = ' + fmt(lb, 3) + '</span>';
+        document.getElementById('stats').innerHTML = [stat('기존 E<sub>p</sub>[f]', fmt(r.Ep, 3), 'orange'), stat('새 E<sub>q</sub>[f]', fmt(r.Eq, 3), 'blue'), stat('실제 오차', fmt(Math.abs(r.diff), 3), ''), stat('C', '10', ''), stat('Error bound 2bC', fmt(eb, 3), 'red'), stat('Lower bound', fmt(lb, 3), 'green')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = '실제 새 값 ' + fmt(r.Eq, 2) + ' ≥ 하한 ' + fmt(lb, 2) + ' ✓. 하한은 실제 값보다 <b>' + fmt(r.Eq - lb, 2) + '</b> 아래에 있습니다. ' + (lb < 0 ? '하한이 음수지만 실제 값은 양수입니다. 하한은 예측이 아니라 보장입니다.' : '하한은 “적어도 이만큼”이라는 보장이지 예측값이 아닙니다.');
+        v.className = lb < 0 ? 'callout callout--warn' : 'callout';
+        const el = document.getElementById('nl'); clear(el); el.setAttribute('viewBox', '0 0 340 200');
+        const y = RLW.linearScale(-6.5, 5, 185, 15), x0 = 120;
+        svg('line', { x1: x0, x2: x0, y1: 15, y2: 185, class: 'stroke-gray', 'stroke-width': 1.5 }, el);
+        for (let k = -6; k <= 4; k += 2) { svg('line', { x1: x0 - 4, x2: x0 + 4, y1: y(k), y2: y(k), class: 'stroke-gray' }, el); svg('text', { x: x0 - 8, y: y(k) + 4, 'text-anchor': 'end', 'font-size': 10, class: 'label-muted', text: k }, el); }
+        svg('rect', { x: x0 - 6, y: y(r.Ep), width: 12, height: y(lb) - y(r.Ep), class: 'fill-red-bg stroke-red', 'stroke-width': 1 }, el);
+        [[r.Ep, 'fill-orange', 'E_p[f] = ' + fmt(r.Ep, 2), -14], [r.Eq, 'fill-blue', 'E_q[f] = ' + fmt(r.Eq, 2), 2], [lb, 'fill-green', '하한 = ' + fmt(lb, 2), 0]].forEach(([val, c, lab, dy]) => { svg('circle', { cx: x0, cy: y(val), r: 6, class: c }, el); svg('text', { x: x0 + 14, y: y(val) + 4 + dy, 'font-size': 11, class: c, 'font-weight': 650, text: lab }, el); });
+        svg('text', { x: x0 + 14, y: (y(r.Ep) + y(lb)) / 2 + 12, 'font-size': 10.5, class: 'fill-red', text: '2bC = ' + fmt(eb, 2) }, el);
+        const le = document.getElementById('line'), ds = []; for (let k = 0; k <= 40; k++) ds.push(k / 100);
+        RLW.xyChart(le, { width: Math.max(280, Math.min(440, le.clientWidth || 440)), height: 200, xDomain: [0, 0.4], yDomain: [-4.5, 4.5], xLabel: 'd', hlines: [{ y: 0, className: 'stroke-gray' }, { y: 4, className: 'stroke-orange', label: 'E_p[f]' }],
+          lines: [{ points: ds.map((x) => [x, 4 - 3 * x]), className: 'stroke-blue', width: 2.5 }, { points: ds.map((x) => [x, 4 - 20 * x]), className: 'stroke-green', dashed: true, width: 2 }],
+          points: [{ x: d, y: r.Eq, className: 'fill-blue' }, { x: d, y: lb, className: 'fill-green', label: 'b = ' + fmt(b, 2) }] });
+        svg('text', { x: 50, y: 10, 'font-size': 10.5, class: 'label-muted', text: '파랑: 실제 E_q[f] · 초록 점선: 하한 (b = d)' }, le);
+      }
+      const set = (d, b) => { ctl.d.set(d, true); ctl.b.set(b, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(0.05, 0.05)); document.getElementById('pr2').addEventListener('click', () => set(0.3, 0.3)); document.getElementById('pr3').addEventListener('click', () => set(0.1, 0.3));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Infinite Horizon과 Discounted Error Bound · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="할인 없는 오차 계수 t와 할인된 계수 tγ^t를 그래프로 비교하고, discount factor와 표시할 time step 수를 조절하며 두 누적합을 실시간으로 비교하고, Σγ^t = 1/(1 − γ), Σtγ^(t−1) = 1/(1 − γ)², Σtγ^t = γ/(1 − γ)²의 등비급수 유도와 최종 bound B = 2εCγ/(1 − γ)²를 단계별로 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html" aria-current="page">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Trust region</div><ol><li><a href="trust-region-idea.html">㊹ Trust region 아이디어</a></li><li><a href="trpo-ppo-roadmap.html">㊺ TRPO·PPO까지 총정리</a></li></ol><div class="flow__label">KL constraint와 PPO-KL</div><ol><li><a href="kl-vs-tv.html">㊻ TV와 KL</a></li><li><a href="ppo-kl-dual-descent.html">㊼ PPO-KL과 β</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">㊽ 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">㊾ Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">㊿ Clip·KL·TRPO</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">51 Index shifting</a></li><li><a href="action-vs-state-probability.html">52 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">53 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">54 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">55 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">56 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">57 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 39</div>
+      <h1>Infinite Horizon과 Discounted Error Bound</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 할인을 넣어야 수렴한다</h2>
+      <p>강의 슬라이드의 오차 항 Σ<sub>t</sub> 2εtC는 discount factor를 생략하고 쓴 식입니다. finite horizon이면 문제가 없지만, infinite horizon에서는 목적함수 자체가 Σγ<sup>t</sup>r<sub>t</sub>이므로 오차 항에도 γ<sup>t</sup>가 들어가야 합니다. 이 위젯은 그 경우의 합을 직접 유도합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Infinite Horizon과 Discounted Error Bound widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> infinite horizon에서 할인 없이 2εtC를 더하면 발산합니다. 할인 가중치 γ<sup>t</sup>를 곱한 tγ<sup>t</sup>는 처음에 커지다가 줄어들어 합이 γ/(1 − γ)²로 수렴하고, 최종 bound는 B = 2εCγ/(1 − γ)²입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>t와 tγ<sup>t</sup>를 비교해 할인이 왜 필요한지 본다.</li><li>등비급수를 미분해 Σtγ<sup>t</sup> = γ/(1 − γ)²를 얻는 과정을 따라간다.</li><li>γ, ε, C에 따른 최종 bound를 계산한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block" id="steps"></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout callout--warn" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">오차 항의 시간 계수: t (회색) vs tγ<sup>t</sup> (빨강)</div><svg class="viz" id="terms" role="img" aria-label="t와 t γ^t 비교"></svg></div>
+        <div class="panel"><div class="panel__title">누적합 Σ tγ<sup>t</sup>와 극한 γ/(1 − γ)²</div><svg class="viz" id="cum" role="img" aria-label="할인된 누적합의 수렴"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="g1">γ = 0.9</button><button type="button" class="btn" id="g2">γ = 0.95</button><button type="button" class="btn" id="g3">γ = 0.99</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="g"><span class="name">Discount factor γ</span><span class="hint">0.5 – 0.999</span></label>
+              <div class="control__row"><input type="range" id="g" min="0.5" max="0.999" step="0.001" value="0.9"><input type="number" data-for="g" step="0.001" aria-label="g 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="T"><span class="name">표시할 time step 수</span><span class="hint">10 – 500</span></label>
+              <div class="control__row"><input type="range" id="T" min="10" max="500" step="10" value="100"><input type="number" data-for="T" step="10" aria-label="T 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="eps"><span class="name">ε</span><span class="hint">0 – 0.05</span></label>
+              <div class="control__row"><input type="range" id="eps" min="0" max="0.05" step="0.001" value="0.01"><input type="number" data-for="eps" step="0.001" aria-label="eps 값"></div>
+            </div><div class="control accent-red">
+              <label class="control__label" for="C"><span class="name">C</span><span class="hint">0.1 – 50</span></label>
+              <div class="control__row"><input type="range" id="C" min="0.1" max="50" step="0.1" value="10"><input type="number" data-for="C" step="0.1" aria-label="C 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>유도.</b> Σ<sub>t≥0</sub> γ<sup>t</sup> = 1/(1 − γ)를 γ로 미분하면 Σ tγ<sup>t−1</sup> = 1/(1 − γ)²이고, 양변에 γ를 곱하면 Σ tγ<sup>t</sup> = γ/(1 − γ)²입니다.</li>
+        <li><b>기본값(γ = 0.9, ε = 0.01, C = 10).</b> Σ tγ<sup>t</sup> = 0.9/0.01 = 90, B = 2 × 0.01 × 10 × 90 = 18입니다. 할인이 없으면 T = 100까지만 더해도 Σt = 4950입니다.</li>
+        <li><b>tγ<sup>t</sup>의 최대.</b> t = −1/ln γ 근처에서 가장 크고(γ = 0.9이면 약 9.5), 그 뒤로는 지수적으로 줄어듭니다.</li>
+        <li><b>크기.</b> C 자체가 O(r<sub>max</sub>/(1 − γ))이므로(<a href="c-reward-horizon.html">㉟</a>) B = O(εr<sub>max</sub>/(1 − γ)³)입니다. finite horizon의 H³과 같은 구조로, H 자리에 1/(1 − γ)가 들어갑니다(<a href="horizon-error-growth.html">㊳</a>).</li>
+        <li>γ가 1에 가까우면 극한에 가까워지는 데 매우 많은 step이 필요합니다. 표시할 step 수를 늘려 보세요.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { g: RLW.control('g', update), T: RLW.control('T', update), eps: RLW.control('eps', update), C: RLW.control('C', update) };
+      function update() {
+        const g = ctl.g.get(), T = Math.round(ctl.T.get()), e = ctl.eps.get(), C = ctl.C.get(), d = M.discSums(g, T), last = d.rows[T], B = M.discBound(e, C, g);
+        document.getElementById('steps').innerHTML = ['Σ<sub>t≥0</sub> γ<sup>t</sup> = 1/(1 − γ) = ' + fmt(d.geo, 3), '미분: Σ<sub>t≥1</sub> tγ<sup>t−1</sup> = 1/(1 − γ)² = ' + fmt(d.dgeo, 3), '× γ: Σ<sub>t≥0</sub> tγ<sup>t</sup> = γ/(1 − γ)² = ' + fmt(d.tgeo, 3), 'B = Σ<sub>t</sub> γ<sup>t</sup> · 2εtC = <b class="t-red">2εCγ/(1 − γ)² = ' + fmt(B, 3) + '</b>'].map((s) => '<div class="eq eq--wrap">' + s + '</div>').join('');
+        document.getElementById('stats').innerHTML = [stat('할인 없는 누적 Σt (T까지)', fmt(last.sumT, 0), ''), stat('할인된 누적 Σtγ<sup>t</sup> (T까지)', fmt(last.sumTW, 3), 'red'), stat('극한 γ/(1 − γ)²', fmt(d.tgeo, 3), 'green'), stat('최종 B', fmt(B, 3), 'red')].join('');
+        document.getElementById('verdict').innerHTML = '할인 없이 더하면 T = ' + T + '까지 벌써 ' + fmt(last.sumT, 0) + '이고 T가 커질수록 끝없이 커집니다. 할인하면 ' + fmt(d.tgeo, 2) + '로 수렴합니다' + (last.sumTW < 0.95 * d.tgeo ? ' (지금 T까지는 ' + fmt(100 * last.sumTW / d.tgeo, 0) + '%만 쌓였습니다)' : '') + '. <b>infinite horizon에서는 γ를 반드시 포함해야 합니다.</b>';
+        const pk = Math.max(...d.rows.map((r) => r.tw)), te = document.getElementById('terms');
+        RLW.xyChart(te, { width: Math.max(280, Math.min(440, te.clientWidth || 440)), height: 210, xDomain: [0, T], yDomain: [0, pk * 1.6], xLabel: 't',
+          lines: [{ points: d.rows.filter((r) => r.t <= pk * 1.6).map((r) => [r.t, r.t]), className: 'stroke-gray', width: 2 }, { points: d.rows.map((r) => [r.t, r.tw]), className: 'stroke-red', width: 2.5 }],
+          vlines: [{ x: -1 / Math.log(g), className: 'stroke-gray', label: '최대 t ≈ ' + fmt(-1 / Math.log(g), 1) }] });
+        const ce = document.getElementById('cum');
+        RLW.xyChart(ce, { width: Math.max(280, Math.min(440, ce.clientWidth || 440)), height: 210, xDomain: [0, T], yDomain: [0, d.tgeo * 1.15], xLabel: 'T', hlines: [{ y: d.tgeo, className: 'stroke-green', label: 'γ/(1 − γ)² = ' + fmt(d.tgeo, 1) }],
+          lines: [{ points: d.rows.map((r) => [r.t, r.sumTW]), className: 'stroke-red', width: 2.5 }] });
+      }
+      const setG = (x) => { ctl.g.set(x, true); update(); };
+      document.getElementById('g1').addEventListener('click', () => setG(0.9)); document.getElementById('g2').addEventListener('click', () => setG(0.95)); document.getElementById('g3').addEventListener('click', () => { ctl.T.set(500, true); setG(0.99); });
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
