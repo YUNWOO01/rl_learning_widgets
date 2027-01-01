@@ -2151,6 +2151,26 @@
     return { direct: pn[0] * A[0] + pn[1] * A[1], is: po[0] * ratio[0] * A[0] + po[1] * ratio[1] * A[1], ratio, contrib: [po[0] * ratio[0] * A[0], po[1] * ratio[1] * A[1]] };
   }
 
+  // ── Lecture 10 (7): constrained policy optimization, ε² bound, clipping ──
+  /** 단일 상태 LP: max Σ π(a)A(a) s.t. TV(π, π_old) ≤ ε. 가장 좋은 행동에 질량을 더하고 가장 나쁜 행동부터 뺀다 */
+  function tvConstrainedOpt(P, A, eps) {
+    const n = P.length, best = A.indexOf(Math.max(...A)), Q = P.slice(), m = Math.min(Math.max(eps, 0), 1 - P[best]);
+    Q[best] += m; let rest = m;
+    const order = [...Array(n).keys()].filter((i) => i !== best).sort((a, b) => A[a] - A[b]);
+    for (const i of order) { const take = Math.min(Q[i], rest); Q[i] -= take; rest -= take; if (rest <= 1e-15) break; }
+    const greedy = P.map((_, i) => (i === best ? 1 : 0)), ev = (X) => X.reduce((t, x, i) => t + x * A[i], 0);
+    return { Q, tv: tvDistance(P, Q), gain: ev(Q) - ev(P), value: ev(Q), old: ev(P), greedy, greedyValue: ev(greedy), tvToGreedy: tvDistance(Q, greedy), tvOldGreedy: tvDistance(P, greedy), best };
+  }
+  /** f(s) = Σ(π_new − π_old)A이므로 |f| ≤ Σ|Δπ||A| ≤ 2ε A_max. B ≤ 4ε²A_max Σ tγ^t = 4γε²A_max/(1−γ)² */
+  function quadBound(eps, Amax, g) { return { fmax: 2 * eps * Amax, B: (4 * g * eps * eps * Amax) / ((1 - g) * (1 - g)) }; }
+  /** 설명용: S = aε, E = kε², L = S − E. L > 0 ⇔ 0 < ε < a/k, 최대 ε* = a/(2k) */
+  function quadTradeoff(a, k) { return { zero: k > 0 ? a / k : Infinity, xmax: k > 0 ? a / (2 * k) : Infinity, Lmax: k > 0 ? (a * a) / (4 * k) : Infinity }; }
+  /** 두 행동 Bernoulli(p), Bernoulli(q)의 TV, 양방향 KL, Pinsker 상한 */
+  function binaryDiv(p, q) {
+    const P = [p, 1 - p], Q = [q, 1 - q], kpq = klDivergence(P, Q), kqp = klDivergence(Q, P);
+    return { tv: Math.abs(p - q), kpq, kqp, pinPQ: Math.sqrt(kpq / 2), pinQP: Math.sqrt(kqp / 2) };
+  }
+
   return {
     EPS, nearlyEqual, isFiniteNumber, clamp, fmt,
     bellmanMaxBackup,
@@ -2194,6 +2214,6 @@
     ARM, armReach, armLogJoint, armLogJointGrad, armPosterior, armElbo, armFitQ, altEval, altQStep, altThetaStep,
     lgPosterior, lgElbo, amortFit, gradCompare, vaeGraph, VAE5, vae5Eval, vae5Train, CV, cvMean, cvSd, cvElbo, cvLogp, cvEncode, cvHit, cvSingle, cvSamples,
     DIFF, diffAbar, diffDenoise, diffRun, LANE, LANE_A, laneR, laneBackward, lanePolicy, laneForward, laneMarginal, laneTrajs, distSd, softValue, optimistic, actionPrior,
-    expBound, normCdf, gaussTVsame, speedTV, cBound, horizonBound, discSums, discBound, tradeoff, robotBound, advIS, bernoulliCouplings, bernoulliPairs, setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
+    tvConstrainedOpt, quadBound, quadTradeoff, binaryDiv, expBound, normCdf, gaussTVsame, speedTV, cBound, horizonBound, discSums, discBound, tradeoff, robotBound, advIS, bernoulliCouplings, bernoulliPairs, setProb, maximalJoint, independentJoint, boundSteps, driftPaths, coupledRollouts, TR, trustRegion,
   };
 });

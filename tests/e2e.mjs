@@ -1794,7 +1794,7 @@ for (const width of [1000, 375]) {
 {
   const { page, ctx } = await open(W10('two-approximations'));
   const fl = await text(page, '.flow');
-  check('L10 flow nav 57개 링크', (await page.locator('.flow a').count()) === 57 && fl.includes('Maximal coupling') && fl.includes('Trust region') && fl.includes('Performance difference lemma') && fl.includes('Natural gradient와 TRPO') && fl.includes('State marginal과 surrogate objective'));
+  check('L10 flow nav 66개 링크', (await page.locator('.flow a').count()) === 66 && fl.includes('Maximal coupling') && fl.includes('Trust region') && fl.includes('Performance difference lemma') && fl.includes('Natural gradient와 TRPO') && fl.includes('State marginal과 surrogate objective'));
   await ctx.close();
 }
 
@@ -1919,72 +1919,72 @@ for (const width of [1000, 375]) {
 {
   const { page, ctx, errors } = await open(W10('index-shifting-modes'));
   const st = async (i) => page.$$eval('.stat', (a, i) => a[i].innerText.split('\n').pop(), i);
-  check('L10-51 ① 차이 = 결합 합 = −V₀ (−10)', (await st(2)) === '−10.000' && (await st(3)) === '−10.000');
+  check('L10-60 ① 차이 = 결합 합 = −V₀ (−10)', (await st(2)) === '−10.000' && (await st(3)) === '−10.000');
   await page.click('[data-m="1"]'); await page.waitForTimeout(900);
   const tx = await page.$eval('.tm.top', (e) => getComputedStyle(e).transform);
-  check('L10-51 ② 인덱스 이동: 위 줄 한 칸 이동', tx !== 'none');
+  check('L10-60 ② 인덱스 이동: 위 줄 한 칸 이동', tx !== 'none');
   await page.click('[data-m="2"]');
-  check('L10-51 ③ 결합 행 5칸', (await page.locator('.tm.sum, .tm.neg').count()) === 5);
+  check('L10-60 ③ 결합 행 5칸', (await page.locator('.tm.sum, .tm.neg').count()) === 5);
   await page.fill('#vt input[data-i="0"]', '4');
-  check('L10-51 V 수정 → −4', (await st(3)) === '−4.000');
-  check('L10-51 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-60 V 수정 → −4', (await st(3)) === '−4.000');
+  check('L10-60 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('action-vs-state-probability'));
-  check('L10-52 기본: 80%, 70% → 56%', (await statVal(page, 'Action probability π(전진)')) === '80.0%' && (await statVal(page, 'State probability P(목표)')) === '56.0%');
+  check('L10-61 기본: 80%, 70% → 56%', (await statVal(page, 'Action probability π(전진)')) === '80.0%' && (await statVal(page, 'State probability P(목표)')) === '56.0%');
   await page.check('#hide');
-  check('L10-52 dynamics 모름 → ?', (await statVal(page, 'State probability P(목표)')) === '?' && (await text(page, '#verdict')).includes('알 수 없습니다'));
+  check('L10-61 dynamics 모름 → ?', (await statVal(page, 'State probability P(목표)')) === '?' && (await text(page, '#verdict')).includes('알 수 없습니다'));
   await page.uncheck('#hide'); await page.click('#pr1'); await page.click('#mcBtn');
-  check('L10-52 이상적 환경 → 80%, 샘플 세기', (await statVal(page, 'State probability P(목표)')) === '80.0%' && (await text(page, '#mc')).includes('100번 실행'));
-  check('L10-52 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-61 이상적 환경 → 80%, 샘플 세기', (await statVal(page, 'State probability P(목표)')) === '80.0%' && (await text(page, '#mc')).includes('100번 실행'));
+  check('L10-61 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('state-mismatch-regions'));
-  check('L10-53 기본: TV 0.70, 점 200개', (await statVal(page, 'TV distance')) === '0.70' && (await page.locator('#field circle').count()) >= 200);
+  check('L10-62 기본: TV 0.70, 점 200개', (await statVal(page, 'TV distance')) === '0.70' && (await page.locator('#field circle').count()) >= 200);
   await page.click('#vHeat');
-  check('L10-53 heatmap 모드', (await page.locator('#field circle').count()) < 5);
+  check('L10-62 heatmap 모드', (await page.locator('#field circle').count()) < 5);
   await page.click('#p90');
-  check('L10-53 새 = 기존 → TV 0', (await statVal(page, 'TV distance')) === '0.00');
-  check('L10-53 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-62 새 = 기존 → TV 0', (await statVal(page, 'TV distance')) === '0.00');
+  check('L10-62 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('surrogate-components'));
-  check('L10-54 6단계, 근사 2·미분 1, 자물쇠 3', (await page.locator('#chain .c').count()) === 6 && (await page.locator('.tagx.ap').count()) === 2 && (await page.locator('.tagx.dv').count()) === 1 && (await page.locator('.lk:not(.free)').count()) === 3);
-  check('L10-54 기본: 정확 +1.700, surrogate +1.500', (await statVal(page, '정확 J(θ′) − J(θ) = 10pq − 2.5')) === '+1.700' && (await statVal(page, 'Surrogate Ā(θ′)')) === '+1.500');
+  check('L10-63 6단계, 근사 2·미분 1, 자물쇠 3', (await page.locator('#chain .c').count()) === 6 && (await page.locator('.tagx.ap').count()) === 2 && (await page.locator('.tagx.dv').count()) === 1 && (await page.locator('.lk:not(.free)').count()) === 3);
+  check('L10-63 기본: 정확 +1.700, surrogate +1.500', (await statVal(page, '정확 J(θ′) − J(θ) = 10pq − 2.5')) === '+1.700' && (await statVal(page, 'Surrogate Ā(θ′)')) === '+1.500');
   await page.click('#same');
-  check('L10-54 θ′ = θ → gradient 같음', (await statVal(page, '∇Ā vs ∇J (p, q)')) === '(5, 5) vs (5.0, 5.0)');
-  check('L10-54 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-63 θ′ = θ → gradient 같음', (await statVal(page, '∇Ā vs ∇J (p, q)')) === '(5, 5) vs (5.0, 5.0)');
+  check('L10-63 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('small-change-accumulation'));
-  check('L10-55 기본: 36.4% / 63.6%, 경로 20개', (await statVal(page, '기존 경로 유지')) === '36.4%' && (await statVal(page, '한 번 이상 이탈')) === '63.6%' && (await page.locator('#paths rect').count()) >= 20);
+  check('L10-64 기본: 36.4% / 63.6%, 경로 20개', (await statVal(page, '기존 경로 유지')) === '36.4%' && (await statVal(page, '한 번 이상 이탈')) === '63.6%' && (await page.locator('#paths rect').count()) >= 20);
   await page.click('#d');
-  check('L10-55 ε = 0 → 100%', (await statVal(page, '기존 경로 유지')) === '100.0%');
-  check('L10-55 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-64 ε = 0 → 100%', (await statVal(page, '기존 경로 유지')) === '100.0%');
+  check('L10-64 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('surrogate-vs-true-presets'));
-  check('L10-56 기본 (0.8, 0.9): +4.700 vs +3.500, 오차 1.200', (await statVal(page, '실제 J(θ′) − J(θ) = 10pq − 2.5')) === '+4.700' && (await statVal(page, 'Surrogate Ā(θ′)')) === '+3.500' && (await statVal(page, '절대 근사 오차 |J − Ā|')) === '1.200');
+  check('L10-65 기본 (0.8, 0.9): +4.700 vs +3.500, 오차 1.200', (await statVal(page, '실제 J(θ′) − J(θ) = 10pq − 2.5')) === '+4.700' && (await statVal(page, 'Surrogate Ā(θ′)')) === '+3.500' && (await statVal(page, '절대 근사 오차 |J − Ā|')) === '1.200');
   await page.click('[data-p="0.1"]');
-  check('L10-56 근사 실패: Ā +0.250, 실제 −1.550, 경고', (await statVal(page, 'Surrogate Ā(θ′)')) === '+0.250' && (await statVal(page, '실제 J(θ′) − J(θ) = 10pq − 2.5')) === '−1.550' && (await text(page, '#verdict')).includes('근사 실패'));
+  check('L10-65 근사 실패: Ā +0.250, 실제 −1.550, 경고', (await statVal(page, 'Surrogate Ā(θ′)')) === '+0.250' && (await statVal(page, '실제 J(θ′) − J(θ) = 10pq − 2.5')) === '−1.550' && (await text(page, '#verdict')).includes('근사 실패'));
   await page.click('[data-p="0.55"]');
-  check('L10-56 작은 변경: 오차 0.025, contour 2개', (await statVal(page, '절대 근사 오차 |J − Ā|')) === '0.025' && (await page.locator('#c1 rect').count()) === 1600 && (await page.locator('#c2 rect').count()) === 1600);
-  check('L10-56 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+  check('L10-65 작은 변경: 오차 0.025, contour 2개', (await statVal(page, '절대 근사 오차 |J − Ā|')) === '0.025' && (await page.locator('#c1 rect').count()) === 1600 && (await page.locator('#c2 rect').count()) === 1600);
+  check('L10-65 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { page, ctx, errors } = await open(W10('trpo-ppo-motivation'));
-  check('L10-57 노드 9개, 시작 Policy Gradient', (await page.locator('#map g.node').count()) === 9 && (await text(page, '#title')).includes('Policy Gradient'));
+  check('L10-66 노드 9개, 시작 Policy Gradient', (await page.locator('#map g.node').count()) === 9 && (await text(page, '#title')).includes('Policy Gradient'));
   for (let i = 0; i < 8; i++) await page.click('#next');
-  check('L10-57 끝 → TRPO와 PPO, clip 엄밀 제한 아님 명시', (await text(page, '#title')).includes('TRPO와 PPO') && (await text(page, '#extra')).includes('엄밀히 제한하지 않음') && (await page.isDisabled('#next')));
+  check('L10-66 끝 → TRPO와 PPO, clip 엄밀 제한 아님 명시', (await text(page, '#title')).includes('TRPO와 PPO') && (await text(page, '#extra')).includes('엄밀히 제한하지 않음') && (await page.isDisabled('#next')));
   const bad = []; for (const hr of await page.$$eval('#links a', (as) => as.map((a) => a.getAttribute('href')))) { const r = await page.request.get(BASE + 'lectures/lecture-10/' + hr); if (!r.ok()) bad.push(hr); }
-  check('L10-57 링크 유효', bad.length === 0, bad.join(', '));
-  check('L10-57 에러 없음', errors.length === 0, errors.join(' | '));
+  check('L10-66 링크 유효', bad.length === 0, bad.join(', '));
+  check('L10-66 에러 없음', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 
@@ -2099,14 +2099,14 @@ for (const width of [1000, 375]) {
   }
   {
     const { page, ctx, errors } = await open(W10('trust-region-idea'));
-    check('L10-44 δ 0.6: 해 0.60, 예측 0.648, 실제 0.396, 오차 0.252, 제약 없음 −4.5', (await st(page, 0)) === '0.60' && (await st(page, 1)) === '0.648' && (await st(page, 2)) === '0.396' && (await st(page, 3)) === '0.252' && (await st(page, 4)) === '(−4.500)');
+    check('L10-46 δ 0.6: 해 0.60, 예측 0.648, 실제 0.396, 오차 0.252, 제약 없음 −4.5', (await st(page, 0)) === '0.60' && (await st(page, 1)) === '0.648' && (await st(page, 2)) === '0.396' && (await st(page, 3)) === '0.252' && (await st(page, 4)) === '(−4.500)');
     await page.click('#pr4');
-    check('L10-44 제약 없음 → 실제 개선 음수, 경고', (await st(page, 2)) === '(−4.500)' && (await page.getAttribute('#verdict', 'class')).includes('warn'));
+    check('L10-46 제약 없음 → 실제 개선 음수, 경고', (await st(page, 2)) === '(−4.500)' && (await page.getAttribute('#verdict', 'class')).includes('warn'));
     await page.click('#lb');
-    check('L10-44 하한 곡선 추가 (곡선 3개)', (await page.locator('#obj polyline').count()) === 3);
-    check('L10-44 1차원 단순화·이후 주제 명시', (await text(page, '.widget')).includes('단순화된 1차원') && (await text(page, '.notes')).includes('이후 주제'));
+    check('L10-46 하한 곡선 추가 (곡선 3개)', (await page.locator('#obj polyline').count()) === 3);
+    check('L10-46 1차원 단순화·이후 주제 명시', (await text(page, '.widget')).includes('단순화된 1차원') && (await text(page, '.notes')).includes('이후 주제'));
     await linkCheck(page, '27');
-    check('L10-44 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
+    check('L10-46 NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 }
@@ -2247,13 +2247,92 @@ for (const width of [1000, 375]) {
   }
   {
     const { page, ctx, errors } = await open(W10('trpo-ppo-roadmap'));
-    check('L10-45 기본 8단계 objective bound', (await text(page, '#dTitle')).startsWith('8. Bounding the objective value'));
+    check('L10-58 기본 8단계 objective bound', (await text(page, '#dTitle')).startsWith('8. Bounding the objective value'));
     await page.click('#jb');
-    check('L10-45 Bound 단계로 → 7단계', (await text(page, '#dTitle')).startsWith('7.'));
+    check('L10-58 Bound 단계로 → 7단계', (await text(page, '#dTitle')).startsWith('7.'));
     for (let i = 0; i < 4; i++) await page.click('#next');
-    check('L10-45 11단계 TRPO·PPO, bound 비최적화 명시', (await text(page, '#dTitle')).includes('TRPO') && (await text(page, '.widget')).includes('그대로 최적화하지 않습니다'));
-    check('L10-45 보수적 step size 계산', (await text(page, '#calc')).includes('지나치게 보수적'));
+    check('L10-58 11단계 TRPO·PPO, bound 비최적화 명시', (await text(page, '#dTitle')).includes('TRPO') && (await text(page, '.widget')).includes('그대로 최적화하지 않습니다'));
+    check('L10-58 보수적 step size 계산', (await text(page, '#calc')).includes('지나치게 보수적'));
     await done(page, ctx, errors, '45');
+  }
+}
+
+/* ---------- L10 (6): where are we · constrained optimization · clipping ---------- */
+{
+  const st = (page, i) => page.$$eval('.stat', (a, i) => a[i].innerText.split('\n').pop(), i);
+  const num = (x) => parseFloat(String(x).replace(/−/g, '-').replace(/[^0-9.\-]/g, ''));
+  const linkCheck = async (page, tag) => { const bad = []; for (const hr of await page.$$eval('.widget a[href$=".html"], .notes a[href$=".html"], .bg-note a[href$=".html"]', (as) => as.map((a) => a.getAttribute('href')))) { const r = await page.request.get(BASE + 'lectures/lecture-10/' + hr); if (!r.ok()) bad.push(hr); } check('L10-' + tag + ' 본문 링크 유효', bad.length === 0, bad.join(', ')); };
+  const done = async (page, ctx, errors, tag) => { await linkCheck(page, tag); check('L10-' + tag + ' NaN 없음, 에러 없음', !(await bodyHasBadValues(page)) && errors.length === 0, errors.join(' | ')); await ctx.close(); };
+  {
+    const { page, ctx, errors } = await open(W10('trajectory-weight-recap'));
+    check('L10-44 1.05^50 = 11.467', (await st(page, 2)) === '11.467');
+    await page.click('#pr3'); check('L10-44 0.95^50 = 0.077', (await st(page, 2)) === '0.077');
+    await page.click('#pr4'); check('L10-44 1.2^100 ≈ 8.28 × 10^7', (await st(page, 2)).startsWith('8.28 × 10^7'));
+    await page.click('#pr1'); check('L10-44 r = 1 → 1.000', (await st(page, 2)) === '1.000');
+    await done(page, ctx, errors, '44');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('two-approx-justification'));
+    check('L10-45 ΔJ 0.800 = PDL 0.800, surrogate 0.750, bound 1.000', (await st(page, 0)) === '0.800' && (await st(page, 1)) === '0.800' && (await st(page, 2)) === '0.750' && (await st(page, 4)) === '1.000');
+    await page.click('#pr3');
+    check('L10-45 근사 실패: PDL = ΔJ = −1.550, surrogate 0.250', num(await st(page, 0)) === -1.55 && num(await st(page, 1)) === -1.55 && (await st(page, 2)) === '0.250');
+    await done(page, ctx, errors, '45');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('tv-constrained-optimization'));
+    check('L10-47 ε 0.2 → [0.50, 0.40, 0.10], 기대 advantage 2.000', (await text(page, '#eqLive')).includes('0.50') && (await text(page, '#eqLive')).includes('0.10') && (await st(page, 2)) === '2.000' && (await st(page, 1)) === '0.200');
+    await page.click('#pr4'); check('L10-47 ε 0.7 → greedy 5.400, greedy와 TV 0', (await st(page, 2)) === '5.400' && num(await st(page, 3)) === 0);
+    await setRange(page, 'eps', 0.5); check('L10-47 ε 0.5 → 4.200', (await st(page, 2)) === '4.200');
+    check('L10-47 단일 상태 예시 명시', (await text(page, '.widget')).includes('단일 상태의 확률분포 최적화 예시'));
+    await done(page, ctx, errors, '47');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('small-change-quadratic-bound'));
+    check('L10-48 ε 0.2: S 0.600, E 0.160, L 0.440, 구간 ε < 0.750', (await st(page, 0)) === '0.600' && (await st(page, 1)) === '0.160' && (await st(page, 2)) === '0.440' && (await st(page, 3)).includes('0.750'));
+    check('L10-48 B = 4γε²A_max/(1−γ)² = 72.000', (await text(page, '#deriv')).includes('72.000'));
+    await page.click('#toMax'); check('L10-48 최대점 ε* 0.375 → L 0.563', (await st(page, 2)) === '0.563');
+    await page.click('#noDir'); check('L10-48 개선 방향 없음 → 하한 음수, 보장 없음', num(await st(page, 2)) < 0 && (await text(page, '#verdict')).includes('보장되지 않습니다'));
+    await done(page, ctx, errors, '48');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('tv-vs-kl-discrete'));
+    check('L10-49 (0.7, 0.9): TV 0.200, KL 0.1537 vs 0.1163, Pinsker 0.277', (await st(page, 0)) === '0.200' && (await st(page, 1)) === '0.1537' && (await st(page, 2)) === '0.1163' && (await st(page, 3)) === '0.277');
+    await page.click('#pr3'); check('L10-49 비대칭 큼 → KL 1.2730 vs 0.5951', (await st(page, 1)) === '1.2730' && (await st(page, 2)) === '0.5951');
+    await page.click('#pr2'); check('L10-49 같음 → 모두 0', num(await st(page, 0)) === 0 && num(await st(page, 1)) === 0);
+    await done(page, ctx, errors, '49');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('ratio-positive-advantage'));
+    check('L10-51 0.2 → 0.4, A +5: ratio 2.000, 기여 10.000', (await st(page, 0)) === '2.000' && (await st(page, 1)) === '10.000');
+    await page.click('#step'); check('L10-51 +0.1 → ratio 2.500, 기여 12.500', (await st(page, 0)) === '2.500' && (await st(page, 1)) === '12.500');
+    await page.click('#pr2'); check('L10-51 끝까지 → 기여 25, 변화 0.80', (await st(page, 1)) === '25.000' && (await st(page, 4)) === '0.80');
+    await done(page, ctx, errors, '51');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('ppo-clip-simulation'));
+    check('L10-52 A+: w 1.4 → L 1.400, L_clip 1.200, gradient 0', (await st(page, 0)) === '1.400' && (await st(page, 2)) === '1.400' && (await st(page, 3)) === '1.200' && (await st(page, 4)).startsWith('0'));
+    await page.click('#pr2'); check('L10-52 A+, w 0.5 → clip 안 됨 (L_clip = wA)', (await st(page, 3)) === '0.500' && !(await st(page, 4)).startsWith('0 ('));
+    await page.click('#sign [data-v="-1"]'); check('L10-52 A−, w 0.5 → 평평 (−0.800)', num(await st(page, 3)) === -0.8 && (await st(page, 4)).startsWith('0'));
+    await page.click('#pr1'); check('L10-52 A−, w 1.6 → clip 안 됨 (−1.600)', num(await st(page, 3)) === -1.6);
+    check('L10-52 clipping은 제약 아님 · δ ≠ ε 명시', (await text(page, '.widget')).includes('Clipping은 제약이 아닙니다') && (await text(page, '.widget')).includes('다른 양입니다'));
+    await done(page, ctx, errors, '52');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('cpo-training-cycle'));
+    check('L10-54 시작: 1. 샘플 수집', (await st(page, 1)).includes('샘플 수집'));
+    for (let i = 0; i < 4; i++) await page.click('#next');
+    check('L10-54 4번 진행 → 5. 변화 제어, epoch 1/4', (await st(page, 1)).includes('변화 제어') && (await st(page, 2)) === '1 / 4');
+    await page.click('#fast'); check('L10-54 한 사이클 끝 → 2번째 batch, 1단계', (await st(page, 0)) === '2번째' && (await st(page, 1)).includes('샘플 수집'));
+    check('L10-54 epoch 재사용 기록', ((await text(page, '#log')).match(/epoch 4\/4/g) || []).length >= 2);
+    await done(page, ctx, errors, '54');
+  }
+  {
+    const { page, ctx, errors } = await open(W10('lecture-9-10-flow'));
+    check('L10-59 13단계, 처음엔 1개 펼침', (await page.locator('#flows details').count()) === 13 && (await st(page, 0)) === '1 / 13');
+    await page.click('#openAll'); check('L10-59 모두 펼치기', (await st(page, 0)) === '13 / 13');
+    await page.click('#closeAll'); await page.click('.chip[data-i="8"]'); check('L10-59 칩 → Maximal coupling 펼침', (await page.$eval('#fl8', (e) => e.open)) && (await st(page, 0)) === '1 / 13');
+    check('L10-59 단계마다 네 질문', (await page.locator('#fl0 dt').count()) === 5);
+    await done(page, ctx, errors, '59');
   }
 }
 

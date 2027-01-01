@@ -1251,3 +1251,17 @@ test('L10 (6): objective bound', () => {
   for (const p of [0, 0.2, 0.5, 0.7, 1]) for (const q of [0, 0.4, 0.5, 0.9, 1]) { const r = M.robotBound(p, q); assert.ok(r.err <= r.B + 1e-12 && r.dJ >= r.L - 1e-12 && r.L <= 1e-12); close(r.err, Math.abs(10 * (p - 0.5) * (q - 0.5)), 1e-12); }
   const a = M.advIS(0.8, 0.5, [5, -5]); close(a.direct, 3); close(a.is, 3); close(a.ratio[0], 1.6);
 });
+
+test('L10 (7): TV 제약 최적화, ε² bound, 두 행동 KL', () => {
+  const P = [0.3, 0.4, 0.3], A = [5.4, -0.6, -4.6];
+  close(P.reduce((s, p, i) => s + p * A[i], 0), 0, 1e-12);
+  const r = M.tvConstrainedOpt(P, A, 0.2); close(r.Q[0], 0.5); close(r.Q[2], 0.1); close(r.Q[1], 0.4); close(r.tv, 0.2); close(r.value, 2);
+  const r2 = M.tvConstrainedOpt(P, A, 0.5); close(r2.Q[0], 0.8); close(r2.Q[1], 0.2); close(r2.Q[2], 0); close(r2.value, 3 + 0.2 * 6);
+  const r3 = M.tvConstrainedOpt(P, A, 0.7); close(r3.Q[0], 1); close(r3.tvToGreedy, 0); close(r3.value, 5.4);
+  for (let k = 0; k <= 70; k++) { const e = k / 100, q = M.tvConstrainedOpt(P, A, e); close(q.Q.reduce((a, b) => a + b, 0), 1, 1e-12); q.Q.forEach((x) => assert.ok(x >= -1e-12)); assert.ok(q.tv <= e + 1e-12);
+    for (let j = 0; j < 30; j++) { const rng = M.makeRng(k * 100 + j), d = [rng() - 0.5, rng() - 0.5, rng() - 0.5], m = d.reduce((a, b) => a + b, 0) / 3, D = d.map((x) => x - m), s = M.tvDistance([0, 0, 0], D) || 1, sc = e / s; const X = P.map((p, i) => p + D[i] * sc); if (X.every((x) => x >= 0)) assert.ok(X.reduce((t, x, i) => t + x * A[i], 0) <= q.value + 1e-9); } }
+  const b = M.quadBound(0.1, 5, 0.9); close(b.fmax, 1); close(b.B, 4 * 0.9 * 0.01 * 5 / 0.01);
+  const tr = M.quadTradeoff(3, 4); close(tr.zero, 0.75); close(tr.xmax, 0.375); close(tr.Lmax, 9 / 16);
+  const d = M.binaryDiv(0.7, 0.8); close(d.tv, 0.1); close(d.kpq, 0.7 * Math.log(0.7 / 0.8) + 0.3 * Math.log(0.3 / 0.2)); assert.ok(Math.abs(d.kpq - d.kqp) > 1e-3);
+  for (const p of [0.05, 0.3, 0.5, 0.9]) for (const q of [0.01, 0.4, 0.5, 0.99]) { const x = M.binaryDiv(p, q); assert.ok(x.tv <= x.pinPQ + 1e-12 && x.tv <= x.pinQP + 1e-12); }
+});

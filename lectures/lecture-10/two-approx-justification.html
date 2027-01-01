@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>두 가지 근사의 정당화 과정 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="wrong advantage(기존 advantage 사용)와 wrong state distribution(기존 상태 분포 사용)을 접근·파지 로봇에서 나란히 계산해, performance difference lemma로 쓴 첫 번째 식은 실제 개선량과 정확히 같은 등식이고 새 상태 분포를 기존 분포로 바꾼 두 번째 식만 근사이며 그 오차가 policy distance와 error bound로 묶임을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+ .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl td { font-family: var(--font-mono); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Where are we at so far?</div><ol><li><a href="trajectory-weight-recap.html">㊹ Trajectory weight 누적</a></li><li><a href="two-approx-justification.html" aria-current="page">㊺ 두 근사의 정당화</a></li></ol><div class="flow__label">Constrained policy optimization</div><ol><li><a href="trust-region-idea.html">㊻ Trust region 아이디어</a></li><li><a href="tv-constrained-optimization.html">㊼ TV 제약 최적화</a></li><li><a href="small-change-quadratic-bound.html">㊽ 작은 변화와 ε² bound</a></li><li><a href="tv-vs-kl-discrete.html">㊾ TV vs KL (L/R)</a></li><li><a href="kl-vs-tv.html">㊿ TV와 KL (Gaussian)</a></li></ol><div class="flow__label">Importance ratio clipping과 PPO</div><ol><li><a href="ratio-positive-advantage.html">51 Ratio와 positive advantage</a></li><li><a href="ppo-clip-simulation.html">52 PPO clipping 시뮬레이션</a></li><li><a href="ppo-kl-dual-descent.html">53 PPO-KL과 β</a></li><li><a href="cpo-training-cycle.html">54 학습 사이클 6단계</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">55 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">56 Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">57 Clip·KL·TRPO</a></li></ol><div class="flow__label">전체 정리</div><ol><li><a href="trpo-ppo-roadmap.html">58 TRPO·PPO까지 총정리</a></li><li><a href="lecture-9-10-flow.html">59 9–10강 전체 흐름</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">60 Index shifting</a></li><li><a href="action-vs-state-probability.html">61 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">62 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">63 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">64 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">65 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">66 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 45</div>
+      <h1>두 가지 근사의 정당화 과정</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 두 근사의 성격이 다르다</h2>
+      <p>trajectory weight 대신 현재 행동의 ratio만 쓰면 두 가지가 바뀝니다. 새 policy의 advantage 대신 old advantage를 쓰고(wrong advantage), 새 상태 분포 대신 old 상태 분포를 씁니다(wrong state distribution). 교수님의 정리에서 첫 번째는 PDL로 “정확히 맞는” 것으로, 두 번째는 policy distance와 error bound로 “충분히 가까운” 것으로 정당화됩니다. 예시는 ⑰, <a href="two-step-bound-check.html">㊶</a>과 같은 접근·파지 로봇입니다(old 0.5, 0.5).</p>
+    </section>
+
+    <section class="widget" aria-label="두 가지 근사의 정당화 과정 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 첫 번째 근사(old advantage 사용)는 사실 근사가 아닙니다. Performance difference lemma가 J(θ′) − J(θ)를 <b>새</b> 상태 분포 위의 old advantage 기댓값으로 정확히 씁니다. 실제 근사는 두 번째, 새 상태 분포를 old 상태 분포로 바꾸는 단계뿐이며, 그 오차는 policy distance와 objective error bound로 묶습니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>두 단계를 같은 로봇 예시에서 숫자로 비교한다.</li><li>첫 번째는 등식, 두 번째는 근사라는 점을 구분한다.</li><li>두 번째 근사의 오차가 어디서 생기고 어떻게 묶이는지 확인한다.</li></ul>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">① Wrong advantage → PDL (<span class="t-green">정확한 등식</span>)</div><div class="eq-block"><div class="eq eq--wrap">J(θ′) − J(θ) = Σ<sub>t</sub> E<sub>s<sub>t</sub>~<span class="t-blue">p<sub>θ′</sub></span></sub> E<sub>a<sub>t</sub>~<span class="t-blue">π<sub>θ′</sub></span></sub>[A<sup><span class="t-orange">π<sub>θ</sub></span></sup>(s<sub>t</sub>, a<sub>t</sub>)]</div><div class="eq eq--wrap" id="e1"></div></div></div>
+        <div class="panel"><div class="panel__title">② Wrong state distribution → surrogate (<span class="t-red">근사</span>)</div><div class="eq-block"><div class="eq eq--wrap">Ā(θ′) = Σ<sub>t</sub> E<sub>s<sub>t</sub>~<span class="t-orange">p<sub>θ</sub></span></sub> E<sub>a<sub>t</sub>~<span class="t-blue">π<sub>θ′</sub></span></sub>[A<sup><span class="t-orange">π<sub>θ</sub></span></sup>(s<sub>t</sub>, a<sub>t</sub>)]</div><div class="eq eq--wrap" id="e2"></div></div></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="panel"><div class="panel__title">시점별 계산 (접근 → 파지 로봇, 성공 reward 10)</div><div style="overflow-x:auto"><table class="tbl" id="tbl"></table></div></div>
+      <div class="panel"><div class="panel__title">p = q 대각선을 따라 본 세 값</div><svg class="viz" id="ch" role="img" aria-label="실제 개선량, PDL 값, surrogate 비교"></svg></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">작은 변경 (0.55, 0.6)</button><button type="button" class="btn" id="pr2">큰 변경 (0.8, 0.9)</button><button type="button" class="btn" id="pr3">근사 실패 (0.1, 0.95)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="p"><span class="name">새 policy의 접근 확률 p (old 0.5)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="p" min="0" max="1" step="0.01" value="0.55"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">새 policy의 파지 확률 q (old 0.5)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="q" min="0" max="1" step="0.01" value="0.6"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>① 등식.</b> old advantage는 첫 상태에서 ±2.5, 둘째 상태에서 ±5입니다. 새 policy로 둘째 상태에 갈 확률 p를 그대로 쓰면 Σ = 5(p − 0.5) + p(10q − 5) = 10pq − 2.5로 실제 개선량과 정확히 같습니다(<a href="pdl-derivation.html">⑯</a>).</li>
+        <li><b>② 근사.</b> 둘째 상태 방문 확률을 old의 0.5로 바꾸면 Ā = 5(p − 0.5) + 5(q − 0.5)입니다. 달라진 것은 상태 확률 p → 0.5 하나뿐이고, 오차는 정확히 10(p − 0.5)(q − 0.5)입니다.</li>
+        <li><b>오차의 bound.</b> ε = max(|p − 0.5|, |q − 0.5|)이면 |오차| ≤ 10ε입니다(C = 5, <a href="two-step-bound-check.html">㊶</a>). 실제 오차는 10ε² 이하라, 작은 policy 변화에서 근사가 잘 맞습니다(<a href="small-change-quadratic-bound.html">㊽</a>).</li>
+        <li><b>기본값(0.55, 0.6).</b> 실제 개선량 0.8 = PDL 값 0.8, surrogate 0.75, 오차 0.05, bound 1.0입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p: RLW.control('p', update), q: RLW.control('q', update) };
+      const pdl = (p, q) => 5 * (p - 0.5) + p * (10 * q - 5), sur = (p, q) => 5 * (p - 0.5) + 0.5 * (10 * q - 5);
+      function update() {
+        const p = ctl.p.get(), q = ctl.q.get(), dJ = 10 * p * q - 2.5, P = pdl(p, q), A = sur(p, q), err = dJ - A, eps = Math.max(Math.abs(p - 0.5), Math.abs(q - 0.5)), B = 10 * eps;
+        document.getElementById('e1').innerHTML = '= ' + fmt(5 * (p - 0.5), 3) + ' + <span class="t-blue">' + fmt(p, 2) + '</span> × ' + fmt(10 * q - 5, 2) + ' = <b class="t-green">' + fmt(P, 3) + '</b> = 실제 ΔJ ✓';
+        document.getElementById('e2').innerHTML = '= ' + fmt(5 * (p - 0.5), 3) + ' + <span class="t-orange">0.50</span> × ' + fmt(10 * q - 5, 2) + ' = <b class="t-blue">' + fmt(A, 3) + '</b> (오차 ' + paren(err, 3) + ')';
+        document.getElementById('stats').innerHTML = [stat('실제 ΔJ = 10pq − 2.5', fmt(dJ, 3), ''), stat('① PDL (등식)', fmt(P, 3), 'green'), stat('② Surrogate Ā (근사)', fmt(A, 3), 'blue'), stat('근사 오차 ΔJ − Ā', paren(err, 3), 'red'), stat('오차 bound 10ε', fmt(B, 3), 'red')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = '①은 어떤 p, q에서도 실제 개선량과 <b>정확히 같습니다</b>. ②는 둘째 상태 방문 확률을 ' + fmt(p, 2) + ' 대신 0.50으로 바꿔 ' + fmt(Math.abs(err), 3) + '만큼 틀립니다. 이 오차는 bound ' + fmt(B, 2) + ' 안에 있습니다.';
+        v.className = Math.abs(err) > 0.5 ? 'callout callout--warn' : 'callout';
+        let t = '<thead><tr><th>시점</th><th>상태</th><th>방문 확률: 새 <span class="t-blue">p<sub>θ′</sub></span></th><th>방문 확률: old <span class="t-orange">p<sub>θ</sub></span></th><th>E<sub>π<sub>θ′</sub></sub>[A<sub>old</sub>]</th><th>① 기여</th><th>② 기여</th></tr></thead><tbody>';
+        t += '<tr><td>t = 0</td><td>컵 앞 (접근?)</td><td>1.00</td><td>1.00</td><td>' + paren(5 * p - 2.5, 3) + '</td><td>' + paren(5 * p - 2.5, 3) + '</td><td>' + paren(5 * p - 2.5, 3) + '</td></tr>';
+        t += '<tr><td>t = 1</td><td>컵 옆 (파지?)</td><td class="t-blue">' + fmt(p, 2) + '</td><td class="t-orange">0.50</td><td>' + paren(10 * q - 5, 3) + '</td><td>' + paren(p * (10 * q - 5), 3) + '</td><td>' + paren(0.5 * (10 * q - 5), 3) + '</td></tr>';
+        document.getElementById('tbl').innerHTML = t + '</tbody><tfoot><tr><td colspan="5">합</td><td class="t-green">' + fmt(P, 3) + '</td><td class="t-blue">' + fmt(A, 3) + '</td></tr></tfoot>';
+        const ce = document.getElementById('ch'), xs = []; for (let i = 0; i <= 100; i++) xs.push(i / 100);
+        RLW.xyChart(ce, { width: Math.max(300, Math.min(720, ce.clientWidth || 720)), height: 220, xDomain: [0, 1], yDomain: [-3, 8], xLabel: 'p = q', hlines: [{ y: 0, className: 'stroke-gray' }],
+          lines: [{ points: xs.map((x) => [x, 10 * x * x - 2.5]), className: 'stroke-green', width: 4 }, { points: xs.map((x) => [x, pdl(x, x)]), className: 'stroke-gray', dashed: true, width: 1.5 }, { points: xs.map((x) => [x, sur(x, x)]), className: 'stroke-blue', width: 2.5 }],
+          vlines: [{ x: 0.5, className: 'stroke-orange', label: 'old' }] });
+        svg('text', { x: 50, y: 10, 'font-size': 10.5, class: 'label-muted', text: '초록 굵은 선: 실제 ΔJ (= ① PDL, 회색 점선) · 파랑: ② surrogate' }, ce);
+      }
+      const set = (p, q) => { ctl.p.set(p, true); ctl.q.set(q, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(0.55, 0.6)); document.getElementById('pr2').addEventListener('click', () => set(0.8, 0.9)); document.getElementById('pr3').addEventListener('click', () => set(0.1, 0.95));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Constrained Policy Optimization의 학습 사이클 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="generate samples, estimate advantage, freeze old policy, optimize surrogate objective, control policy change, refresh data의 여섯 단계를 순환형 다이어그램으로 보여주고 각 단계에서 쓰는 policy, 데이터, 수식, 고정되는 변수와 바뀌는 변수를 표로 설명하며, 같은 데이터를 K epoch 동안 재사용한 뒤 새 policy로 다시 수집하는 흐름을 단계별로 진행하는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+ .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 5px 8px; text-align: left; vertical-align: top; }
+    .tbl th { color: var(--fg-muted); white-space: nowrap; width: 7em; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Where are we at so far?</div><ol><li><a href="trajectory-weight-recap.html">㊹ Trajectory weight 누적</a></li><li><a href="two-approx-justification.html">㊺ 두 근사의 정당화</a></li></ol><div class="flow__label">Constrained policy optimization</div><ol><li><a href="trust-region-idea.html">㊻ Trust region 아이디어</a></li><li><a href="tv-constrained-optimization.html">㊼ TV 제약 최적화</a></li><li><a href="small-change-quadratic-bound.html">㊽ 작은 변화와 ε² bound</a></li><li><a href="tv-vs-kl-discrete.html">㊾ TV vs KL (L/R)</a></li><li><a href="kl-vs-tv.html">㊿ TV와 KL (Gaussian)</a></li></ol><div class="flow__label">Importance ratio clipping과 PPO</div><ol><li><a href="ratio-positive-advantage.html">51 Ratio와 positive advantage</a></li><li><a href="ppo-clip-simulation.html">52 PPO clipping 시뮬레이션</a></li><li><a href="ppo-kl-dual-descent.html">53 PPO-KL과 β</a></li><li><a href="cpo-training-cycle.html" aria-current="page">54 학습 사이클 6단계</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">55 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">56 Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">57 Clip·KL·TRPO</a></li></ol><div class="flow__label">전체 정리</div><ol><li><a href="trpo-ppo-roadmap.html">58 TRPO·PPO까지 총정리</a></li><li><a href="lecture-9-10-flow.html">59 9–10강 전체 흐름</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">60 Index shifting</a></li><li><a href="action-vs-state-probability.html">61 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">62 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">63 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">64 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">65 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">66 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 54</div>
+      <h1>Constrained Policy Optimization의 학습 사이클</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 한 번의 수집, 여러 번의 update</h2>
+      <p>교수님의 정리(Where are we at so far?)는 결국 “old 데이터를 재사용하되 policy 변화를 제어한다”로 모입니다. 이 위젯은 그 절차를 한 바퀴 도는 순환으로 그린 보충 설명입니다. 실제 PPO 구현의 수집, GAE, 여러 epoch의 minibatch update, 재수집 흐름과 같으며, 9강 <a href="../lecture-09/pg-update-pipeline.html">⑫</a>, <a href="../lecture-09/rollout-buffer.html">⑮</a>에서 버퍼의 내용을 자세히 봤습니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Constrained Policy Optimization의 학습 사이클 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Constrained policy optimization은 “샘플을 모으고 → advantage를 추정하고 → old policy를 고정한 채 → 같은 데이터로 surrogate를 여러 번 최적화하되 → policy 변화를 제한하고 → 변화가 쌓이면 데이터를 새로 모으는” 순환입니다. 데이터는 몇 epoch 동안 재사용되지만, 새 policy가 old에서 멀어지면 버리고 다시 수집해야 합니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>여섯 단계에서 어떤 policy와 데이터가 쓰이는지 확인한다.</li><li>각 단계에서 고정되는 것과 바뀌는 것을 구분한다.</li><li>K epoch 재사용 후 데이터를 새로 모으는 흐름을 따라간다.</li></ul>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">학습 사이클 (단계를 클릭하거나 ▶)</div><svg class="viz" id="cyc" role="img" aria-label="여섯 단계 순환 다이어그램"></svg></div>
+        <div class="panel"><div class="panel__title" id="dTitle"></div><div style="overflow-x:auto"><table class="tbl" id="detail"></table></div><div class="callout" id="note" style="margin-top:8px" aria-live="polite"></div></div>
+      </div>
+      <div class="panel"><div class="panel__title">진행 기록</div><div id="log" class="mono" style="font-size:var(--fs-sm);line-height:1.7"></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="next">다음 단계 ▶</button><button type="button" class="btn" id="fast">한 사이클 끝까지</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-gray">
+              <label class="control__label" for="K"><span class="name">데이터 재사용 epoch 수 K</span><span class="hint">1 – 10</span></label>
+              <div class="control__row"><input type="range" id="K" min="1" max="10" step="1" value="4"><input type="number" data-for="K" step="1" aria-label="K 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>재사용 구간.</b> 4–5단계는 같은 데이터로 K번 반복됩니다(epoch). 이때 ratio의 분모는 3단계에서 고정한 π<sub>θ<sub>old</sub></sub>입니다(9강 <a href="../lecture-09/old-policy-anchoring.html">⑲</a>).</li>
+        <li><b>변화 제어.</b> 5단계는 방법에 따라 다릅니다. PPO-clip은 ratio를 1 ± δ로 자르고(52번), PPO-KL은 β·KL penalty를 조정하며(53번), TRPO는 KL ≤ δ 제약을 natural gradient로 풉니다(55–57번).</li>
+        <li><b>재수집이 필요한 이유.</b> update가 쌓여 θ′가 θ<sub>old</sub>에서 멀어지면 surrogate의 근사 오차가 커집니다(<a href="guaranteed-improvement.html">㊲</a>, <a href="horizon-error-growth.html">㊳</a>). 그래서 데이터를 버리고 새 policy로 다시 모읍니다.</li>
+        <li><b>K의 선택.</b> K가 크면 샘플 효율이 좋지만 같은 데이터에 과적합하고 policy가 멀어집니다(9강 <a href="../lecture-09/data-reuse-overfitting.html">⑯</a>). 보충 예시로 K를 1–10 사이에서 바꿔 볼 수 있습니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { K: RLW.control('K', () => { epoch = Math.min(epoch, Math.round(ctl.K.get())); update(); }) };
+      const ST = [
+        ['Generate samples', '샘플 수집', { Policy: '현재 policy π<sub>θ</sub> (곧 old가 됨)', Data: '새 trajectory {(s<sub>t</sub>, a<sub>t</sub>, r<sub>t</sub>)}', 수식: 'τ ~ p<sub>θ</sub>(τ)', 고정: 'θ', 변경: '데이터셋 D (새로 채움)' }],
+        ['Estimate advantage', 'Advantage 추정', { Policy: 'π<sub>θ</sub>의 value V<sub>φ</sub>', Data: 'D의 reward와 V<sub>φ</sub>(s)', 수식: 'Â<sub>t</sub> = Σ<sub>l</sub>(γλ)<sup>l</sup>δ<sub>t+l</sub>, δ<sub>t</sub> = r<sub>t</sub> + γV(s<sub>t+1</sub>) − V(s<sub>t</sub>)', 고정: 'θ, D', 변경: 'Â (critic φ도 맞춤)' }],
+        ['Freeze old policy', 'Old policy 고정', { Policy: 'π<sub>θ<sub>old</sub></sub> ← π<sub>θ</sub>', Data: 'D + log π<sub>θ<sub>old</sub></sub>(a<sub>t</sub>|s<sub>t</sub>) 저장', 수식: 'θ<sub>old</sub> ← θ', 고정: 'θ<sub>old</sub>, D, Â (이 사이클 끝까지)', 변경: '없음 (복사만)' }],
+        ['Optimize surrogate objective', 'Surrogate 최적화', { Policy: 'π<sub>θ′</sub> (학습 중)', Data: '같은 D를 minibatch로 재사용', 수식: 'L(θ′) = Ê<sub>D</sub>[(π<sub>θ′</sub>(a|s)/π<sub>θ<sub>old</sub></sub>(a|s)) Â]', 고정: 'θ<sub>old</sub>, D, Â', 변경: 'θ′ (gradient ascent)' }],
+        ['Control policy change', 'Policy 변화 제어', { Policy: 'π<sub>θ′</sub> vs π<sub>θ<sub>old</sub></sub>', Data: '같은 D에서 ratio·KL 계산', 수식: 'clip(w, 1 − δ, 1 + δ) 또는 β·KL 또는 KL ≤ δ', 고정: 'θ<sub>old</sub>, δ', 변경: 'θ′ (제한된 범위), PPO-KL이면 β' }],
+        ['Refresh data', '데이터 갱신', { Policy: 'π<sub>θ</sub> ← π<sub>θ′</sub>', Data: 'D 폐기 (이제 off-policy)', 수식: 'θ ← θ′', 고정: '—', 변경: 'θ, 다음 사이클에서 D를 새로 수집' }],
+      ];
+      let stage = 0, epoch = 0, iter = 1, log = [];
+      function advance() {
+        const K = Math.round(ctl.K.get());
+        if (stage === 3) { if (epoch === 0) epoch = 1; stage = 4; }
+        else if (stage === 4) { if (epoch < K) { epoch += 1; stage = 3; } else stage = 5; }
+        else if (stage === 5) { stage = 0; epoch = 0; iter += 1; }
+        else stage += 1;
+        log.push('사이클 ' + iter + ' · ' + (stage + 1) + '. ' + ST[stage][1] + (stage === 3 || stage === 4 ? ' (epoch ' + Math.max(1, epoch) + '/' + K + ')' : ''));
+        if (log.length > 12) log.shift();
+      }
+      function update() {
+        const K = Math.round(ctl.K.get());
+        document.getElementById('stats').innerHTML = [stat('수집한 batch', iter + '번째', ''), stat('현재 단계', (stage + 1) + '. ' + ST[stage][1], 'blue'), stat('같은 데이터 사용 epoch', (stage === 3 || stage === 4 ? Math.max(1, epoch) : stage === 5 ? K : 0) + ' / ' + K, stage === 5 ? 'red' : 'green'), stat('ratio 분모', stage >= 2 && stage <= 4 ? 'π_θold (고정)' : '—', 'orange')].join('');
+        const el = document.getElementById('cyc'); clear(el); el.setAttribute('viewBox', '0 0 340 330');
+        const cx = 170, cy = 165, R = 118, pos = ST.map((_, i) => [cx + R * Math.sin((i / 6) * 2 * Math.PI), cy - R * Math.cos((i / 6) * 2 * Math.PI)]);
+        svg('circle', { cx, cy, r: R, fill: 'none', class: 'stroke-border', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }, el);
+        svg('path', { d: 'M' + (pos[4][0] + 20) + ' ' + (pos[4][1] + 20) + ' Q ' + (pos[4][0] + 40) + ' ' + (pos[3][1] - 2) + ' ' + (pos[3][0] - 60) + ' ' + (pos[3][1] - 6), fill: 'none', class: 'stroke-green', 'stroke-width': 2, 'stroke-dasharray': '5 3' }, el);
+        svg('text', { x: cx, y: cy + 28, 'text-anchor': 'middle', 'font-size': 10, class: 'fill-green', 'font-weight': 650, text: '4 ↔ 5: K = ' + K + ' epoch 재사용' }, el);
+        svg('text', { x: cx, y: cy - 6, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 650, text: '사이클 ' + iter }, el);
+        svg('text', { x: cx, y: cy + 10, 'text-anchor': 'middle', 'font-size': 10, class: 'label-muted', text: '6 → 1: 데이터 새로 수집' }, el);
+        ST.forEach((s, i) => {
+          const [x, y] = pos[i], cur = i === stage, g = svg('g', { style: 'cursor:pointer' }, el); g.addEventListener('click', () => { stage = i; if (i < 3 || i === 5) epoch = 0; update(); });
+          svg('rect', { x: x - 58, y: y - 20, width: 116, height: 40, rx: 8, class: cur ? 'fill-blue-bg stroke-blue' : i === 5 ? 'fill-red-bg stroke-red' : i === 2 ? 'fill-orange-bg stroke-orange' : 'fill-bg stroke-border', 'stroke-width': cur ? 2.4 : 1.2 }, g);
+          svg('text', { x, y: y - 3, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 650, text: (i + 1) + '. ' + s[1] }, g);
+          svg('text', { x, y: y + 12, 'text-anchor': 'middle', 'font-size': 9, class: 'label-muted', text: s[0] }, g);
+        });
+        const s = ST[stage];
+        document.getElementById('dTitle').textContent = (stage + 1) + '. ' + s[0] + ' (' + s[1] + ')';
+        document.getElementById('detail').innerHTML = Object.entries(s[2]).map(([k, v]) => '<tr><th>' + k + '</th><td>' + v + '</td></tr>').join('');
+        const nt = document.getElementById('note');
+        nt.innerHTML = stage === 3 || stage === 4 ? '같은 데이터 D를 <b>' + Math.max(1, epoch) + '번째</b>로 쓰는 중입니다(최대 K = ' + K + '). 분모 π<sub>θ<sub>old</sub></sub>는 바뀌지 않습니다.' : stage === 5 ? 'K = ' + K + '번 재사용을 마쳤습니다. θ′가 θ<sub>old</sub>에서 멀어졌으므로 <b>데이터를 버리고 새로 수집</b>합니다.' : stage === 2 ? '이 순간의 policy가 이번 사이클 내내 ratio의 분모가 됩니다.' : '이 단계는 사이클마다 한 번 실행됩니다.';
+        nt.className = stage === 5 ? 'callout callout--warn' : 'callout';
+        document.getElementById('log').innerHTML = log.length ? log.map((x) => '· ' + x).join('<br>') : '“다음 단계”를 누르면 진행 기록이 쌓입니다.';
+      }
+      document.getElementById('next').addEventListener('click', () => { advance(); update(); });
+      document.getElementById('fast').addEventListener('click', () => { const start = iter; let n = 0; while (iter === start && n < 40) { advance(); n++; } update(); });
+      document.getElementById('reset').addEventListener('click', () => { ctl.K.reset(true); stage = 0; epoch = 0; iter = 1; log = []; update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

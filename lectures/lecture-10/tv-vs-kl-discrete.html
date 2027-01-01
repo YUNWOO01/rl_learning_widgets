@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TV Distance와 KL Divergence 비교 (L/R 두 행동) · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="두 행동 L, R을 갖는 기존·새 stochastic policy의 L 확률을 조절하며 TV distance, KL(p‖q), KL(q‖p)를 실시간으로 계산해 KL의 비대칭성을 보이고, 두 분포를 막대그래프로 비교하며 Pinsker 부등식 D_TV ≤ √(D_KL/2)로 KL 제약 δ_KL이 TV 상한 √(δ_KL/2)로 이어짐을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Where are we at so far?</div><ol><li><a href="trajectory-weight-recap.html">㊹ Trajectory weight 누적</a></li><li><a href="two-approx-justification.html">㊺ 두 근사의 정당화</a></li></ol><div class="flow__label">Constrained policy optimization</div><ol><li><a href="trust-region-idea.html">㊻ Trust region 아이디어</a></li><li><a href="tv-constrained-optimization.html">㊼ TV 제약 최적화</a></li><li><a href="small-change-quadratic-bound.html">㊽ 작은 변화와 ε² bound</a></li><li><a href="tv-vs-kl-discrete.html" aria-current="page">㊾ TV vs KL (L/R)</a></li><li><a href="kl-vs-tv.html">㊿ TV와 KL (Gaussian)</a></li></ol><div class="flow__label">Importance ratio clipping과 PPO</div><ol><li><a href="ratio-positive-advantage.html">51 Ratio와 positive advantage</a></li><li><a href="ppo-clip-simulation.html">52 PPO clipping 시뮬레이션</a></li><li><a href="ppo-kl-dual-descent.html">53 PPO-KL과 β</a></li><li><a href="cpo-training-cycle.html">54 학습 사이클 6단계</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">55 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">56 Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">57 Clip·KL·TRPO</a></li></ol><div class="flow__label">전체 정리</div><ol><li><a href="trpo-ppo-roadmap.html">58 TRPO·PPO까지 총정리</a></li><li><a href="lecture-9-10-flow.html">59 9–10강 전체 흐름</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">60 Index shifting</a></li><li><a href="action-vs-state-probability.html">61 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">62 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">63 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">64 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">65 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">66 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 49</div>
+      <h1>TV Distance와 KL Divergence 비교 (L/R 두 행동)</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 왜 KL로 바꾸나</h2>
+      <p>교수님은 TV 제약(<a href="tv-constrained-optimization.html">㊼</a>)을 실제로 쓰기 어렵다는 점에서 KL divergence로 넘어갑니다. KL은 old 샘플로 추정하기 쉽고 미분이 매끄러우며, Pinsker 부등식으로 TV를 묶어 주기 때문입니다. <a href="kl-vs-tv.html">㊿</a>은 Gaussian policy에서 같은 관계를 보고, 여기서는 두 행동 분포로 단순화해 KL의 비대칭성까지 확인합니다.</p>
+    </section>
+
+    <section class="widget" aria-label="TV Distance와 KL Divergence 비교 (L/R 두 행동) widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> TV는 두 분포를 대칭적으로 비교하는 거리이고, KL divergence는 한쪽 분포에서 본 로그 비율의 기댓값이라 비대칭입니다. Pinsker 부등식 D<sub>TV</sub>(p, q) ≤ √(D<sub>KL</sub>(p‖q)/2) 덕분에 KL을 δ 이하로 묶으면 TV가 √(δ/2) 이하로 묶입니다. TRPO가 TV 대신 KL 제약을 쓰는 근거입니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>L/R 두 행동 policy에서 TV, KL(p‖q), KL(q‖p)를 계산한다.</li><li>KL의 비대칭성을 확인한다.</li><li>Pinsker 부등식으로 KL 제한이 TV 제한으로 이어지는 것을 본다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block">
+        <div class="eq eq--wrap">D<sub>TV</sub>(p, q) = ½ Σ<sub>x</sub>|p(x) − q(x)| &nbsp;·&nbsp; D<sub>KL</sub>(p‖q) = Σ<sub>x</sub> p(x) log(p(x)/q(x)) &nbsp;·&nbsp; <span class="t-green">D<sub>TV</sub>(p, q) ≤ √(D<sub>KL</sub>(p‖q)/2)</span></div>
+        <div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">두 policy (주황 p = old, 파랑 q = new)</div><svg class="viz" id="bars" role="img" aria-label="두 policy의 L, R 확률"></svg></div>
+        <div class="panel"><div class="panel__title">q(L)에 따른 TV와 Pinsker 상한 (p 고정)</div><svg class="viz" id="ch" role="img" aria-label="TV와 두 방향 Pinsker 상한"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">KL 제약 → TV 보장</div><div id="kl2tv" style="font-size:var(--fs-sm)"></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">기본 (0.7, 0.9)</button><button type="button" class="btn" id="pr2">같음 (0.5, 0.5)</button><button type="button" class="btn" id="pr3">비대칭 큼 (0.5, 0.02)</button><button type="button" class="btn" id="pr4">거의 결정적 (0.98, 0.9)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-orange">
+              <label class="control__label" for="p"><span class="name">기존 policy의 L 확률 p(L)</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="p" min="0.01" max="0.99" step="0.01" value="0.7"><input type="number" data-for="p" step="0.01" aria-label="p 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="q"><span class="name">새 policy의 L 확률 q(L)</span><span class="hint">0.01 – 0.99</span></label>
+              <div class="control__row"><input type="range" id="q" min="0.01" max="0.99" step="0.01" value="0.9"><input type="number" data-for="q" step="0.01" aria-label="q 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="dk"><span class="name">KL 제약 한도 δ<sub>KL</sub></span><span class="hint">0.001 – 0.5</span></label>
+              <div class="control__row"><input type="range" id="dk" min="0.001" max="0.5" step="0.001" value="0.02"><input type="number" data-for="dk" step="0.001" aria-label="dk 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(p = 0.7, q = 0.9).</b> TV = 0.2, KL(p‖q) ≈ 0.154, KL(q‖p) ≈ 0.116입니다. √(0.154/2) ≈ 0.277 ≥ 0.2, √(0.116/2) ≈ 0.241 ≥ 0.2로 두 방향 모두 Pinsker가 성립합니다.</li>
+        <li><b>비대칭.</b> p = 0.5, q = 0.02이면 KL(p‖q) ≈ 1.27, KL(q‖p) ≈ 0.60으로 두 배 넘게 다릅니다. q가 작은 확률을 0에 가깝게 두는 곳에서 p가 질량을 두면 KL(p‖q)가 크게 벌을 줍니다.</li>
+        <li><b>KL 제약의 의미.</b> D<sub>KL</sub> ≤ δ<sub>KL</sub>이면 D<sub>TV</sub> ≤ √(δ<sub>KL</sub>/2)입니다. δ<sub>KL</sub> = 0.02면 TV ≤ 0.1입니다. 이 TV 상한이 ㉘–㊸의 ε 역할을 합니다.</li>
+        <li><b>TRPO의 방향.</b> TRPO는 보통 평균 KL(π<sub>old</sub>‖π<sub>new</sub>) ≤ δ를 씁니다. δ<sub>KL</sub>은 PPO의 clipping parameter δ(52번)와 다른 양입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { p: RLW.control('p', update), q: RLW.control('q', update), dk: RLW.control('dk', update) };
+      function update() {
+        const p = ctl.p.get(), q = ctl.q.get(), dk = ctl.dk.get(), r = M.binaryDiv(p, q);
+        document.getElementById('eqLive').innerHTML = 'TV = ' + fmt(r.tv, 3) + ' &nbsp;≤&nbsp; √(' + fmt(r.kpq, 3) + '/2) = <b class="t-green">' + fmt(r.pinPQ, 3) + '</b> &nbsp;·&nbsp; 반대 방향: √(' + fmt(r.kqp, 3) + '/2) = ' + fmt(r.pinQP, 3);
+        document.getElementById('stats').innerHTML = [stat('D<sub>TV</sub>(p, q)', fmt(r.tv, 3), 'red'), stat('D<sub>KL</sub>(p‖q)', fmt(r.kpq, 4), 'orange'), stat('D<sub>KL</sub>(q‖p)', fmt(r.kqp, 4), 'blue'), stat('√(KL(p‖q)/2)', fmt(r.pinPQ, 3), 'green'), stat('KL 비대칭 |차이|', fmt(Math.abs(r.kpq - r.kqp), 4), '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = r.tv < 1e-9 ? '두 policy가 같아 TV와 두 KL이 모두 0입니다.' : 'Pinsker: TV ' + fmt(r.tv, 3) + ' ≤ ' + fmt(r.pinPQ, 3) + ' ✓. KL은 방향에 따라 ' + fmt(r.kpq, 3) + '와 ' + fmt(r.kqp, 3) + '로 ' + (Math.abs(r.kpq - r.kqp) > 0.1 * Math.max(r.kpq, r.kqp) ? '<b>크게 다릅니다</b>(비대칭).' : '조금 다릅니다.');
+        const be = document.getElementById('bars'); clear(be); be.setAttribute('viewBox', '0 0 340 210');
+        const base = 175, H = 155;
+        [['L', p, q], ['R', 1 - p, 1 - q]].forEach(([n, a, b], i) => { const gx = 95 + i * 150; svg('rect', { x: gx - 40, y: base - H * a, width: 38, height: H * a, class: 'fill-orange', opacity: 0.85 }, be); svg('rect', { x: gx + 2, y: base - H * b, width: 38, height: H * b, class: 'fill-blue', opacity: 0.85 }, be); svg('text', { x: gx - 21, y: base - H * a - 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(a, 2) }, be); svg('text', { x: gx + 21, y: base - H * b - 4, 'text-anchor': 'middle', 'font-size': 10.5, class: 'mono', text: fmt(b, 2) }, be); svg('text', { x: gx, y: base + 16, 'text-anchor': 'middle', 'font-size': 11.5, text: n }, be); });
+        svg('line', { x1: 20, x2: 330, y1: base, y2: base, class: 'stroke-border' }, be);
+        const ce = document.getElementById('ch'), qs = []; for (let i = 1; i <= 99; i++) qs.push(i / 100);
+        RLW.xyChart(ce, { width: Math.max(280, Math.min(440, ce.clientWidth || 440)), height: 210, xDomain: [0, 1], yDomain: [0, 1.2], xLabel: 'q(L)',
+          lines: [{ points: qs.map((x) => [x, M.binaryDiv(p, x).tv]), className: 'stroke-red', width: 2.5 }, { points: qs.map((x) => [x, Math.min(1.25, M.binaryDiv(p, x).pinPQ)]), className: 'stroke-green', width: 2 }, { points: qs.map((x) => [x, Math.min(1.25, M.binaryDiv(p, x).pinQP)]), className: 'stroke-green', dashed: true, width: 2 }],
+          vlines: [{ x: p, className: 'stroke-orange', label: 'q = p' }], points: [{ x: q, y: r.tv, className: 'fill-red' }, { x: q, y: Math.min(1.2, r.pinPQ), className: 'fill-green' }] });
+        svg('text', { x: 50, y: 10, 'font-size': 10.5, class: 'label-muted', text: '빨강 TV · 초록 √(KL(p‖q)/2) · 초록 점선 √(KL(q‖p)/2)' }, ce);
+        const tb = Math.sqrt(dk / 2), ok = r.kpq <= dk;
+        document.getElementById('kl2tv').innerHTML = 'D<sub>KL</sub>(p‖q) ≤ δ<sub>KL</sub> = ' + fmt(dk, 3) + ' &nbsp;⇒&nbsp; D<sub>TV</sub>(p, q) ≤ √(δ<sub>KL</sub>/2) = <b class="t-green">' + fmt(tb, 3) + '</b>. 지금 q는 KL(p‖q) = ' + fmt(r.kpq, 4) + '로 이 제약을 ' + (ok ? '<b class="t-green">만족</b>하고 TV ' + fmt(r.tv, 3) + '도 ' + fmt(tb, 3) + ' 이하입니다.' : '<b class="t-red">넘습니다</b>.');
+      }
+      const set = (p, q) => { ctl.p.set(p, true); ctl.q.set(q, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(0.7, 0.9)); document.getElementById('pr2').addEventListener('click', () => set(0.5, 0.5)); document.getElementById('pr3').addEventListener('click', () => set(0.5, 0.02)); document.getElementById('pr4').addEventListener('click', () => set(0.98, 0.9));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

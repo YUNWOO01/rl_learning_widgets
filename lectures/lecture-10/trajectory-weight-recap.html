@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trajectory Importance Weight 누적 문제 · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="모든 time step의 행동 확률 비율이 같은 단순화된 환경에서 step당 importance ratio(0.8–1.2)와 trajectory 길이(1–100)를 조절해 trajectory weight r^H를 계산하고, 시간에 따른 누적 weight를 선형·로그 그래프로 보여주며 ratio가 1에 가까워도 여러 번 곱하면 weight가 매우 커지거나 작아짐을 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+ .tbl { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; font-family: var(--font-mono); }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Where are we at so far?</div><ol><li><a href="trajectory-weight-recap.html" aria-current="page">㊹ Trajectory weight 누적</a></li><li><a href="two-approx-justification.html">㊺ 두 근사의 정당화</a></li></ol><div class="flow__label">Constrained policy optimization</div><ol><li><a href="trust-region-idea.html">㊻ Trust region 아이디어</a></li><li><a href="tv-constrained-optimization.html">㊼ TV 제약 최적화</a></li><li><a href="small-change-quadratic-bound.html">㊽ 작은 변화와 ε² bound</a></li><li><a href="tv-vs-kl-discrete.html">㊾ TV vs KL (L/R)</a></li><li><a href="kl-vs-tv.html">㊿ TV와 KL (Gaussian)</a></li></ol><div class="flow__label">Importance ratio clipping과 PPO</div><ol><li><a href="ratio-positive-advantage.html">51 Ratio와 positive advantage</a></li><li><a href="ppo-clip-simulation.html">52 PPO clipping 시뮬레이션</a></li><li><a href="ppo-kl-dual-descent.html">53 PPO-KL과 β</a></li><li><a href="cpo-training-cycle.html">54 학습 사이클 6단계</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">55 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">56 Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">57 Clip·KL·TRPO</a></li></ol><div class="flow__label">전체 정리</div><ol><li><a href="trpo-ppo-roadmap.html">58 TRPO·PPO까지 총정리</a></li><li><a href="lecture-9-10-flow.html">59 9–10강 전체 흐름</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">60 Index shifting</a></li><li><a href="action-vs-state-probability.html">61 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">62 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">63 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">64 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">65 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">66 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 44</div>
+      <h1>Trajectory Importance Weight 누적 문제</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 지금까지의 출발점</h2>
+      <p>교수님의 “Where are we at so far?” 정리는 이 문제에서 시작합니다. old policy의 데이터를 재사용하려고 trajectory 전체에 importance weight를 곱하면, 시간에 따라 ratio가 곱해지며 weight가 폭발하거나 사라집니다. <a href="weight-accumulation.html">④</a>에서 자세히 본 내용을 짧게 다시 확인하고, 이후의 두 가지 근사(<a href="two-approx-justification.html">㊺</a>)로 넘어갑니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Trajectory Importance Weight 누적 문제 widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> 모든 step의 행동 확률 비율이 같은 값 r이라고 단순화하면, trajectory 전체의 importance weight는 r<sup>H</sup>입니다. r = 1.05처럼 1에 가까워도 50번 곱하면 11배가 넘고, r = 0.95이면 0.08배로 줄어듭니다. 그래서 trajectory 단위 importance sampling은 길이가 길수록 쓸 수 없게 됩니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>step당 ratio와 trajectory 길이를 바꾸며 r<sup>H</sup>를 계산한다.</li><li>weight가 시간에 따라 지수적으로 커지거나 작아지는 모습을 선형·로그 그래프로 본다.</li><li>이 문제가 이후 두 가지 근사로 이어지는 출발점임을 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">Trajectory weight = Π<sub>t=1</sub><sup>H</sup> <span class="t-blue">π<sub>θ′</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> / <span class="t-orange">π<sub>θ</sub>(a<sub>t</sub>|s<sub>t</sub>)</span> = r<sup>H</sup> &nbsp;(모든 step의 ratio가 r로 같다고 가정)</div><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">시점별 누적 weight r<sup>t</sup> (선형)</div><svg class="viz" id="lin" role="img" aria-label="누적 weight 선형 그래프"></svg></div>
+        <div class="panel"><div class="panel__title">log₁₀ r<sup>t</sup> (로그)</div><svg class="viz" id="log" role="img" aria-label="누적 weight 로그 그래프"></svg></div>
+      </div>
+      <div class="panel"><div class="panel__title">H = <span id="hLab"></span>일 때 ratio별 weight</div><div style="overflow-x:auto"><table class="tbl" id="tbl"></table></div></div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn" id="pr1">r = 1 (같은 policy)</button><button type="button" class="btn" id="pr2">r = 1.05</button><button type="button" class="btn" id="pr3">r = 0.95</button><button type="button" class="btn" id="pr4">r = 1.2, H = 100</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-blue">
+              <label class="control__label" for="r"><span class="name">Step당 importance ratio r</span><span class="hint">0.8 – 1.2</span></label>
+              <div class="control__row"><input type="range" id="r" min="0.8" max="1.2" step="0.01" value="1.05"><input type="number" data-for="r" step="0.01" aria-label="r 값"></div>
+            </div><div class="control accent-gray">
+              <label class="control__label" for="H"><span class="name">Trajectory 길이 H</span><span class="hint">1 – 100</span></label>
+              <div class="control__row"><input type="range" id="H" min="1" max="100" step="1" value="50"><input type="number" data-for="H" step="1" aria-label="H 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값(r = 1.05, H = 50).</b> 1.05<sup>50</sup> ≈ 11.47입니다. 한 trajectory가 평균보다 11배 넘는 가중치를 받습니다.</li>
+        <li><b>r = 0.95.</b> 0.95<sup>50</sup> ≈ 0.077로, 같은 길이에서 거의 무시됩니다. r = 1.2, H = 100이면 약 8.3 × 10<sup>7</sup>입니다.</li>
+        <li><b>단순화 가정(보충).</b> 실제로는 step마다 ratio가 다르고, old policy 아래에서 ratio의 기댓값은 1입니다. 그래도 곱의 분산은 길이에 따라 지수적으로 커집니다(<a href="weight-accumulation.html">④</a>, 9강 ⑭).</li>
+        <li><b>그래서.</b> trajectory 전체를 보정하지 않고 현재 행동의 ratio만 남기는 근사를 씁니다. 그 근사가 무엇을 버리는지가 다음 위젯의 주제입니다.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { r: RLW.control('r', update), H: RLW.control('H', update) };
+      const sci = (x) => (x >= 1e4 || (x > 0 && x < 1e-3) ? x.toExponential(2).replace('e+', ' × 10^').replace('e-', ' × 10^-') : fmt(x, 3));
+      function update() {
+        const r = ctl.r.get(), H = Math.round(ctl.H.get()), w = Math.pow(r, H);
+        document.getElementById('eqLive').innerHTML = fmt(r, 2) + '<sup>' + H + '</sup> = <b class="' + (w > 2 || w < 0.5 ? 't-red' : 't-blue') + '">' + sci(w) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('Step당 ratio r', fmt(r, 2), 'blue'), stat('Trajectory 길이 H', H, ''), stat('Trajectory weight r<sup>H</sup>', sci(w), w > 2 || w < 0.5 ? 'red' : ''), stat('log₁₀ weight', fmt(Math.log10(w), 2), '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = Math.abs(r - 1) < 1e-9 ? 'ratio가 1이면 두 policy가 같아 weight도 1입니다.' : 'step당 ratio는 1과 ' + fmt(Math.abs(r - 1) * 100, 0) + '%만 다르지만, ' + H + '번 곱하면 weight가 <b>' + sci(w) + '</b>가 됩니다. ' + (w > 1 ? '한 trajectory가 추정을 지배합니다.' : '이 trajectory의 정보가 거의 사라집니다.');
+        v.className = w > 2 || w < 0.5 ? 'callout callout--warn' : 'callout';
+        const pts = []; for (let t = 0; t <= H; t++) pts.push([t, Math.pow(r, t)]);
+        const le = document.getElementById('lin'), top = Math.min(Math.max(2, w * 1.1), 50);
+        RLW.xyChart(le, { width: Math.max(280, Math.min(440, le.clientWidth || 440)), height: 210, xDomain: [0, Math.max(1, H)], yDomain: [0, top], xLabel: 't', hlines: [{ y: 1, className: 'stroke-orange', label: 'weight 1' }], lines: [{ points: pts.map(([t, y]) => [t, Math.min(y, top)]), className: 'stroke-blue', width: 2.5 }] });
+        const ge = document.getElementById('log'), ly = pts.map(([t, y]) => [t, Math.log10(y)]), m = Math.max(1, ...ly.map(([, y]) => Math.abs(y)));
+        RLW.xyChart(ge, { width: Math.max(280, Math.min(440, ge.clientWidth || 440)), height: 210, xDomain: [0, Math.max(1, H)], yDomain: [-m * 1.1, m * 1.1], xLabel: 't', hlines: [{ y: 0, className: 'stroke-orange', label: '10⁰ = 1' }], lines: [{ points: ly, className: 'stroke-blue', width: 2.5 }] });
+        document.getElementById('hLab').textContent = H;
+        let t = '<thead><tr><th>r</th>' + [0.9, 0.95, 0.99, 1, 1.01, 1.05, 1.1].map((x) => '<th>' + x + '</th>').join('') + '</tr></thead><tbody><tr><td>r<sup>H</sup></td>' + [0.9, 0.95, 0.99, 1, 1.01, 1.05, 1.1].map((x) => '<td>' + sci(Math.pow(x, H)) + '</td>').join('') + '</tr></tbody>';
+        document.getElementById('tbl').innerHTML = t;
+      }
+      const set = (r, H) => { ctl.r.set(r, true); if (H) ctl.H.set(H, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(1)); document.getElementById('pr2').addEventListener('click', () => set(1.05)); document.getElementById('pr3').addEventListener('click', () => set(0.95)); document.getElementById('pr4').addEventListener('click', () => set(1.2, 100));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>

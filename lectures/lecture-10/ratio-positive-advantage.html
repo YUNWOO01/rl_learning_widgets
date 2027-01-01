@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importance Ratio와 Positive Advantage · CS185/285 Interactive Learning Hub</title>
+  <meta name="description" content="기존·새 행동 확률과 advantage를 조절하며 importance ratio π_new/π_old와 objective 기여 ratio × advantage를 실시간으로 계산하고, positive advantage인 행동의 확률을 올릴수록 surrogate 기여는 직선으로 계속 증가하지만 기존 policy와의 차이도 커져 ratio clipping이 필요해지는 이유를 보여주는 위젯">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/css/common.css">
+  <script src="../../assets/js/math-utils.js"></script>
+  <script src="../../assets/js/common.js"></script>
+  <style>
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button { white-space: nowrap; font: inherit; font-size: var(--fs-sm); border: 0; background: var(--bg); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border-strong); }
+    .seg button[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); font-weight: 600; }
+    .row2 { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .row2 > .control { flex: 1 1 140px; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+    .preset { white-space: normal; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 48px; }
+    .preset small { color: var(--fg-muted); font-family: var(--font-mono); font-size: 11px; }
+    .preset[aria-pressed="true"] { border-color: var(--c-orange); background: var(--c-orange-bg); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="site-header__brand" href="../../index.html">CS185/285 Interactive Learning Hub</a>
+      <nav class="site-header__nav">
+        <button type="button" class="btn btn--sm btn--ghost" data-theme-toggle>테마</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <nav class="breadcrumb"><a href="../../index.html">← 위젯 목록</a> · Lecture 10</nav>
+    <nav class="flow standalone-only" aria-label="Lecture 10 위젯 흐름"><div class="flow__label">Lecture 9 → Lecture 10</div><ol><li><a href="lecture-flow.html">① 강의 흐름</a></li></ol><div class="flow__label">데이터 재사용과 importance weight</div><ol><li><a href="data-collection-cost.html">② 데이터 수집 비용</a></li><li><a href="trajectory-weight-decomposition.html">③ Trajectory weight 분해</a></li><li><a href="weight-accumulation.html">④ Weight 누적</a></li><li><a href="temporal-weight-separation.html">⑤ 시간적 분리</a></li></ol><div class="flow__label">두 가지 근사</div><ol><li><a href="state-action-marginal.html">⑥ State-action marginal</a></li><li><a href="two-approximations.html">⑦ 두 가지 근사의 구조</a></li><li><a href="wrong-advantage.html">⑧ Wrong advantage</a></li><li><a href="wrong-state-distribution.html">⑨ Wrong state distribution</a></li></ol><div class="flow__label">Surrogate objective</div><ol><li><a href="true-vs-surrogate.html">⑩ J vs L</a></li></ol><div class="flow__label">Policy gradient as policy iteration</div><ol><li><a href="pg-vs-policy-iteration.html">⑪ PG vs PI</a></li><li><a href="greedy-vs-gradual.html">⑫ Greedy vs gradual</a></li><li><a href="objective-shift.html">⑬ 목적함수 관점</a></li></ol><div class="flow__label">Performance difference lemma</div><ol><li><a href="initial-state-distribution.html">⑭ 초기 상태 분포</a></li><li><a href="telescoping-sum.html">⑮ Telescoping sum</a></li><li><a href="pdl-derivation.html">⑯ PDL 유도</a></li><li><a href="pdl-experiment.html">⑰ PDL 실험</a></li><li><a href="pdl-wrong-advantage.html">⑱ Wrong advantage 정당화</a></li></ol><div class="flow__label">State distribution bound</div><ol><li><a href="deterministic-vs-stochastic.html">⑲ Deterministic vs stochastic</a></li><li><a href="state-distribution-bound.html">⑳ 상태 분포 bound</a></li><li><a href="tv-distance-calculator.html">㉑ TV 계산기</a></li><li><a href="bound-proof-steps.html">㉒ Bound 단계별 증명</a></li><li><a href="bc-vs-pg-mismatch.html">㉓ BC와 PG의 연결</a></li></ol><div class="flow__label">Maximal coupling</div><ol><li><a href="policy-coupling.html">㉔ Policy coupling</a></li><li><a href="independent-vs-maximal-coupling.html">㉕ 독립 vs maximal</a></li><li><a href="maximal-coupling-joint.html">㉖ Joint distribution</a></li><li><a href="deterministic-to-stochastic.html">㉗ Stochastic으로 일반화</a></li></ol><div class="flow__label">Bounding the objective value: 기댓값의 하한</div><ol><li><a href="objective-bound-flow.html">㉘ Policy → objective 흐름</a></li><li><a href="same-tv-different-error.html">㉙ 같은 TV, 다른 오차</a></li><li><a href="expectation-bound-steps.html">㉚ 기댓값 하한 유도</a></li><li><a href="abs-value-lower-bound.html">㉛ 절댓값과 하한</a></li><li><a href="max-magnitude-c.html">㉜ 최대 크기 C</a></li><li><a href="expectation-vs-lower-bound.html">㉝ 실제 vs 하한</a></li></ol><div class="flow__label">f, C와 horizon</div><ol><li><a href="f-as-advantage.html">㉞ f(s) = 기대 advantage</a></li><li><a href="c-reward-horizon.html">㉟ C의 reward·horizon 상한</a></li><li><a href="effective-horizon.html">㊱ Effective horizon</a></li></ol><div class="flow__label">개선 보장과 error bound</div><ol><li><a href="guaranteed-improvement.html">㊲ 개선 보장 하한</a></li><li><a href="horizon-error-growth.html">㊳ Horizon과 error bound</a></li><li><a href="discounted-error-bound.html">㊴ 할인된 error bound</a></li><li><a href="surrogate-error-tradeoff.html">㊵ Surrogate vs error trade-off</a></li><li><a href="two-step-bound-check.html">㊶ 로봇: 실제 vs 이론 오차</a></li><li><a href="objective-lower-bound.html">㊷ 목적함수 하한 (복도)</a></li><li><a href="worst-case-vs-real-motion.html">㊸ Worst-case vs 실제 움직임</a></li></ol><div class="flow__label">Where are we at so far?</div><ol><li><a href="trajectory-weight-recap.html">㊹ Trajectory weight 누적</a></li><li><a href="two-approx-justification.html">㊺ 두 근사의 정당화</a></li></ol><div class="flow__label">Constrained policy optimization</div><ol><li><a href="trust-region-idea.html">㊻ Trust region 아이디어</a></li><li><a href="tv-constrained-optimization.html">㊼ TV 제약 최적화</a></li><li><a href="small-change-quadratic-bound.html">㊽ 작은 변화와 ε² bound</a></li><li><a href="tv-vs-kl-discrete.html">㊾ TV vs KL (L/R)</a></li><li><a href="kl-vs-tv.html">㊿ TV와 KL (Gaussian)</a></li></ol><div class="flow__label">Importance ratio clipping과 PPO</div><ol><li><a href="ratio-positive-advantage.html" aria-current="page">51 Ratio와 positive advantage</a></li><li><a href="ppo-clip-simulation.html">52 PPO clipping 시뮬레이션</a></li><li><a href="ppo-kl-dual-descent.html">53 PPO-KL과 β</a></li><li><a href="cpo-training-cycle.html">54 학습 사이클 6단계</a></li></ol><div class="flow__label">Natural gradient와 TRPO</div><ol><li><a href="natural-gradient-geometry.html">55 원 vs 타원</a></li><li><a href="vanilla-vs-natural-field.html">56 Vanilla vs natural</a></li><li><a href="clip-kl-trpo-comparison.html">57 Clip·KL·TRPO</a></li></ol><div class="flow__label">전체 정리</div><ol><li><a href="trpo-ppo-roadmap.html">58 TRPO·PPO까지 총정리</a></li><li><a href="lecture-9-10-flow.html">59 9–10강 전체 흐름</a></li></ol><div class="flow__label">State marginal과 surrogate objective</div><ol><li><a href="index-shifting-modes.html">60 Index shifting</a></li><li><a href="action-vs-state-probability.html">61 Action vs state 확률</a></li><li><a href="state-mismatch-regions.html">62 방문 영역 mismatch</a></li><li><a href="surrogate-components.html">63 Surrogate 구성 요소</a></li><li><a href="small-change-accumulation.html">64 작은 변화의 누적</a></li><li><a href="surrogate-vs-true-presets.html">65 실제 vs surrogate</a></li><li><a href="trpo-ppo-motivation.html">66 TRPO·PPO 등장 배경</a></li></ol></nav>
+
+    <header class="widget-header">
+      <div class="eyebrow">Lecture 10 · Widget 51</div>
+      <h1>Importance Ratio와 Positive Advantage</h1>
+    </header>
+
+    <section class="standalone-only bg-note">
+      <h2>배경 — 좋은 행동을 끝없이 밀어 올리기</h2>
+      <p>교수님은 constrained optimization의 실용적인 구현으로 importance ratio clipping을 소개하기 전에, 제약이 없으면 surrogate가 무엇을 하려는지부터 봅니다. 한 행동만 떼어 보면 문제는 간단합니다. 좋은 행동일수록 ratio를 키우는 것이 surrogate를 키우는 길입니다.</p>
+    </section>
+
+    <section class="widget" aria-label="Importance Ratio와 Positive Advantage widget">
+      <div class="panel panel--subtle">
+        <div class="panel__title">핵심 개념 · 학습 목표</div>
+        <p style="margin:0 0 6px;font-size:var(--fs-sm)"><b>핵심 개념.</b> Surrogate에서 한 행동의 기여는 importance ratio × advantage = (π<sub>new</sub>/π<sub>old</sub>)A입니다. advantage가 양수이면 π<sub>new</sub>를 올릴수록 기여가 끝없이 커지므로, surrogate만 최대화하면 좋은 행동의 확률을 1까지 올리려 합니다. 그 사이 old policy와의 거리도 계속 커져 surrogate를 믿을 수 있는 범위를 벗어납니다.</p>
+        <ul style="margin:0;padding-left:1.2em;font-size:var(--fs-sm)"><li>ratio와 objective 기여를 실시간으로 계산한다.</li><li>π<sub>new</sub>를 올릴 때 surrogate는 계속 증가하지만 policy 변화도 커지는 것을 본다.</li><li>이 문제가 ratio clipping의 동기라는 점을 확인한다.</li></ul>
+      </div>
+
+      <div class="panel panel--subtle"><div class="eq-block"><div class="eq eq--wrap">Importance ratio w = <span class="t-blue">π<sub>new</sub>(a|s)</span> / <span class="t-orange">π<sub>old</sub>(a|s)</span> &nbsp;·&nbsp; Objective contribution = w · A(s, a)</div><div class="eq eq--wrap" id="eqLive"></div></div></div>
+      <div class="stats" id="stats"></div>
+      <div id="verdict" class="callout" aria-live="polite"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel__title">π<sub>new</sub>에 따른 objective 기여 (surrogate)</div><svg class="viz" id="obj" role="img" aria-label="새 확률에 따른 objective 기여"></svg></div>
+        <div class="panel"><div class="panel__title">π<sub>new</sub>에 따른 policy 변화: |π<sub>new</sub> − π<sub>old</sub>| (TV의 하한)</div><svg class="viz" id="dist" role="img" aria-label="새 확률에 따른 policy 변화량"></svg></div>
+      </div>
+      <div class="panel">
+        <div class="panel__title">Controls</div>
+        <div class="btn-row"><button type="button" class="btn btn--primary" id="step">surrogate 방향으로 +0.1</button><button type="button" class="btn" id="pr1">기본 (0.2 → 0.4, A +5)</button><button type="button" class="btn" id="pr2">끝까지 (π<sub>new</sub> = 1)</button><button type="button" class="btn" id="pr3">음의 advantage (A −5)</button><button type="button" class="btn" id="reset">↺ 초기화</button></div>
+        <div class="row2" style="margin-top:8px"><div class="control accent-orange">
+              <label class="control__label" for="po"><span class="name">기존 행동 확률 π<sub>old</sub>(a|s)</span><span class="hint">0.05 – 0.95</span></label>
+              <div class="control__row"><input type="range" id="po" min="0.05" max="0.95" step="0.01" value="0.2"><input type="number" data-for="po" step="0.01" aria-label="po 값"></div>
+            </div><div class="control accent-blue">
+              <label class="control__label" for="pn"><span class="name">새 행동 확률 π<sub>new</sub>(a|s)</span><span class="hint">0 – 1</span></label>
+              <div class="control__row"><input type="range" id="pn" min="0" max="1" step="0.01" value="0.4"><input type="number" data-for="pn" step="0.01" aria-label="pn 값"></div>
+            </div><div class="control accent-green">
+              <label class="control__label" for="A"><span class="name">Advantage A</span><span class="hint">-10 – 10</span></label>
+              <div class="control__row"><input type="range" id="A" min="-10" max="10" step="0.5" value="5"><input type="number" data-for="A" step="0.5" aria-label="A 값"></div>
+            </div></div>
+      </div>
+    </section>
+
+    <section class="standalone-only notes" style="margin-top: 24px">
+      <h2>핵심 관찰</h2>
+      <ul>
+        <li><b>기본값.</b> π<sub>old</sub> = 0.2, π<sub>new</sub> = 0.4, A = +5이면 ratio 2, 기여 10입니다. 이 행동의 확률만 0.2 늘었지만 기여는 old(w = 1일 때 5)의 두 배입니다.</li>
+        <li><b>기울기가 일정.</b> 기여 = (A/π<sub>old</sub>) · π<sub>new</sub>라 π<sub>new</sub>에 대해 직선입니다. A > 0이면 기울기가 항상 양수라 surrogate만 보면 멈출 곳이 없습니다(π<sub>new</sub> = 1이면 기여 25).</li>
+        <li><b>policy 변화.</b> 한 행동의 확률이 |Δπ|만큼 바뀌면 다른 행동들이 그만큼을 나눠 가져야 하므로 TV는 적어도 |Δπ|입니다. π<sub>new</sub> = 1이면 TV ≥ 0.8로, surrogate 근사의 전제(작은 ε)를 벗어납니다.</li>
+        <li><b>음의 advantage.</b> A &lt; 0이면 반대로 π<sub>new</sub>를 0으로 낮추려 합니다. clipping이 두 방향에서 다르게 작동하는 이유입니다(52번).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner btn-row">
+      <span>CS185/285 Interactive Learning Hub</span>
+      <button type="button" class="btn btn--sm" data-copy="page-url">URL 복사</button>
+      <button type="button" class="btn btn--sm" data-copy="embed-url">Notion Embed URL 복사</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const M = RLMath;
+      const { fmt } = M;
+      const { svg, clear } = RLW;
+      function stat(label, value, color) {
+        return '<div class="stat' + (color ? ' stat--' + color : '') + '"><div class="stat__label">' + label + '</div><div class="stat__value">' + value + '</div></div>';
+      }
+      const paren = (v, d) => (v < 0 ? '(' + fmt(v, d) + ')' : fmt(v, d));
+
+      const ctl = { po: RLW.control('po', update), pn: RLW.control('pn', update), A: RLW.control('A', update) };
+      function update() {
+        const po = ctl.po.get(), pn = ctl.pn.get(), A = ctl.A.get(), w = pn / po, c = w * A, d = Math.abs(pn - po);
+        document.getElementById('eqLive').innerHTML = 'w = ' + fmt(pn, 2) + ' / ' + fmt(po, 2) + ' = <b>' + fmt(w, 3) + '</b> &nbsp;·&nbsp; w · A = ' + fmt(w, 3) + ' × ' + paren(A, 1) + ' = <b class="' + (c >= 0 ? 't-green' : 't-red') + '">' + fmt(c, 3) + '</b>';
+        document.getElementById('stats').innerHTML = [stat('Importance ratio w', fmt(w, 3), 'blue'), stat('Objective 기여 wA', fmt(c, 3), c >= 0 ? 'green' : 'red'), stat('old일 때 기여 (w = 1)', fmt(A, 2), 'orange'), stat('surrogate 기울기 A/π<sub>old</sub>', fmt(A / po, 2), ''), stat('policy 변화 ≥ |Δπ|', fmt(d, 2), d > 0.2 ? 'red' : '')].join('');
+        const v = document.getElementById('verdict');
+        v.innerHTML = A === 0 ? 'advantage가 0이면 이 행동의 확률은 surrogate에 영향을 주지 않습니다.' : A > 0 ? '좋은 행동(A = +' + fmt(A, 1) + ')의 확률을 ' + fmt(pn, 2) + '까지 올려 기여가 ' + fmt(c, 2) + '가 되었습니다. ' + (pn < 1 ? '더 올리면 기여는 계속 커지지만 policy 변화도 ' + fmt(d, 2) + '에서 더 커집니다.' : '확률 1까지 올렸지만 surrogate는 여기서도 “더”를 원했을 것이고, policy 변화는 ' + fmt(d, 2) + '입니다.') : '나쁜 행동(A = ' + fmt(A, 1) + ')은 확률을 낮출수록 기여가 커집니다(덜 음수). surrogate는 π<sub>new</sub>를 0까지 낮추려 합니다.';
+        v.className = d > 0.2 ? 'callout callout--warn' : 'callout';
+        const xs = []; for (let i = 0; i <= 100; i++) xs.push(i / 100);
+        const oe = document.getElementById('obj'), lo = Math.min(0, A / po * 1.05), hi = Math.max(0.5, A / po * 1.05);
+        RLW.xyChart(oe, { width: Math.max(280, Math.min(440, oe.clientWidth || 440)), height: 210, xDomain: [0, 1], yDomain: [Math.min(lo, -0.5), Math.max(hi, 0.5)], xLabel: 'π_new(a|s)', hlines: [{ y: 0, className: 'stroke-gray' }],
+          lines: [{ points: xs.map((x) => [x, (x / po) * A]), className: A >= 0 ? 'stroke-green' : 'stroke-red', width: 2.5 }], vlines: [{ x: po, className: 'stroke-orange', label: 'π_old' }], points: [{ x: pn, y: c, className: 'fill-blue', label: fmt(c, 1) }] });
+        const de = document.getElementById('dist');
+        RLW.xyChart(de, { width: Math.max(280, Math.min(440, de.clientWidth || 440)), height: 210, xDomain: [0, 1], yDomain: [0, 1], xLabel: 'π_new(a|s)',
+          bands: [{ x0: Math.max(0, po - 0.1), x1: Math.min(1, po + 0.1), className: 'fill-green-bg', label: '작은 변화' }],
+          lines: [{ points: xs.map((x) => [x, Math.abs(x - po)]), className: 'stroke-red', width: 2.5 }], vlines: [{ x: po, className: 'stroke-orange' }], points: [{ x: pn, y: d, className: 'fill-red', label: fmt(d, 2) }] });
+      }
+      document.getElementById('step').addEventListener('click', () => { const A = ctl.A.get(), pn = ctl.pn.get(); ctl.pn.set(Math.min(1, Math.max(0, pn + (A >= 0 ? 0.1 : -0.1))), true); update(); });
+      const set = (po, pn, A) => { ctl.po.set(po, true); ctl.pn.set(pn, true); ctl.A.set(A, true); update(); };
+      document.getElementById('pr1').addEventListener('click', () => set(0.2, 0.4, 5)); document.getElementById('pr2').addEventListener('click', () => set(0.2, 1, 5)); document.getElementById('pr3').addEventListener('click', () => set(0.2, 0.2, -5));
+      document.getElementById('reset').addEventListener('click', () => { Object.values(ctl).forEach((c) => c.reset(true)); update(); });
+      let rt = null;
+      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 120); });
+      update();
+    })();
+  </script>
+</body>
+</html>
